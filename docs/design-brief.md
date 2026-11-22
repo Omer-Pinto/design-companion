@@ -145,6 +145,12 @@ Colour shows what a decision is now, not what just happened to it. Two ideas are
 - A **last round** switch: flip between map N-1 and map N in place.
 - **Dim the untouched**: one button fades everything this round did not touch.
 
+Three more ideas were raised and not accepted, because they pile marks on the page. They are kept here so the grill can weigh them:
+
+- A badge or outline on a decision saying "new", "changed" or "back for approval", with the fill still showing the status.
+- A small dot showing the old status beside the new one (a green dot on a white decision: was approved, now open again).
+- Removed decisions shown faded in their old place for one round.
+
 The rule for the page: few marks, each with one meaning that is easy to remember. No layers of badges and outlines.
 
 ## Who drives it
