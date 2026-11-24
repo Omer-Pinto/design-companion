@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dynamic Design Map: the land</title>
+<style>
+:root{
+  --approved:#1fcf6c; --pending:#ffffff; --affected:#b4f3c8; --fork:#a970ff; --rejected:#ff4a4a;
+  --sea:#07141f; --gold:#dcbd7c; --cream:#f4ecd8; --paper:#f3e9d2; --ink:#1b2430;
+  --display:"Didot","Bodoni 72","Hoefler Text","Baskerville",Georgia,serif;
+  --text:"Baskerville","Hoefler Text","Iowan Old Style","Palatino",Georgia,serif;
+  --label:"Avenir Next","Gill Sans","Trebuchet MS",Verdana,sans-serif;
+}
+*{box-sizing:border-box}
+.boot *{transition:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--sea);color:var(--cream);font-family:var(--text)}
+button{font:inherit;color:inherit;cursor:pointer}
+#stage{position:fixed;inset:0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+#stage.drag{cursor:grabbing}
+.world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+#land{display:block}
+#dim{position:fixed;inset:0;background:#040a10;opacity:0;transition:opacity .5s;pointer-events:none}
+body.hl #dim{opacity:.62}
+#ov{display:block;overflow:visible}
+
+/* atmosphere */
+.cloud{position:fixed;border-radius:50%;pointer-events:none;filter:blur(38px);background:#dfeaf2;opacity:.075;animation:drift linear infinite}
+@keyframes drift{from{transform:translateX(-45vw)}to{transform:translateX(145vw)}}
+#vig{position:fixed;inset:0;pointer-events:none;background:linear-gradient(rgba(3,9,14,.78),transparent 120px),linear-gradient(0deg,rgba(3,9,14,.6),transparent 100px),radial-gradient(ellipse at 50% 46%,transparent 52%,rgba(2,7,12,.72) 100%)}
+#frame{position:fixed;inset:10px;pointer-events:none;border:1px solid rgba(220,189,124,.5);outline:1px solid rgba(220,189,124,.2);outline-offset:4px}
+
+/* map ink */
+.river{fill:none;stroke:#8fdcec;stroke-width:5;stroke-linecap:round;opacity:.62;vector-effect:non-scaling-stroke;transition:opacity .5s}
+.riverflow{fill:none;stroke:#eafcff;stroke-width:2;stroke-linecap:round;stroke-dasharray:3 22;vector-effect:non-scaling-stroke;animation:flow 2.6s linear infinite;transition:opacity .5s}
+body.near .river{opacity:.14} body.near .riverflow{opacity:.25}
+body.hl .river,body.hl .riverflow{opacity:.07}
+.roadbed{fill:none;stroke:#0a1218;stroke-width:4.5;opacity:.5;vector-effect:non-scaling-stroke}
+.road{fill:none;stroke:#f1ddb0;stroke-width:1.9;stroke-linecap:round;stroke-dasharray:7 7;vector-effect:non-scaling-stroke;animation:flow 1.8s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-28}}
+.riverflow{animation-name:flowr}@keyframes flowr{to{stroke-dashoffset:-50}}
+.rd{transition:opacity .4s}
+.rd.cross{opacity:0} body.near .rd.cross{opacity:.6}
+.rd.cross .road{stroke-dasharray:2 7;stroke:#dcbd7c}
+.rd.dead .road{stroke:var(--rejected);stroke-dasharray:2 9;animation:none}
+body.hl .rd{opacity:.12!important}
+.wave{fill:none;stroke:#9fd0dd;stroke-width:1.2;stroke-linecap:round;opacity:.0;vector-effect:non-scaling-stroke;animation:bob 7s ease-in-out infinite}
+@keyframes bob{0%,100%{opacity:0;transform:translateX(-5px)}50%{opacity:.42;transform:translateX(5px)}}
+.boat{offset-rotate:0deg;animation:sail 90s linear infinite}
+@keyframes sail{from{offset-distance:0%}to{offset-distance:100%}}
+
+.zhit{fill:transparent;cursor:zoom-in}
+.zname{font-family:var(--display);font-style:italic;font-size:25px;letter-spacing:.34em;fill:#f0dfb4;text-anchor:middle;paint-order:stroke;stroke:rgba(6,14,20,.75);stroke-width:5px;stroke-linejoin:round;text-transform:uppercase;pointer-events:none;transition:font-size .3s,opacity .4s}
+body.near .zname{font-size:34px;opacity:.8}
+body.hl .zname{opacity:.35}
+
+.place{cursor:pointer;transition:opacity .45s}
+.place .glow{mix-blend-mode:screen;animation:twinkle 4.5s ease-in-out infinite}
+@keyframes twinkle{0%,100%{opacity:.72}50%{opacity:1}}
+.place .bld{fill:var(--c);stroke:#081017;stroke-width:1.3;stroke-linejoin:round;transition:fill .35s}
+.place .dk{fill:#0b141c}
+.place .hit{fill:transparent}
+.place:hover .bldg{transform:scale(1.14)} .place .bldg{transition:transform .18s}
+.st-approved{--c:var(--approved)} .st-pending{--c:var(--pending)} .st-affected{--c:var(--affected)} .st-fork{--c:var(--fork)} .st-rejected{--c:var(--rejected)}
+.st-approved .glow{fill:url(#g-approved)} .st-pending .glow{fill:url(#g-pending)} .st-affected .glow{fill:url(#g-affected)} .st-fork .glow{fill:url(#g-fork)} .st-rejected .glow{fill:url(#g-rejected)}
+.lbl{font-family:var(--label);font-weight:600;font-size:12px;letter-spacing:.02em;fill:var(--cream);text-anchor:middle;paint-order:stroke;stroke:rgba(5,12,18,.9);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.sub{font-family:var(--text);font-style:italic;font-size:12.5px;fill:var(--gold);text-anchor:middle;paint-order:stroke;stroke:rgba(5,12,18,.9);stroke-width:3.4px;display:none;pointer-events:none}
+body.near .lbl{font-size:15px} body.near .sub{font-size:14px}
+body.far .place:not(.k-pivotal):not(.sel) .lbl{display:none}
+/* about to be removed: the light goes out */
+.place.doomed .glow{display:none}
+.place.doomed .bldg{opacity:.38}
+.place.doomed .lbl{text-decoration:line-through;fill:#b99;opacity:.8}
+/* this round */
+body.hl .place:not(.chg){opacity:.13}
+body.hl .place.chg .lbl{display:block!important}
+body.hl .place.chg .sub{display:block}
+
+/* chrome */
+.bar{position:fixed;z-index:20;display:flex;align-items:center;gap:12px}
+#tl{left:34px;top:26px;flex-direction:column;align-items:flex-start;gap:2px;pointer-events:none}
+#tl h1{margin:0;font-family:var(--display);font-style:italic;font-weight:400;font-size:30px;letter-spacing:.01em;color:#f6e9c8;text-shadow:0 2px 14px #000}
+#tl p{margin:0;font-family:var(--label);font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);text-shadow:0 1px 8px #000}
+#tl p b{color:#fff;font-weight:600}
+#tr{right:34px;top:28px}
+.btn{height:38px;padding:0 16px;border-radius:19px;border:1px solid rgba(220,189,124,.55);background:rgba(8,18,27,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-family:var(--label);font-size:13px;font-weight:600;letter-spacing:.06em;color:#f3e3bb;display:flex;align-items:center;gap:8px;transition:background .2s,color .2s,box-shadow .2s}
+.btn:hover{background:rgba(30,46,58,.9)}
+.btn.gold{background:var(--gold);color:#17202a;border-color:var(--gold)}
+.btn.gold:hover{background:#efd598}
+#bHl .lamp{width:10px;height:10px;border-radius:50%;background:#5d6a70;transition:all .3s}
+body.hl #bHl{background:#f6e9c8;color:#17202a;box-shadow:0 0 26px rgba(246,233,200,.55)}
+body.hl #bHl .lamp{background:#ffb200;box-shadow:0 0 10px #ffb200}
+#bRem{display:none;background:none;border:0;padding:0 4px;font-family:var(--text);font-style:italic;font-size:15px;color:#f3e3bb;text-decoration:underline;text-underline-offset:3px;text-shadow:0 1px 8px #000}
+body.hl #bRem{display:block}
+#bl{left:34px;bottom:28px;gap:6px}
+#bl .btn{padding:0;width:38px;justify-content:center;font-size:18px}
+#bl .btn.wide{width:auto;padding:0 14px;font-size:13px}
+#legend{left:50%;bottom:30px;transform:translateX(-50%);gap:18px;padding:9px 20px;border-radius:20px;background:rgba(8,18,27,.66);border:1px solid rgba(220,189,124,.28);font-family:var(--label);font-size:12px;letter-spacing:.03em;color:#e9dfc6;white-space:nowrap}
+#legend span{display:flex;align-items:center;gap:7px}
+#legend i{width:11px;height:11px;border-radius:50%;background:var(--c);box-shadow:0 0 9px var(--c)}
+#order{right:36px;bottom:30px;gap:8px;font-family:var(--text);font-style:italic;font-size:15px;color:#f0dfb4;text-shadow:0 1px 8px #000;pointer-events:none}
+
+/* the one card */
+#lead{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:29}
+#lead line{stroke:var(--gold);stroke-width:1.2;stroke-dasharray:2 4}
+.paper{background:var(--paper);color:var(--ink);border-radius:5px;box-shadow:0 22px 60px rgba(0,0,0,.6),0 0 0 1px rgba(60,40,10,.35),inset 0 0 50px rgba(150,110,50,.16)}
+#card{position:fixed;left:0;top:0;z-index:30;width:344px;padding:18px 20px 16px;display:none}
+#card.on{display:block;animation:pop .22s ease-out}
+@keyframes pop{from{opacity:0;scale:.96}to{opacity:1;scale:1}}
+.kick{display:flex;align-items:center;gap:8px;font-family:var(--label);font-size:11.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#6c5a36}
+.kick i{width:11px;height:11px;border-radius:50%;background:var(--c);border:1px solid rgba(20,26,34,.55)}
+.kick .x{margin-left:auto;border:0;background:none;font-size:20px;line-height:1;color:#6c5a36;padding:0 2px}
+.stmt{margin:9px 0 0;font-family:var(--text);font-size:21px;line-height:1.26;color:#161d27}
+.agent{margin:10px 0 0;padding-left:11px;border-left:2px solid #b9a06a;font-style:italic;font-size:14.5px;line-height:1.36;color:#4c4534;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.note{margin:10px 0 0;font-family:var(--label);font-size:12px;font-weight:600;color:#b3261e}
+.opts{margin:12px 0 0;display:grid;gap:6px}
+.opt{display:flex;gap:9px;align-items:baseline;text-align:left;padding:8px 10px;border-radius:4px;border:1px solid rgba(90,60,150,.35);background:rgba(169,112,255,.09);font-family:var(--text);font-size:14.5px;line-height:1.3;color:#1b2430}
+.opt:hover{background:rgba(169,112,255,.2)}
+.opt.on{background:var(--approved);border-color:#12814a}
+.opt em{margin-left:auto;font-size:12.5px;color:#6a3fc0;white-space:nowrap}
+.opt.on em{color:#0c4a2b}
+.acts{margin:14px 0 0;display:flex;gap:7px}
+.acts button{flex:1;height:36px;border-radius:4px;border:1px solid rgba(27,36,48,.5);background:transparent;font-family:var(--label);font-size:12.5px;font-weight:600;letter-spacing:.03em;color:#1b2430;white-space:nowrap;transition:background .15s}
+.acts button:hover{background:rgba(27,36,48,.09)}
+.acts .on[data-m=approve]{background:var(--approved);border-color:#12814a}
+.acts .on[data-m=needs_details]{background:#1b2430;color:#f3e9d2}
+.acts .on[data-m=reject]{background:var(--rejected);border-color:#a31717;color:#fff}
+#cmt{display:none;width:100%;margin-top:9px;min-height:54px;padding:8px 10px;border-radius:4px;border:1px solid rgba(27,36,48,.45);background:rgba(255,255,255,.55);font-family:var(--text);font-size:14.5px;color:#1b2430;resize:vertical}
+#cmt.on{display:block}
+
+#rem{position:fixed;z-index:31;right:34px;top:78px;width:360px;padding:16px 20px;display:none}
+#rem.on{display:block}
+#rem h2,#send h2{margin:0 0 4px;font-family:var(--label);font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:#6c5a36}
+#rem p{margin:10px 0 0;font-size:15.5px;line-height:1.3}
+#rem s{color:#3a3327} #rem small{display:block;margin-top:2px;font-style:italic;font-size:13px;color:#7a6a48}
+#scrim{position:fixed;inset:0;z-index:40;background:rgba(3,8,13,.72);display:none;align-items:center;justify-content:center}
+#scrim.on{display:flex}
+#send{width:min(720px,92vw);max-height:82vh;display:flex;flex-direction:column;padding:20px 22px}
+#send pre{flex:1;overflow:auto;margin:10px 0 14px;padding:14px;border-radius:4px;background:#101a24;color:#d6e6d9;font:12px/1.5 "SF Mono",Menlo,Consolas,monospace;user-select:text;-webkit-user-select:text}
+#send .row{display:flex;gap:8px;justify-content:flex-end}
+#send .row button{height:36px;padding:0 18px;border-radius:4px;border:1px solid rgba(27,36,48,.5);background:transparent;font-family:var(--label);font-size:13px;font-weight:600;color:#1b2430}
+#send .row .go{background:#1b2430;color:#f3e9d2}
+
+@media (max-width:1180px){#tl h1{font-size:24px}#legend{gap:12px;padding:8px 14px;font-size:11.5px}#order{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.wave{opacity:.3}}
+</style>
+</head>
+<body class="far">
+<div id="stage">
+  <div class="world" id="w1"><canvas id="land"></canvas></div>
+  <div id="dim"></div>
+  <div class="world" id="w2"><svg id="ov" xmlns="http://www.w3.org/2000/svg"></svg></div>
+</div>
+<div class="cloud" style="width:520px;height:210px;top:12%;animation-duration:140s;animation-delay:-30s"></div>
+<div class="cloud" style="width:380px;height:150px;top:58%;animation-duration:190s;animation-delay:-120s"></div>
+<div class="cloud" style="width:640px;height:230px;top:74%;animation-duration:230s;animation-delay:-60s;opacity:.05"></div>
+<div id="vig"></div><div id="frame"></div>
+
+<div class="bar" id="tl"><h1 id="title"></h1><p id="meta"></p></div>
+<div class="bar" id="tr">
+  <button id="bRem"></button>
+  <button class="btn" id="bHl" aria-pressed="false"><span class="lamp"></span><span id="hlTxt"></span></button>
+  <button class="btn gold" id="bSend">Send back</button>
+</div>
+<div class="bar" id="bl">
+  <button class="btn" id="zOut" aria-label="Zoom out">&minus;</button>
+  <button class="btn" id="zIn" aria-label="Zoom in">+</button>
+  <button class="btn wide" id="zHome">Whole land</button>
+</div>
+<div class="bar" id="legend">
+  <span style="--c:var(--approved)"><i></i>Approved</span>
+  <span style="--c:var(--pending)"><i></i>Waiting for you</span>
+  <span style="--c:var(--affected)"><i></i>Back for approval</span>
+  <span style="--c:var(--fork)"><i></i>Your choice</span>
+  <span style="--c:var(--rejected)"><i></i>Rejected</span>
+</div>
+<div class="bar" id="order">
+  <span>first</span>
+  <svg width="74" height="22" viewBox="0 0 74 22"><path d="M2 11H62" stroke="#dcbd7c" stroke-width="1.3" stroke-dasharray="5 4"/><path d="M60 5l11 6-11 6z" fill="#dcbd7c"/><path d="M30 11l4-7 4 7-4 7z" fill="none" stroke="#dcbd7c"/></svg>
+  <span>later</span>
+</div>
+
+<svg id="lead"><line id="leadLine" visibility="hidden"/></svg>
+<div id="card" class="paper"></div>
+<div id="rem" class="paper"></div>
+<div id="scrim"><div id="send" class="paper"><h2>This goes back to the agents</h2><pre id="json"></pre><div class="row"><button id="bCopy">Copy</button><button class="go" id="bClose">Close</button></div></div></div>
+
+<script src="data.js"></script>
+<script>
+(() => {
+const MAP = window.MAP, $ = s => document.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const byId = Object.fromEntries(MAP.decisions.map(d => [d.id, d]));
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- layout: everything flows west -> east ---------- */
+const zById = Object.fromEntries(MAP.zones.map(z => [z.id, z]));
+const zlinks = new Map(); // "a>b" prerequisite zone -> dependent zone
+MAP.decisions.forEach(d => d.depends_on.forEach(p => { const a = byId[p].zone; if (a !== d.zone) zlinks.set(a + ">" + d.zone, [a, d.zone]); }));
+const longest = (ids, parents) => { const memo = {}; const f = id => memo[id] ?? (memo[id] = Math.max(-1, ...parents(id).map(f)) + 1); ids.forEach(f); return memo; };
+const zrank = longest(MAP.zones.map(z => z.id), id => [...zlinks.values()].filter(l => l[1] === id).map(l => l[0]));
+const depth = longest(MAP.decisions.map(d => d.id), id => byId[id].depends_on.filter(p => byId[p].zone === byId[id].zone));
+const maxRank = Math.max(...Object.values(zrank));
+const W = 1080 + 470 * maxRank, H = 1500, DX = 160, DY = 100;
+const jit = (s, n) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 9973; return ((h * (n + 3)) % 100) / 50 - 1; };
+const pos = {};
+const Z = MAP.zones.map(z => {
+  const peers = MAP.zones.filter(o => zrank[o.id] === zrank[z.id]), i = peers.indexOf(z);
+  const x = 540 + zrank[z.id] * 470;
+  const y = peers.length > 1 ? H / 2 + (i - (peers.length - 1) / 2) * 570 : H / 2 + (zrank[z.id] % 2 ? -65 : 55);
+  const ds = MAP.decisions.filter(d => d.zone === z.id), md = Math.max(0, ...ds.map(d => depth[d.id]));
+  let hh = 0;
+  for (let k = 0; k <= md; k++) {
+    const col = ds.filter(d => depth[d.id] === k);
+    hh = Math.max(hh, (col.length - 1) / 2 * DY);
+    col.forEach((d, j) => pos[d.id] = { x: x + (k - md / 2) * DX + jit(d.id, 1) * 16, y: y + (j - (col.length - 1) / 2) * DY + jit(d.id, 2) * 12 });
+  }
+  return { id: z.id, title: z.title, x, y, rx: md / 2 * DX + 125, ry: hh + 112, hh };
+});
+const ZI = Object.fromEntries(Z.map(z => [z.id, z]));
+// self-check of the order rule: a prerequisite always lies west of what depends on it
+MAP.decisions.forEach(d => d.depends_on.forEach(p => console.assert(pos[p].x < pos[d.id].x, "order broken", p, d.id)));
+
+/* ---------- the land, painted once ---------- */
+const hsh = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
+const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hsh(xi, yi), b = hsh(xi + 1, yi), c = hsh(xi, yi + 1), d = hsh(xi + 1, yi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+const fbm = (x, y) => vn(x, y) * .5 + vn(x * 2.03, y * 2.03) * .25 + vn(x * 4.1, y * 4.1) * .125 + vn(x * 8.2, y * 8.2) * .0625;
+const G = 4, gw = Math.ceil(W / G) + 2, gh = Math.ceil(H / G) + 2;
+const Fg = new Float32Array(gw * gh), Eg = new Float32Array(gw * gh), Sg = new Float32Array(gw * gh);
+const segs = [...zlinks.values()].map(([a, b]) => [ZI[a], ZI[b]]);
+for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+  const x = i * G, y = j * G; let f = -9;
+  for (const z of Z) f = Math.max(f, 1 - Math.hypot((x - z.x) / z.rx, (y - z.y) / z.ry));
+  for (const [a, b] of segs) { const vx = b.x - a.x, vy = b.y - a.y, t = clamp(((x - a.x) * vx + (y - a.y) * vy) / (vx * vx + vy * vy), 0, 1);
+    f = Math.max(f, (1 - Math.hypot(x - a.x - vx * t, y - a.y - vy * t) / 120) * .55); }
+  f += (fbm(x / 210, y / 210) - .47) * .55 + (fbm(x / 60 + 9, y / 60) - .47) * .13;
+  const fp = clamp(f * 2.4, 0, 1); let r = 1 - Math.abs(2 * fbm(x / 170 + 40, y / 170 + 7) - 1); r *= r;
+  Fg[j * gw + i] = f; Eg[j * gw + i] = fp * (.2 + clamp(1.3 - 1.25 * x / W, .14, 1) * r) + fp * .1 * fbm(x / 36, y / 36);
+}
+for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) { const k = j * gw + i; Sg[k] = clamp(1 + (Eg[k + 1] - Eg[k - 1] + Eg[k + gw] - Eg[k - gw]) * 9, .5, 1.7); }
+const samp = (A, x, y) => { const gx = clamp(x / G, 0, gw - 2), gy = clamp(y / G, 0, gh - 2), i = gx | 0, j = gy | 0, u = gx - i, v = gy - j, k = j * gw + i;
+  return A[k] * (1 - u) * (1 - v) + A[k + 1] * u * (1 - v) + A[k + gw] * (1 - u) * v + A[k + gw + 1] * u * v; };
+(function paint() {
+  const CS = 1.25, cw = Math.round(W * CS), ch = Math.round(H * CS), cv = $("#land");
+  cv.width = cw; cv.height = ch; cv.style.width = W + "px"; cv.style.height = H + "px";
+  const ctx = cv.getContext("2d"), img = ctx.createImageData(cw, ch), px = img.data;
+  const TINT = [[52, 62, 88], [80, 68, 58], [38, 72, 84], [88, 70, 52], [62, 70, 90], [66, 62, 78]]; // one quiet stone per province, by zone order
+  const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const wx = x / CS, wy = y / CS, f = samp(Fg, wx, wy), o = (y * cw + x) * 4; let r, g, b;
+    if (f <= 0) {
+      const d = -f, t = 1 - Math.exp(-d * 3.4);
+      r = 34 + (7 - 34) * t; g = 104 + (20 - 104) * t; b = 124 + (31 - 124) * t;
+      if (d < .55) { const c = d * 13 - Math.floor(d * 13); if (c < .1) { const a = (1 - d / .55) * .22; r += (190 - r) * a; g += (230 - g) * a; b += (240 - b) * a; } }
+    } else {
+      let n1 = 9, n2 = 9, zi = 0;
+      for (let k = 0; k < Z.length; k++) { const z = Z[k], n = Math.hypot((wx - z.x) / z.rx, (wy - z.y) / z.ry); if (n < n1) { n2 = n1; n1 = n; zi = k; } else if (n < n2) n2 = n; }
+      const e = samp(Eg, wx, wy), s = samp(Sg, wx, wy), T = TINT[zi % TINT.length], hi = smooth(.3, .95, e);
+      r = T[0] + (128 - T[0]) * hi * .8; g = T[1] + (134 - T[1]) * hi * .8; b = T[2] + (142 - T[2]) * hi * .8;
+      const l = .46 + .5 * s; r *= l; g *= l; b *= l;
+      const c = e * 15 - Math.floor(e * 15); if (c < .08) { r *= .8; g *= .8; b *= .8; }
+      if (n2 - n1 < .03 && ((x + y) % 12) < 6) { r += (236 - r) * .6; g += (214 - g) * .6; b += (160 - b) * .6; } // dotted province border
+      if (f < .05) { const a = 1 - f / .05; r += (214 - r) * a * .7; g += (196 - g) * a * .7; b += (150 - b) * a * .7; } // sand
+    }
+    if (Math.abs(f) < .009) { r = 5; g = 10; b = 14; }
+    const gr = (hsh(x, y) - .5) * 9;
+    px[o] = r + gr; px[o + 1] = g + gr; px[o + 2] = b + gr; px[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+})();
+
+/* ---------- ink layer ---------- */
+const ov = $("#ov"); ov.setAttribute("width", W); ov.setAttribute("height", H); ov.setAttribute("viewBox", `0 0 ${W} ${H}`);
+const defs = el("defs", {}, ov);
+const COL = { approved: "#1fcf6c", pending: "#ffffff", affected: "#b4f3c8", fork: "#a970ff", rejected: "#ff4a4a" };
+for (const k in COL) { const g = el("radialGradient", { id: "g-" + k }, defs); el("stop", { offset: "0", "stop-color": COL[k], "stop-opacity": ".8" }, g); el("stop", { offset: ".45", "stop-color": COL[k], "stop-opacity": ".28" }, g); el("stop", { offset: "1", "stop-color": COL[k], "stop-opacity": "0" }, g); }
+const gWaves = el("g", {}, ov), gRivers = el("g", {}, ov), gHit = el("g", {}, ov), gRoads = el("g", {}, ov), gPlaces = el("g", {}, ov), gNames = el("g", {}, ov);
+
+for (let i = 0, n = 0; i < 900 && n < 70; i++) { // little waves, only where there is open sea
+  const x = hsh(i, 3) * W, y = hsh(i, 8) * H, f = samp(Fg, x, y); if (f > -.22 || f < -1.5) continue; n++;
+  el("path", { class: "wave", d: `M${x - 9} ${y}q4.5 -5 9 0t9 0`, style: `animation-delay:${-hsh(i, 5) * 7}s` }, gWaves);
+}
+{ const by = Math.max(...Z.map(z => z.y + z.ry)) + 110, b = el("g", { class: "boat", style: `offset-path:path("M${W * .22} ${by}C${W * .4} ${by + 60} ${W * .6} ${by - 20} ${W * .82} ${by + 30}")` }, gWaves);
+  el("path", { d: "M-9 2h18l-4 5h-10z", fill: "#e8d6a8", stroke: "#081017" }, b); el("path", { d: "M0 1v-15l9 12z", fill: "#f6efe0", stroke: "#081017" }, b); }
+
+[...zlinks.values()].forEach(([a, b], i) => { // one river per pair of provinces, at the far view
+  const A = ZI[a], B = ZI[b], vx = B.x - A.x, vy = B.y - A.y, L = Math.hypot(vx, vy), s = (i % 2 ? 1 : -1) * 34;
+  const d = `M${A.x + vx * .2} ${A.y + vy * .2}Q${A.x + vx * .5 - vy / L * s} ${A.y + vy * .5 + vx / L * s} ${A.x + vx * .8} ${A.y + vy * .8}`;
+  el("path", { class: "river", d }, gRivers); el("path", { class: "riverflow", d }, gRivers);
+});
+
+Z.forEach(z => {
+  el("ellipse", { class: "zhit", cx: z.x, cy: z.y, rx: z.rx * .92, ry: z.ry * .92, "data-zone": z.id }, gHit);
+  const g = el("g", { transform: `translate(${z.x} ${z.y - z.hh - 84})` }, gNames), t = el("text", { class: "zname" }, el("g", { class: "inv" }, g));
+  t.textContent = z.title;
+});
+
+const roads = [];
+MAP.decisions.forEach(d => d.depends_on.forEach(p => {
+  const a = pos[p], b = pos[d.id], mx = (a.x + b.x) / 2, path = `M${a.x} ${a.y - 3}C${mx} ${a.y - 3} ${mx} ${b.y - 3} ${b.x} ${b.y - 3}`;
+  const g = el("g", { class: "rd" + (byId[p].zone !== d.zone ? " cross" : "") }, gRoads);
+  el("path", { class: "roadbed", d: path }, g); el("path", { class: "road", d: path }, g);
+  roads.push({ g, from: p, to: d.id });
+}));
+
+const TOWER = "M-10 0L-7.5 -27H-11V-32H-6V-41L0 -50L6 -41V-32H11V-27H7.5L10 0Z", HOUSE = "M-10 0V-9.5L0 -19L10 -9.5V0Z";
+const places = {};
+MAP.decisions.forEach((d, i) => {
+  const piv = d.kind === "pivotal", p = pos[d.id];
+  const g = el("g", { class: "place k-" + d.kind, transform: `translate(${p.x} ${p.y})`, "data-id": d.id, tabindex: 0, role: "button" }, gPlaces);
+  const pk = el("g", { class: "pk" }, g);
+  el("circle", { class: "glow", cx: 0, cy: piv ? -22 : -8, r: piv ? 66 : 42, style: `animation-delay:${-(i * 1.3) % 4.5}s` }, pk);
+  el("circle", { class: "hit", cx: 0, cy: -14, r: 26 }, pk);
+  const bg = el("g", { class: "bldg" }, pk);
+  el("ellipse", { cx: 0, cy: 1, rx: piv ? 15 : 13, ry: 3.4, fill: "rgba(3,8,12,.55)" }, bg);
+  el("path", { class: "bld", d: piv ? TOWER : HOUSE }, bg);
+  if (piv) { el("rect", { class: "dk", x: -3, y: -39, width: 6, height: 6 }, bg); el("path", { class: "dk", d: "M-3 0V-7a3 3 0 0 1 6 0V0Z" }, bg); el("rect", { class: "dk", x: -1.5, y: -20, width: 3, height: 4.5 }, bg); }
+  else el("rect", { class: "dk", x: -2.5, y: -7, width: 5, height: 7 }, bg);
+  const inv = el("g", { class: "inv" }, g);
+  places[d.id] = { g, lbl: el("text", { class: "lbl", y: 19 }, inv), sub: el("text", { class: "sub", y: 36 }, inv) };
+  const ch = d.from_agents.change;
+  if (ch) { g.classList.add("chg"); places[d.id].sub.textContent = ch.replace(/_/g, " "); }
+});
+
+/* ---------- state ---------- */
+const eff = d => d.from_human.mark === "reject" ? "rejected" : d.from_human.mark === "approve" ? "approved" : d.status;
+const doomedSet = () => { const out = new Set(); let grew = true;
+  while (grew) { grew = false; for (const d of MAP.decisions) if (!out.has(d.id) && eff(d) !== "rejected" && d.depends_on.some(p => out.has(p) || eff(byId[p]) === "rejected")) { out.add(d.id); grew = true; } }
+  return out; };
+let doomed = new Set(), sel = null;
+function refresh() {
+  doomed = doomedSet(); let wait = 0;
+  MAP.decisions.forEach(d => {
+    const P = places[d.id], s = eff(d);
+    P.g.setAttribute("class", `place k-${d.kind} st-${s}` + (d.from_agents.change ? " chg" : "") + (doomed.has(d.id) ? " doomed" : "") + (sel === d.id ? " sel" : ""));
+    P.lbl.textContent = d.title + (d.from_human.mark === "needs_details" ? " ?" : "");
+    if (!d.from_human.mark && !doomed.has(d.id) && s !== "approved" && s !== "rejected") wait++;
+  });
+  roads.forEach(r => r.g.classList.toggle("dead", doomed.has(r.to) && (doomed.has(r.from) || eff(byId[r.from]) === "rejected")));
+  $("#meta").innerHTML = `Round ${MAP.round} &nbsp;&middot;&nbsp; <b>${wait}</b> await you`;
+}
+
+/* ---------- camera ---------- */
+let vw = innerWidth, vh = innerHeight, cam = { x: W / 2, y: H / 2, z: 1 }, raf = 0;
+const homeCam = () => { const x0 = Math.min(...Z.map(z => z.x - z.rx)), x1 = Math.max(...Z.map(z => z.x + z.rx)), y0 = Math.min(...Z.map(z => z.y - z.ry)), y1 = Math.max(...Z.map(z => z.y + z.ry));
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 - 8, z: Math.min(vw / (x1 - x0 + 90), (vh - 150) / (y1 - y0)) }; };
+const zoneCam = z => ({ x: z.x, y: z.y - 30, z: clamp(Math.min(vw / (z.rx * 2 + 330), (vh - 170) / (z.ry * 2 + 40)), 1.3, 2.7) });
+const toScreen = p => ({ x: (p.x - cam.x) * cam.z + vw / 2, y: (p.y - cam.y) * cam.z + vh / 2 });
+function apply() {
+  const hz = homeCam().z; cam.z = clamp(cam.z, hz * .8, 3.4);
+  const t = `translate(${vw / 2 - cam.x * cam.z}px,${vh / 2 - cam.y * cam.z}px) scale(${cam.z})`;
+  $("#w1").style.transform = t; $("#w2").style.transform = t;
+  const near = cam.z > hz * 1.45, s = .92 + .68 * clamp((cam.z - hz) / (2.2 - hz), 0, 1); // places grow as you come near
+  document.body.classList.toggle("near", near); document.body.classList.toggle("far", !near);
+  ov.querySelectorAll(".pk").forEach(e => e.setAttribute("transform", `scale(${s / cam.z})`));
+  ov.querySelectorAll(".inv").forEach(e => e.setAttribute("transform", `translate(0 ${(s - 1) * 4 / cam.z}) scale(${1 / cam.z})`));
+  layoutLabels(); placeCard();
+}
+// a label sits under its place; if that would cover a neighbour it goes above instead
+function layoutLabels() {
+  const B = document.body.classList, near = B.contains("near"), hl = B.contains("hl"), hz = homeCam().z;
+  const s = .92 + .68 * clamp((cam.z - hz) / (2.2 - hz), 0, 1), cwd = near ? 8.6 : 7, lh = near ? 19 : 16, taken = [];
+  const hit = r => taken.some(t => r[0] < t[2] && r[2] > t[0] && r[1] < t[3] && r[3] > t[1]);
+  const shown = MAP.decisions.filter(d => !hl || d.from_agents.change);
+  shown.forEach(d => { const p = toScreen(pos[d.id]), h = (d.kind === "pivotal" ? 50 : 19) * s; taken.push([p.x - 13 * s, p.y - h, p.x + 13 * s, p.y + 2]); });
+  shown.forEach(d => {
+    const P = places[d.id], p = toScreen(pos[d.id]), piv = d.kind === "pivotal";
+    if (!(near || piv || hl || sel === d.id)) return;
+    const w = Math.max(d.title.length, hl ? 16 : 0) * cwd / 2 + 3, rows = hl ? 2 : 1, top = (piv ? 50 : 19) * s;
+    const below = [p.x - w, p.y + 5, p.x + w, p.y + 7 + lh * rows], above = [p.x - w, p.y - top - 6 - lh * rows, p.x + w, p.y - top - 3];
+    const up = hit(below) && !hit(above); taken.push(up ? above : below);
+    P.lbl.setAttribute("y", up ? -top - 9 - (rows - 1) * lh : 19); P.sub.setAttribute("y", up ? -top - 8 : 36);
+  });
+}
+function fly(to, instant) {
+  cancelAnimationFrame(raf);
+  if (instant || reduced) { cam = { ...to }; apply(); return; }
+  const from = { ...cam }, t0 = performance.now(), dur = 850;
+  const step = now => { const k = clamp((now - t0) / dur, 0, 1), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    cam.x = from.x + (to.x - from.x) * e; cam.y = from.y + (to.y - from.y) * e; cam.z = Math.exp(Math.log(from.z) + (Math.log(to.z) - Math.log(from.z)) * e);
+    apply(); if (k < 1) raf = requestAnimationFrame(step); };
+  raf = requestAnimationFrame(step);
+}
+const zoomAt = (f, sx = vw / 2, sy = vh / 2) => { cancelAnimationFrame(raf); const wx = (sx - vw / 2) / cam.z + cam.x, wy = (sy - vh / 2) / cam.z + cam.y, hz = homeCam().z;
+  cam.z = clamp(cam.z * f, hz * .8, 3.4); cam.x = wx - (sx - vw / 2) / cam.z; cam.y = wy - (sy - vh / 2) / cam.z; apply(); };
+
+const stage = $("#stage"); let dragging = null, moved = false;
+stage.addEventListener("wheel", e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .0016), e.clientX, e.clientY); }, { passive: false });
+stage.addEventListener("pointerdown", e => { dragging = { x: e.clientX, y: e.clientY }; moved = false; });
+addEventListener("pointermove", e => { if (!dragging) return; const dx = e.clientX - dragging.x, dy = e.clientY - dragging.y;
+  if (!moved && Math.hypot(dx, dy) < 4) return; moved = true; cancelAnimationFrame(raf); stage.classList.add("drag");
+  cam.x -= dx / cam.z; cam.y -= dy / cam.z; dragging = { x: e.clientX, y: e.clientY }; apply(); });
+addEventListener("pointerup", () => { dragging = null; stage.classList.remove("drag"); });
+stage.addEventListener("click", e => {
+  if (moved) return;
+  const p = e.target.closest(".place"), z = e.target.closest(".zhit");
+  if (p) return select(p.dataset.id);
+  select(null);
+  if (z) fly(zoneCam(ZI[z.dataset.zone]));
+});
+stage.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.closest(".place")) select(e.target.closest(".place").dataset.id); });
+addEventListener("keydown", e => { if (e.key !== "Escape") return; if ($("#scrim").classList.contains("on")) return $("#scrim").classList.remove("on"); if (sel) select(null); else fly(homeCam()); });
+addEventListener("resize", () => { vw = innerWidth; vh = innerHeight; apply(); });
+$("#zIn").onclick = () => zoomAt(1.35); $("#zOut").onclick = () => zoomAt(1 / 1.35); $("#zHome").onclick = () => { select(null); fly(homeCam()); };
+
+/* ---------- the one card ---------- */
+const card = $("#card"); let needCmt = false;
+function select(id, instant) {
+  sel = id; needCmt = false; refresh();
+  if (!id) { card.classList.remove("on"); $("#leadLine").setAttribute("visibility", "hidden"); return; }
+  if (!document.body.classList.contains("near")) fly(zoneCam(ZI[byId[id].zone]), instant);
+  drawCard();
+}
+function drawCard() {
+  const d = byId[sel], h = d.from_human, s = eff(d), line = d.from_agents.reply || d.from_agents.change_note;
+  const below = MAP.decisions.filter(o => { const seen = new Set(); const up = x => x.depends_on.some(p => p === d.id || (!seen.has(p) && (seen.add(p), up(byId[p])))); return up(o); }).length;
+  card.innerHTML = `<div class="kick" style="--c:var(--${s})"><i></i>${esc(zById[d.zone].title)} &middot; ${esc(d.title)}<button class="x" aria-label="Close">&times;</button></div>
+    <p class="stmt">${esc(d.statement)}</p>
+    ${line ? `<p class="agent">${esc(line)}</p>` : ""}
+    ${doomed.has(d.id) ? `<p class="note">Goes with the rejected decision above it.</p>` : ""}
+    ${h.mark === "reject" && below ? `<p class="note">Also removes ${below} that depend on it.</p>` : ""}
+    ${d.options.length ? `<div class="opts">${d.options.map(o => `<button class="opt${h.choice === o.id ? " on" : ""}" data-o="${esc(o.id)}"><span>${esc(o.text)}</span>${o.id === d.recommended ? "<em>recommended</em>" : ""}</button>`).join("")}</div>` : ""}
+    <div class="acts">${[["approve", "Approve"], ["needs_details", "Needs details"], ["reject", "Reject"]].map(([m, t]) => `<button data-m="${m}" class="${h.mark === m ? "on" : ""}">${t}</button>`).join("")}</div>
+    <textarea id="cmt" class="${needCmt || h.comment ? "on" : ""}" placeholder="${h.mark === "reject" ? "Why? The agents will read this." : "What do you want to know?"}">${esc(h.comment)}</textarea>`;
+  card.classList.add("on"); placeCard();
+}
+card.addEventListener("click", e => {
+  const d = byId[sel], h = d.from_human, m = e.target.closest("[data-m]"), o = e.target.closest("[data-o]");
+  if (e.target.closest(".x")) return select(null);
+  if (o) { h.choice = o.dataset.o; h.mark = "approve"; needCmt = false; }
+  else if (m) { h.mark = h.mark === m.dataset.m ? null : m.dataset.m; needCmt = h.mark === "reject" || h.mark === "needs_details"; if (h.mark !== "approve" && d.options.length) h.choice = null; }
+  else return;
+  refresh(); drawCard(); if (needCmt) $("#cmt").focus();
+});
+card.addEventListener("input", e => { if (e.target.id === "cmt") byId[sel].from_human.comment = e.target.value; });
+function placeCard() {
+  if (!sel || !card.classList.contains("on")) return;
+  const p = toScreen(pos[sel]), cw = card.offsetWidth, ch = card.offsetHeight;
+  const y = clamp(p.y - ch / 2 - 16, 84, Math.max(84, vh - ch - 84));
+  // take the side that hides fewer places
+  const hidden = x0 => x0 < 24 || x0 + cw > vw - 24 ? 99 : MAP.decisions.filter(d => { const q = toScreen(pos[d.id]); return q.x > x0 - 30 && q.x < x0 + cw + 30 && q.y > y - 10 && q.y < y + ch + 40; }).length;
+  const left = hidden(p.x - 96 - cw) < hidden(p.x + 96); let x = left ? p.x - 96 - cw : p.x + 96;
+  x = clamp(x, 24, vw - cw - 24);
+  card.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+  const L = $("#leadLine"); L.setAttribute("visibility", "visible");
+  L.setAttribute("x1", p.x + (left ? -20 : 20)); L.setAttribute("y1", p.y - 16); L.setAttribute("x2", left ? x + cw : x); L.setAttribute("y2", clamp(p.y - 16, y + 18, y + ch - 18));
+}
+
+/* ---------- this round ---------- */
+const nChanged = MAP.decisions.filter(d => d.from_agents.change).length;
+const removed = MAP.report.zones.flatMap(z => z.removed);
+$("#title").textContent = MAP.title; $("#hlTxt").textContent = `This round · ${nChanged}`;
+$("#bRem").textContent = removed.length ? `${removed.length} removed` : "";
+$("#rem").innerHTML = `<h2>Removed this round</h2>` + removed.map(r => `<p><s>${esc(r.statement)}</s><small>${esc(r.why)}</small></p>`).join("");
+const setHl = on => { document.body.classList.toggle("hl", on); layoutLabels(); $("#bHl").setAttribute("aria-pressed", on); if (!on) $("#rem").classList.remove("on"); };
+$("#bHl").onclick = () => setHl(!document.body.classList.contains("hl"));
+$("#bRem").onclick = () => $("#rem").classList.toggle("on");
+
+/* ---------- send back ---------- */
+function outgoing() {
+  const m = JSON.parse(JSON.stringify(MAP, (k, v) => k[0] === "_" ? undefined : v));
+  m.sent_by = "human"; m.decisions.forEach(d => { if (d.from_human.mark === "reject") d.status = "rejected"; });
+  return JSON.stringify(m, null, 2);
+}
+$("#bSend").onclick = () => { $("#json").textContent = outgoing(); $("#scrim").classList.add("on"); };
+$("#bClose").onclick = () => $("#scrim").classList.remove("on");
+$("#scrim").onclick = e => { if (e.target.id === "scrim") $("#scrim").classList.remove("on"); };
+$("#bCopy").onclick = () => navigator.clipboard && navigator.clipboard.writeText($("#json").textContent).then(() => $("#bCopy").textContent = "Copied");
+
+/* ---------- start, optionally from the address: #zone=api&sel=api-bulk&hl=1&removed=1&send=1&mark=api-create:reject ---------- */
+document.documentElement.classList.add("boot"); setTimeout(() => document.documentElement.classList.remove("boot"), 300);
+const q = Object.fromEntries(location.hash.slice(1).split("&").filter(Boolean).map(s => s.split("=")));
+(q.mark || "").split(",").filter(Boolean).forEach(s => { const [id, m, c] = s.split(":"); if (byId[id]) { byId[id].from_human.mark = m; if (c) byId[id].from_human.choice = c; } });
+refresh(); fly(q.zone && ZI[q.zone] ? zoneCam(ZI[q.zone]) : homeCam(), true);
+if (q.hl) setHl(true);
+if (q.removed) { setHl(true); $("#rem").classList.add("on"); }
+if (q.sel && byId[q.sel]) select(q.sel, true);
+if (q.send) $("#bSend").click();
+})();
+</script>
+</body>
+</html>

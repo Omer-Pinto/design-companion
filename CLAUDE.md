@@ -1,25 +1,34 @@
 # Dynamic Design Map
 
-A website that shows the design of a feature as a map of zones and decisions, so a human and a team of agents can design it together, turn by turn. The map is one JSON file; the page only draws it.
+A website that shows the design of a feature as a map of zones and decisions, so a human and a team of agents can design it together, round by round. The map is one JSON file; the page only draws it.
 
-**Status:** design only. No code yet.
+**Status:** design and mocks only. No application code yet.
 
 ## Read first
 
-- `docs/design-brief.md`: what is agreed, the JSON shape, and what is still open. This is the truth.
-- `docs/original_idea/`: the first notes, written with ChatGPT. About 85% right. Where they differ from the brief, the brief wins. The mock HTML there is set aside; do not design from it.
+- `docs/design-brief.md`: the decision document. Every decision is one numbered line, tagged ruled, proposed or open. It is the truth for what cannot be seen: process, JSON, rules across rounds.
+- The lead mock is the truth for what is seen and clicked. The owner judges by looking at it, not by reading. Parts D and E of the document are a checklist of what the mock must show.
+- `docs/mocks/`: the mocks. The lead look is the solar system (`mock-12-solar-system.html`, with `mock-11` and `mock-8` before it); the backup is the night plant (`mock-9-night-plant.html`). Earlier mocks are superseded.
+- `docs/original_idea/`: the first notes, written with ChatGPT. About 85% right. Do not design from its mock.
+
+## Keeping it in one place
+
+- There is one decision document. Do not write a second one, a spec beside it, or a summary file. A new or changed decision edits its line in `docs/design-brief.md`.
+- When a mock shows something that is not in the document, add the line as proposed and tell the owner.
+- After any change to the lead mock, check it against parts D and E line by line and fix whichever is wrong the same day.
+- Do not edit a mock the owner keeps as a backup; make a new numbered file.
 
 ## Rules of the design
 
-- The JSON file is the full state of the design, every round. Never a diff, never a log.
-- No history. A rejected decision and everything under it is removed. Agents never read old snapshots.
-- The human writes only `from_human`. Agents write everything else.
-- Nothing about drawing is stored. The page lays the graph out in topological order from `depends_on`.
-- The page stays simple: few marks, each with one meaning. No layers of badges.
+- The map file is the full state of the design, every round. Never a log.
+- No history in the map. A rejected decision and everything that depends on it is removed. Agents never read old rounds.
+- Two files per round: the agents write the map (full state); the human writes only the reply (changes only).
+- Nothing about drawing is stored. The page lays everything out from `depends_on`.
+- Gradual exposure: little at first, more as the human comes closer or clicks. No side panel full of text. Few marks, each with one meaning.
 
 ## How to work here
 
 - Short replies, point by point. Plain English, an example instead of an abstraction.
-- Do not start a planning pipeline, a grill or a mock unless the owner asks. A mock is its own step, not part of a grill.
-- New terms go into the Words section of the brief when they are agreed.
+- Do not start a planning pipeline or a grill unless the owner asks. A mock is its own step, not part of a grill.
+- Visual mocks are built by agents and checked from screenshots before they are shown.
 - Dragonpit lives at `~/code/dragonpit`. Do not read its code into the session; send an agent to summarize what is needed. Layer 2 (quorum) is built; layer 3 (graph) is still in design.

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock 3 · One graph</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* One graph: no level 1. Every decision of the feature on one page, in topological order.
+     Each decision names its zone; the zone names in the bar focus one zone. "Next for you" walks what waits. */
+  :root {
+    --font: -apple-system, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+    --bg: #eef1f5; --ink: #141a22; --muted: #5d6877; --line: #c9d1dc; --wire: #7f8b9b;
+    --bar: #ffffff; --panel: #ffffff; --card: #f6f8fb; --accent: #1d4ed8; --accent-ink: #ffffff; --sel: #1d4ed8;
+    --ok-fill: #bfe6c6; --ok: #2b8a45;
+    --pend-fill: #ffffff; --pend: #8793a3;
+    --aff-fill: #ecf8ee; --aff: #8ccb98;
+    --fork-fill: #e3d9fb; --fork: #7048d6;
+    --rej-fill: #f8cdcd; --rej: #c53a3a;
+  }
+  #stage { padding: 18px 12px; }
+  .node { padding: 8px 9px; border-radius: 8px; }
+  .node .stmt { display: none; }
+  .node .ttl { font-size: 14px; }
+  .node .top { font-size: 8.5px; letter-spacing: 0; }
+</style>
+</head>
+<body>
+<header id="bar"></header>
+<main><div id="stage"></div><aside id="panel"></aside></main>
+<dialog id="dlg"></dialog>
+<script>window.MOCK = { flat: true, queue: true, node: { W: 176, H: 72, gx: 16, gy: 56 } };</script>
+<script src="data.js"></script>
+<script src="shared.js"></script>
+</body>
+</html>

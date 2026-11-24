@@ -1,74 +1,168 @@
-# Dynamic Design Map: what we agreed before the grill
+# Dynamic Design Map: decisions
 
-Written 2026-11-22. This is the current understanding between the owner and the agent. It replaces `docs/original_idea/` wherever the two differ. Nothing here is built yet.
+Last updated 2026-11-25. This is the one decision document of the project. Nothing here is built yet.
+
+There are two things to keep in step, and each has its own job:
+
+- **The mock is the truth for what is seen and clicked**: the look, what shows at each distance, how a control behaves. The owner judges by looking at the mock. Parts D and E below are a checklist of what the mock must show; each line will link to the mock opened in that state, so it is checked by looking, not by reading.
+- **This document is the truth for what cannot be seen**: the process, the JSON, and the rules across rounds (parts A, B, C and the JSON).
+- A difference between the two is a fault to fix on the day it is found, in whichever one is wrong.
+- Where this document and `docs/original_idea/` differ, this document wins.
+- Each decision is tagged: **ruled** (the owner said it), **proposed** (the agent's, waiting for the owner), **open** (not decided).
+- A change of mind edits the line in place. This is not a log.
 
 ## What it is
 
-A website that shows the design of a feature as a map, so that a human and a team of agents can design it together, turn by turn.
-
-The map always shows the full design as it stands now. Most of it is approved and stays put; the last part is in question. The human sees what is going on at a glance and can trim any part of the tree.
+A website that shows the design of a feature as a map, so that a human and a team of agents can design it together, round by round. The map always shows the full design as it stands now. Most of it is approved; the last part is in question. The human sees what is going on at a glance and can trim any part of the tree.
 
 It is for a feature or a large feature. It is not a diagram of a whole application, not UML, not a ticket list, and not a log of the design talk.
 
-## Why
-
-Grilling works for small work. For large work the owner tried wayfinder and, after about 50 hours, could not tell what was done and what was not: many files, a hand-made drawing that drifted from them, every closed question opening new ones, and no view of the whole. This tool gives that view and that control.
+**Why:** grilling works for small work. For large work the owner tried wayfinder and, after about 50 hours, could not tell what was done and what was not: many files, a hand-made drawing that drifted from them, every closed question opening new ones, no view of the whole.
 
 ## Words
 
 - **Map**: the whole design of one feature, as one JSON file.
-- **Zone**: one area of the design (database, API, site, and so on). The agents pick the zones; the list is not fixed.
-- **Decision**: one short, exact sentence saying what was decided. It belongs to one zone.
+- **Zone**: one area of the design (database, API, site). The agents pick the zones.
+- **Decision**: one exact sentence saying what was decided. It belongs to one zone. It has a short **title** and a full **statement**.
 - **Pivotal / ordinary**: how wide a decision reaches. It does not say who decides.
-- **Fork**: a decision the agents hand to the human with options and a recommendation.
-- **Round**: one full map sent by the agents. A **turn** is a round plus the human's reply to it.
-- **Slackness**: 1 to 5. The higher it is, the more the agents decide alone, and the fewer forks appear.
-- **Snapshot**: the saved file of one turn.
+- **Fork**: a decision the agents hand to the human, with options and a recommendation.
+- **Round**: one full map sent by the agents, and the human's reply to it.
+- **Slackness**: 1 to 5. The higher, the more the agents decide alone and the fewer forks appear.
+- **Done** (of a zone): the agents say they have nothing more to add to it, and every decision in it is approved.
 
-## The map
+## A. The process
 
-- Two levels. Level 1 shows the zones and the arrows between them. Level 2 is the decision graph inside one zone.
-- A decision depends on other decisions (`depends_on`). This is the only kind of link.
-- The page draws each zone's graph in topological order: a decision sits below everything it depends on, and independent decisions sit side by side. No position is stored; the page works the layout out from the links.
-- A link may cross zones. It is stored decision to decision. Level 1 shows one arrow between the two zones. Inside a zone, the decision carries a small tag, for example "depends on API: run shape". When something changes, the agents re-check only the decisions that are really linked, not the whole other zone.
-
-### Status, and its colour
-
-| Status | Colour | Meaning |
+| # | Decision | Tag |
 |---|---|---|
-| `approved` | green | Settled. |
-| `pending` | white | New, or waiting for the human. |
-| `affected` | light green | Was approved; a change elsewhere sends it back for approval. |
-| `fork` | purple | The agents ask the human to choose. |
-| `rejected` | red | The human rejected it. It stays red until the agents' next round removes it. |
+| A1 | Each round the agents send the full map. Approved parts that did not change stay as they are. | ruled |
+| A2 | The human replies on the page: marks and comments. The reply is a small file of its own, holding only what the human did. | ruled |
+| A3 | The agents' map is the full state; the human's reply is changes only (the full map is too large to send back). Nobody merges them on the way: the agents read the round's map and the round's reply together. | ruled |
+| A4 | The two sides never write the same thing. The agents write the map; the human writes only the reply. The page shows a rejected decision in red at once, but the map file itself is not changed by the human. | ruled |
+| A5 | No history in the map. A rejected decision is removed in the next round, with everything that depends on it. | ruled |
+| A6 | Every round's file is kept. The human can look at any round. The agents never read old rounds. | ruled |
+| A7 | The human can bring an old round back: it becomes the base of a new round, with one note saying why. | ruled |
+| A8 | Two phases. `zones`: the agents propose zones and the human reviews them; no decisions yet. `design`: the work is on decisions. | ruled |
+| A9 | Breaking the approved map into tasks and waves is a separate, later step. It reads the map and never writes back to it. | ruled |
+| A10 | Slackness is shown on the page and the human can change it every round; the change goes back with the reply. | ruled |
+| A11 | More settings for the agents, next to slackness. Candidates are listed under "Still open". | open |
+| A12 | The website, the JSON and the app are built first and do not depend on Dragonpit. Dragonpit quorums are the intended debate engine behind the agents' side. | ruled |
+| A13 | What drives the app: a devflow-like skill, or a Dragonpit graph (a script node, or a new node kind). | open |
+| A14 | The human's marks and comments are kept on his side as a draft while he works. Nothing reaches the agents until he sends the round's reply, as one clear, separate step that ends his turn. | ruled |
+| A15 | Where the sent reply is put and how the agents are told to read it (a simple folder or database). | open |
 
-## How a turn works
+## B. The map
 
-1. The agents send map N. Their fields say what they did between map N-1 and map N. The human's fields are empty.
-2. The human reviews map N on the page. Only the human's fields fill.
-3. The page sends the full file back.
-4. The agents read the human's fields and send map N+1. The human's fields are empty again. `reply` answers what the human wrote in step 2.
+| # | Decision | Tag |
+|---|---|---|
+| B1 | Two levels: zones, and the decisions inside each zone. | ruled |
+| B2 | One kind of link: a decision depends on other decisions (`depends_on`, stored on the dependent decision). | ruled |
+| B3 | The page works the layout out from the links, in topological order. Nothing about drawing is stored. | ruled |
+| B4 | A link may cross zones. It is stored decision to decision. Far away the page shows one link between the two zones; on a decision it shows which zone it leans on. | ruled |
+| B5 | A link may carry a short reason: `depends_why: { "<id>": "reason" }` on the dependent decision. | proposed |
+| B6 | Five statuses: `approved` green, `pending` white, `affected` light green, `fork` purple, `rejected` red. | ruled |
+| B7 | White means new: the human never approved it. Light green means the human approved it before, something it depends on changed, and it comes back for a second look. | ruled |
+| B8 | When a decision changes, the agents re-check only the decisions really linked to it, in any zone. Those that need a second look become light green. | ruled |
+| B9 | Rejection crosses zones: everything that depends on a rejected decision, in any zone, is removed with it. The page shows this at once, before the reply is saved. | ruled |
+| B10 | The human's marks on a decision: approve, needs details, reject; on a fork, choosing an option. Clicking an active mark again clears it. | ruled |
+| B11 | A free-text comment is always possible on a decision, with or without a mark. | ruled |
+| B12 | A free-text comment is possible on a zone, for anything that is not about one decision. | ruled |
+| B13 | Every comment lives for one round: it goes back with that round's reply and does not carry on. It stays visible when looking back at that round. | ruled |
+| B14 | A zone is done when the agents say they have nothing to add and every decision in it is approved. All-approved alone is not done. | ruled |
+| B15 | A comment on a done zone sends it back as open. A comment on one decision of a done zone does not reopen the zone; the agents decide. | ruled |
+| B16 | A done zone stops being done when one of its decisions goes back for approval or is removed, also when the cause is in another zone. | ruled |
+| B17 | Who may declare a zone done: the agents; the human can only reopen. | proposed |
+| B20 | The human can rename a zone. The new name goes back in the reply and the agents apply it. Zone titles first come from the `zones` phase. | proposed |
+| B18 | Two zones can depend on each other through their decisions (A needs something of B, B needs something of A). Then the zones have no order. What the page and the agents do then. | open |
+| B19 | Whether `affected` (status) and `back_for_approval` (change) are one thing said twice. | open |
 
-The two sides never write the same field, with one exception: the agents set `status`, and the page sets it to `rejected` when the human rejects.
+## C. Progress
 
-What the human can do on a decision: approve, approve with a comment, reject with a reason, ask for more details, or choose an option on a fork.
+| # | Decision | Tag |
+|---|---|---|
+| C1 | Whether the design is converging is a main number of the page. | ruled |
+| C2 | It is not measured by the share of open decisions: the map grows every round, so a later round has more open decisions and is still further along. | ruled |
+| C3 | It is measured in settled ground, round against round, in counts: **kept** (approved before, still approved), **lost** (approved before, now reopened, changed, rejected or removed), **gained** (newly approved), **new** (did not exist; growth, never counted against the design). | proposed |
+| C4 | The verdict is one word with its shortest reason beside it ("Reopened · 2 approved went back"). Converging: nothing lost, something gained. Growing: nothing lost and nothing gained, only new decisions. Reopened: something lost this round. Diverging: more lost than gained, two rounds running. | proposed |
+| C7 | The picture per round is kept simple: one bar per round, its height the number of decisions, its filled part the approved ones, one red mark on a round that lost approved ground, and dots for zones done. No stacked slices. | ruled |
+| C5 | Zones done, out of all zones, is part of progress. A done zone that stops being done is lost ground. | ruled |
+| C6 | Whether a reworded approved decision counts as lost. | open |
 
-**Rejection trims.** When the human rejects a decision, the next map comes back without it and without everything under it.
+## D. The page, whatever it looks like
 
-**No history.** A thrown-away idea is gone. The map is not a log. The only trace is the `removed` list in the next round's report, for that one round.
+| # | Decision | Tag |
+|---|---|---|
+| D1 | Gradual exposure: little at first, more as the human comes closer or clicks. Nothing is deleted; it is one step deeper. | ruled |
+| D2 | No side panel full of text. Few marks, each with one meaning that is easy to remember. | ruled |
+| D3 | A zone, by distance: far, its title and how many wait for the human; in focus, plus its one-line summary and counts per status; opened, its own progress, what waits, the zones it needs and that need it, and the zone comment. | proposed |
+| D4 | A decision, by distance: far, colour and shape only; nearer, its title; near, its statement; clicked, the card. | proposed |
+| D5 | The card: one line of zone, status and kind; the statement; Approve, Needs details, Reject; the comment field; three tabs, closed at first: Why (`details`), This round (what changed, the agents' answer to the last comment, the earlier wording), Links. Its structure is settled. | ruled |
+| D6 | Links in the card are two short columns of chips, Depends on and Needed by; a chip is status, zone and title, and clicking it goes there. Never a paragraph. | ruled |
+| D7 | The feature as a whole has a place for its numbers: counts per status, rounds, zones done, the verdict; more when opened. | ruled |
+| D8 | All rounds are on one strip; any can be opened, read-only, and brought back (A7). | ruled |
+| D9 | "This round": one switch. Unchanged decisions lose their colour and go dark; the changed ones say new, changed, or back for approval; the human can step through them one by one; removed ones are listed on demand. | proposed |
+| D10 | Undo steps back through the human's own marks and comments of the round. | ruled |
+| D11 | A search line: it searches zones and decisions of the round on screen, shows a short clickable list, goes straight there when one result is left, and returns to the earlier view when the text is cleared. | ruled |
+| D12 | A link between zones shows a short text and, when clicked, exactly which decision needs which and why. Links between zones can be switched off and on (key E). | ruled |
+| D13 | Pivotal and ordinary must be told apart at any distance, by shape, not by size alone. | ruled |
+| D14 | The page must stay readable with about 10 zones and 70 decisions. | ruled |
+| D15 | Typing is finished with Enter: it saves the text and closes the box and the card or panel it belongs to. Shift+Enter is a new line; Esc leaves without saving. A card also has a Done button. Nothing needs a click outside to close. | ruled |
+| D16 | Walking what waits: the decisions waiting for the human are visited one by one, a decision before those that depend on it. Finishing one moves to the next. A decision removed by a rejection drops out. | ruled |
+| D17 | Key P shows the share of approved decisions inside each zone and for the whole feature. Off at first. | ruled |
+| D18 | The numbers of the feature and of a zone (counts, verdict, bars, share approved) describe the round as the agents sent it. They do not move while the human marks things. The human's own marks so far are shown beside them as one separate line. | ruled |
 
-## Phases
+## E. The look
 
-The top-level field `phase` says which one the map is in.
+| # | Decision | Tag |
+|---|---|---|
+| E1 | The lead look is the solar system: `docs/mocks/mock-12-solar-system.html` (`mock-11` and `mock-8` are the versions before it). | ruled |
+| E2 | The backup look is the night plant: `docs/mocks/mock-9-night-plant.html`. | ruled |
+| E3 | Mocks 1 to 6 are superseded. Mock 5 (the land) is abandoned. | ruled |
+| E4 | Solar system: the sun is the feature, a planet is a zone, a moon is a decision. | ruled |
+| E5 | A zone that needs nothing is on the first orbit; a zone sits one orbit beyond the furthest zone it needs. Orbits are numbered and readable; an orbit can be focused. | ruled |
+| E6 | Around a planet, a decision sits one ring beyond the furthest decision of its zone that it depends on. Rings and dependency links must look different. | ruled |
+| E7 | Planets revolve around the sun. Motion stops while the human points at something, has a card open, or searches. | ruled |
+| E8 | A fork is a twin moon. | ruled |
+| E9 | A rejected decision is a black hole that pulls what it takes with it. A decision or zone with the human's comment sends out pulse rings. A done planet has a green glow. A pivotal decision is a ringed moon. A decision new this round has a comet tail, shown in the This-round view. | ruled |
 
-1. `zones`: the agents propose the zones; the human reviews them. There are no decisions yet. Comments about a zone being there or missing belong here.
-2. `design`: the zones are set; the work is on decisions.
+## See it in the mock
 
-After the design is approved, a separate step breaks it into tasks and waves. It reads the approved map and never writes back to it. That step is outside this project for now.
+Each link opens the lead mock in the state that shows the line. Checked by looking, not by reading.
+
+| Line | What to look at | Open |
+|---|---|---|
+| D3 | A zone from far away | [open](mocks/mock-12-solar-system.html#key=0) |
+| D3 | A zone in focus | [open](mocks/mock-12-solar-system.html#focus=api&key=0) |
+| D3 | A zone opened | [open](mocks/mock-12-solar-system.html#focus=api&core=1&key=0) |
+| D4 | A decision: its title | [open](mocks/mock-12-solar-system.html#focus=api&key=0) |
+| D4 | A decision: its sentence | [open](mocks/mock-12-solar-system.html#focus=api&hover=dec:api-accept&key=0) |
+| D5 | The card | [open](mocks/mock-12-solar-system.html#sel=api-accept&key=0) |
+| D5 | Card tab: Why | [open](mocks/mock-12-solar-system.html#sel=api-accept&tab=why&key=0) |
+| D5 | Card tab: This round | [open](mocks/mock-12-solar-system.html#sel=api-accept&tab=round&key=0) |
+| D6 | Card tab: Links, as chips | [open](mocks/mock-12-solar-system.html#sel=api-accept&tab=links&key=0) |
+| D7, C4, C7 | The opened sun: numbers, verdict, bars | [open](mocks/mock-12-solar-system.html#focus=sun&key=0) |
+| D8 | An old round, read-only | [open](mocks/mock-12-solar-system.html#round=2&key=0) |
+| D9 | This round on | [open](mocks/mock-12-solar-system.html#tr=1&key=0) |
+| D9 | One step of the This-round walk | [open](mocks/mock-12-solar-system.html#walk=2&key=0) |
+| D16 | Walking what waits in a zone | [open](mocks/mock-12-solar-system.html#focus=api&zwalk=2&key=0) |
+| D10 | Undo, after a mark | [open](mocks/mock-12-solar-system.html#sel=api-accept&mark=api-accept:approve&key=0) |
+| D11 | Search with results | [open](mocks/mock-12-solar-system.html#q=route&key=0) |
+| D12 | A link between zones, opened | [open](mocks/mock-12-solar-system.html#link=db%3Eapi&key=0) |
+| D12 | Links between zones off (E) | [open](mocks/mock-12-solar-system.html#edges=0&key=0) |
+| D13, E9 | Pivotal next to ordinary, with the key | [open](mocks/mock-12-solar-system.html#focus=db&key=1) |
+| D14 | The large sample from far away | [open](mocks/mock-12-solar-system.html#data=large&key=0) |
+| D17 | Share approved shown (P) | [open](mocks/mock-12-solar-system.html#pct=1&key=0) |
+| E5 | An orbit in focus | [open](mocks/mock-12-solar-system.html#orbit=2&key=0) |
+| E6 | Rings around a planet | [open](mocks/mock-12-solar-system.html#data=large&focus=inv&key=0) |
+| E8 | A fork | [open](mocks/mock-12-solar-system.html#sel=api-bulk&key=0) |
+| B9, E9 | A rejection reaching another zone | [open](mocks/mock-12-solar-system.html#mark=sec-lifetime:reject&key=0) |
+| B11, E9 | A decision carrying a comment | [open](mocks/mock-12-solar-system.html#focus=api&mark=api-accept:Why&key=0) |
+| B14, E9 | A done zone (Email) next to zones in process | [open](mocks/mock-12-solar-system.html#key=0) |
 
 ## The JSON
 
-The same shape goes in both directions.
+Two files per round: the map, written by the agents, and the reply, written by the page for the human.
+
+### The map (agents)
 
 ```json
 {
@@ -100,79 +194,76 @@ The same shape goes in both directions.
   "zones": [
     {
       "id": "db", "title": "Database", "summary": "One line.",
-      "state": "in_process",
-      "from_human": { "mark": null, "comment": "" }
+      "state": "in_process"
     }
   ],
 
   "decisions": [
     {
       "id": "db-tables", "zone": "db", "kind": "pivotal",
+      "title": "Separate tables",
       "statement": "Store graph runs and node runs in separate tables.",
       "details": "The full story: reasoning, what it rules out, examples.",
       "depends_on": ["db-choice", "api-run-shape"],
+      "depends_why": { "api-run-shape": "The tables follow the shape the API returns." },
       "status": "approved",
       "options": [], "recommended": null,
 
-      "from_agents": { "change": "changed", "change_note": "...", "reply": "..." },
-      "from_human":  { "mark": null, "choice": null, "comment": "" }
+      "from_agents": { "change": "changed", "change_note": "...", "reply": "..." }
     }
   ]
 }
 ```
 
-Field rules:
+Rules for the map:
 
-- The file is the full state. Every decision is in it every round, approved ones included.
-- `report` is written fresh each round and covers only the last transition. In the `zones` phase it is the summary alone.
-- `from_agents.change`: `new`, `changed`, `back_for_approval`, or null. `change_note` and `details` are free text, as long as the story needs.
-- `from_agents.reply`: the agents' answer to the human's last comment on this decision.
-- `from_human.mark`: `approve`, `reject`, `needs_details`, or null. `comment` is allowed with any mark. `choice` picks an option on a fork.
+- It is the full state. Every decision is in it every round, approved ones included.
+- `report` is written fresh each round and covers only the last round. In the `zones` phase it is the summary alone.
+- `from_agents.change`: `new`, `changed`, `back_for_approval`, or null. `reply` is the agents' answer to the human's last comment on this decision.
+- A zone's `state`: `in_process` or `complete` (done).
 - `options` and `recommended` are filled only on a fork.
-- A zone's `state` is `in_process` or `complete`. A zone that is not designed yet is simply `in_process`. A zone's `from_human` is used only in the `zones` phase.
+- `title` is the short name shown on the map; `statement` is the decision.
+- `restored_from` is `{ "round": 3, "note": "..." }` when the round was brought back from an old one (A7).
 - IDs never change.
 
-## Snapshots
+### The reply (human)
 
-Every turn's file is kept. The page lets the human scroll back through them. The human can reinstate an old one: it becomes the new turn and is sent back, with one note saying why, in `restored_from: { "round": 3, "note": "..." }`.
+```json
+{
+  "map_id": "feature-x",
+  "round": 4,
+  "sent_by": "human",
+  "settings": { "slackness": 3 },
+  "restored_from": null,
+  "zones": [
+    { "id": "mail", "mark": "reopen", "comment": "The queue is not thought through.", "rename": null }
+  ],
+  "decisions": [
+    { "id": "api-accept", "mark": "approve", "choice": null, "comment": "" },
+    { "id": "api-bulk", "mark": "approve", "choice": "fifty", "comment": "" }
+  ]
+}
+```
 
-The agents never read old snapshots. This is on purpose: old, rejected ideas coming back as context is the problem this tool is meant to end.
+Rules for the reply:
 
-## Showing what changed
+- Only the zones and decisions the human touched are listed.
+- A decision's `mark`: `approve`, `reject`, `needs_details`, or null. `choice` picks an option on a fork. `comment` is allowed with any mark or with none.
+- A zone's `comment` is the zone comment; on a done zone the page also sets `mark` to `reopen`. `rename` is a new title for the zone, or null. In the `zones` phase the same entry carries the review of the zone itself.
+- The reply is kept with its round, so the human can look back at what was said. The agents read only the latest round's map and reply.
 
-Colour shows what a decision is now, not what just happened to it. Two ideas are accepted as seeds:
+## Still open, for the grill
 
-- A **last round** switch: flip between map N-1 and map N in place.
-- **Dim the untouched**: one button fades everything this round did not touch.
+Besides the lines tagged **open** above:
 
-Three more ideas were raised and not accepted, because they pile marks on the page. They are kept here so the grill can weigh them:
-
-- A badge or outline on a decision saying "new", "changed" or "back for approval", with the fill still showing the status.
-- A small dot showing the old status beside the new one (a green dot on a white decision: was approved, now open again).
-- Removed decisions shown faded in their old place for one round.
-
-The rule for the page: few marks, each with one meaning that is easy to remember. No layers of badges and outlines.
-
-## Who drives it
-
-Dragonpit quorums are the debate engine: a forum of expert agents that brings a design home for the human to judge. The website, the JSON and the app are built first, without depending on Dragonpit.
-
-Still to decide, after the app exists: whether a devflow-like skill drives it as a live design app, or whether it lives inside a Dragonpit graph (a script node that runs the app after a quorum updates the map, or a new node kind).
-
-## Open, for the grill
-
-- How the page shows change, beyond the two seeds above.
-- How the cross-zone tag looks, and how level 1 arrows read.
-- The `zones` phase in detail: what the human can do to a zone, and what makes a zone `complete`.
-- Whether `affected` (status) and `back_for_approval` (change) are one thing said twice.
-- What a comment with no mark means.
+- The `zones` phase in detail: what the human can do to a zone, and how a zone's presence or absence is argued.
+- What a comment with no mark asks of the agents.
 - What each slackness level means in practice.
-- Whole-map or part-map approval before the task breakdown.
-- A very large feature: when the full file is too big to send, who merges state and changes.
-- Where snapshots are kept and how they are named.
+- Candidate settings next to slackness (A11): most new decisions per round; which zones to work on next, and which to leave alone; how many orbits ahead the agents may design; ask the human about every pivotal decision; how finely decisions are split; how much debate a fork gets before it reaches the human; whether the agents may reword an approved decision without sending it back.
+- Approving the whole map, or a part of it, before the task breakdown.
 - The technology of the website.
-- The driver (see above).
+- Where rounds are kept and how they are named.
 
-## Not part of the grill
+## The mocks
 
-The ChatGPT mock (`docs/original_idea/dynamic_design_map_graph_mock.html`) is set aside. The page will be designed anew. A mock is its own step, separate from the grill.
+In `docs/mocks/`. They share one sample feature: `data.js` (round 4), `rounds.js` (rounds 1 to 4), and for the larger sample `data-large.js`. `card-explained.html` explains the card and what shows at each distance. The ChatGPT mock in `docs/original_idea/` is set aside.

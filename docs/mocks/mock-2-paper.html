@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock 2 · Paper</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* Paper: the plainest look. Zones are cards in topological order; inside a zone, the same. */
+  :root {
+    --font: Georgia, "Iowan Old Style", "Times New Roman", serif;
+    --bg: #f6f1e7; --ink: #1f1b16; --muted: #6f675c; --line: #cfc6b6; --wire: #8d8475;
+    --bar: #efe8da; --panel: #fbf8f1; --card: #fffdf8; --accent: #1f1b16; --accent-ink: #f6f1e7; --sel: #1f1b16;
+    --ok-fill: #b9dfbf; --ok: #2e7d43;
+    --pend-fill: #ffffff; --pend: #8d8475;
+    --aff-fill: #eaf6ea; --aff: #86c592;
+    --fork-fill: #e2d6f8; --fork: #6f48c9;
+    --rej-fill: #f5c9c5; --rej: #b93a32;
+  }
+  .node, .zcard { border-radius: 4px; box-shadow: 0 1px 0 rgba(0, 0, 0, .06); }
+  .node .top, #panel h5, .tools button, .acts button, .crumbs, .brand span { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  .zcard h3 { font-size: 21px; }
+</style>
+</head>
+<body>
+<header id="bar"></header>
+<main><div id="stage"></div><aside id="panel"></aside></main>
+<dialog id="dlg"></dialog>
+<script>window.MOCK = {};</script>
+<script src="data.js"></script>
+<script src="shared.js"></script>
+</body>
+</html>

@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design map: the night plant</title>
+<style>
+:root{
+  --bg:#0f0d0b; --cream:#f1e8d4; --bone:#8d8973; --leaf:#6a6756;
+  --approved:#2fb35c; --pending:#f8f5ec; --affected:#b9ef9a; --fork:#9a6cff; --rejected:#ea4335; --wilt:#5a5248;
+  --display:"Didot","Bodoni 72","Hoefler Text",Georgia,serif;
+  --serif:"Baskerville","Hoefler Text","Iowan Old Style",Georgia,serif;
+  --sans:"Avenir Next","Gill Sans","Trebuchet MS",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--cream);font-family:var(--serif)}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(120% 90% at 62% 108%,#2a2118 0%,#17130f 38%,var(--bg) 70%)}
+body::after{content:"";position:fixed;inset:12px;border:1px solid rgba(241,232,212,.2);pointer-events:none}
+#stage{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;--k:1}
+#stage.drag{cursor:grabbing}
+
+/* plant */
+.soil{stroke:var(--bone);stroke-width:1.2;opacity:.55;fill:none}
+.hatch{stroke:var(--bone);stroke-width:1;opacity:.28}
+.trunk{fill:none;stroke:var(--bone);stroke-width:7;stroke-linecap:round;opacity:.5;transition:opacity .6s}
+.stem{fill:none;stroke:var(--bone);stroke-width:2.4;stroke-linecap:round;transition:opacity .6s,stroke .4s}
+.tendril{fill:none;stroke:var(--cream);stroke-width:1.1;stroke-dasharray:1 6;stroke-linecap:round;opacity:0;transition:opacity .6s}
+.near .tendril{opacity:.42}
+.near .trunk{opacity:.22}
+.lit{stroke:var(--cream)!important;opacity:1!important}
+.stem.gone{stroke-dasharray:3 7;opacity:.45}
+.leaf{fill:var(--leaf);transition:opacity .6s}
+.knot{fill:var(--bone)}
+.sap{fill:var(--cream);opacity:.7}
+
+.dec{--c:var(--pending);cursor:pointer;transition:opacity .6s;outline:none}
+.dec[data-s=approved]{--c:var(--approved)}
+.dec[data-s=affected]{--c:var(--affected)}
+.dec[data-s=fork]{--c:var(--fork)}
+.dec[data-s=rejected]{--c:var(--rejected)}
+.dec[data-s=wilt]{--c:var(--wilt)}
+.pet{fill:var(--c);stroke:var(--bg);stroke-width:.9;transition:fill .5s}
+.pet.in{fill:color-mix(in srgb,var(--c) 84%,#000)}
+.eye{fill:#17130f}
+.seed{fill:var(--cream);opacity:.85}
+.droop,.sway,.pop{transform-box:fill-box}
+.droop{transform-origin:50% 100%;transition:transform .9s cubic-bezier(.3,1.4,.5,1)}
+.dec[data-s=wilt] .droop{transform:rotate(42deg) translateY(5px) scale(.86)}
+.sway{transform-origin:50% 100%;animation:sway 7s ease-in-out infinite alternate}
+.dec[data-s=wilt] .sway{animation:none}
+.pop{transform-origin:50% 50%;transition:transform .25s}
+.intro .pop{animation:pop .7s cubic-bezier(.3,1.5,.5,1) backwards}
+.dec:hover .pop,.dec:focus-visible .pop{transform:scale(1.1)}
+.dec.sel .pop{transform:scale(1.18)}
+@keyframes sway{from{transform:rotate(-3deg)}to{transform:rotate(3deg)}}
+@keyframes pop{from{transform:scale(0)}}
+@keyframes grow{from{stroke-dasharray:var(--len);stroke-dashoffset:var(--len)}to{stroke-dasharray:var(--len);stroke-dashoffset:0}}
+.intro .stem,.intro .trunk{animation:grow .8s ease-out backwards}
+
+text{paint-order:stroke;stroke:var(--bg);stroke-width:calc(5px / var(--k));stroke-linejoin:round;fill:var(--cream)}
+.lab{font:italic 13px var(--serif);font-size:max(calc(13px / var(--k)),14px);text-anchor:middle;dominant-baseline:hanging}
+.intro .lab{animation:fade 1s 1s backwards}
+.piv .lab{font-size:max(calc(14px / var(--k)),16px);font-weight:600}
+.dec[data-s=wilt] .lab{opacity:.55}
+.chg{font:11px var(--sans);font-size:max(calc(11px / var(--k)),11px);letter-spacing:.08em;text-transform:uppercase;display:none}
+.hl .chg{display:inline}
+.zname{font:22px var(--display);font-size:max(calc(15px / var(--k)),22px);letter-spacing:.24em;text-transform:uppercase;cursor:pointer}
+.intro .zname{animation:fade 1s backwards}
+.zname:hover{fill:#fff}
+.zsum{font:italic 12px var(--serif);font-size:max(calc(12px / var(--k)),12px);letter-spacing:0;text-transform:none;opacity:0;transition:opacity .6s}
+.near .zsum{opacity:.7}
+@keyframes fade{from{opacity:0}}
+
+.hl .dec:not(.ch){opacity:.16}
+.hl .stem,.hl .trunk,.hl .leaf{opacity:.14}
+.hl .tendril{opacity:0}
+
+/* page furniture */
+h1{position:fixed;left:44px;top:34px;margin:0;font:400 40px/1.05 var(--display);letter-spacing:-.01em;max-width:11em;pointer-events:none;text-shadow:0 0 18px var(--bg),0 0 6px var(--bg);transition:opacity .5s}
+body.near h1 span,body.near .hint{opacity:0}
+h1 span{transition:opacity .5s}
+h1 small{display:block;font:600 11px var(--sans);letter-spacing:.3em;text-transform:uppercase;opacity:.6;margin-bottom:10px}
+nav{position:fixed;right:34px;top:30px;display:flex;gap:8px}
+button{font:600 12px var(--sans);letter-spacing:.06em;color:var(--cream);background:rgba(15,13,11,.8);border:1px solid rgba(241,232,212,.4);border-radius:99px;padding:9px 16px;cursor:pointer}
+button:hover{border-color:var(--cream)}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--cream);outline-offset:2px}
+button[aria-pressed=true]{background:var(--cream);color:var(--bg);border-color:var(--cream)}
+#send{background:var(--cream);color:var(--bg);border-color:var(--cream)}
+#out{position:fixed;left:50%;top:30px;transform:translateX(-50%)}
+footer{position:fixed;left:44px;right:44px;bottom:26px;display:flex;justify-content:space-between;align-items:center;font:11px var(--sans);letter-spacing:.08em;pointer-events:none}
+footer .hint{opacity:.5}
+.legend{display:flex;gap:18px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+
+/* the one card: a specimen label */
+#card{position:fixed;width:330px;background:var(--cream);color:#1b1612;border-radius:3px;padding:16px 18px 14px;box-shadow:0 18px 50px rgba(0,0,0,.6);z-index:5}
+#card .top{font:600 11px var(--sans);letter-spacing:.14em;text-transform:uppercase;display:flex;gap:8px;align-items:center;color:#6b6152}
+#card .top i{width:11px;height:11px;border-radius:50%;border:1px solid #1b1612}
+#card .st{font:19px/1.3 var(--display);margin:10px 0 8px}
+#card .ag{font:italic 13.5px/1.4 var(--serif);margin:0 0 10px;padding-left:10px;border-left:2px solid #1b1612;color:#3d362d}
+#card .opt{display:block;width:100%;text-align:left;font:14px/1.3 var(--serif);letter-spacing:0;color:#1b1612;background:transparent;border:1px solid #b9ad95;border-radius:3px;padding:8px 10px;margin-bottom:6px}
+#card .opt em{font:600 11px var(--sans);font-style:normal;letter-spacing:.08em;text-transform:uppercase;color:#6a3fd6;margin-left:6px}
+#card .opt[aria-pressed=true]{background:#6a3fd6;border-color:#6a3fd6;color:#fff}
+#card .opt[aria-pressed=true] em{color:#fff}
+#card .acts{display:flex;gap:6px;margin-top:10px}
+#card .acts button{flex:1;padding:8px 6px;background:transparent;color:#1b1612;border-color:#1b1612;white-space:nowrap}
+#card .acts [data-m=approve][aria-pressed=true]{background:#1f8f47;border-color:#1f8f47;color:#fff}
+#card .acts [data-m=needs_details][aria-pressed=true]{background:#1b1612;color:var(--cream)}
+#card .acts [data-m=reject][aria-pressed=true]{background:#d23526;border-color:#d23526;color:#fff}
+#card textarea{display:block;width:100%;margin-top:8px;min-height:56px;font:14px var(--serif);background:#fbf6ea;border:1px solid #b9ad95;border-radius:3px;padding:8px;color:#1b1612;resize:vertical}
+#card button:focus-visible,#card textarea:focus-visible{outline-color:#1b1612}
+
+#gone{position:fixed;right:34px;top:78px;width:340px;background:rgba(23,19,15,.96);border:1px solid rgba(241,232,212,.35);border-radius:3px;padding:6px 16px;z-index:4}
+#gone p{margin:10px 0;font:15px/1.3 var(--serif);padding-left:10px;border-left:2px solid var(--rejected)}
+#gone small{display:block;font:italic 12.5px var(--serif);opacity:.7;margin-top:2px}
+#json{position:fixed;inset:0;background:rgba(8,7,6,.82);z-index:9;display:grid;place-items:center}
+#json div{width:min(760px,92vw);height:min(640px,84vh);background:var(--cream);color:#1b1612;border-radius:3px;padding:18px;display:flex;flex-direction:column;gap:10px}
+#json pre{flex:1;overflow:auto;margin:0;font:12px/1.5 ui-monospace,Menlo,monospace;background:#fbf6ea;border:1px solid #b9ad95;padding:12px}
+#json b{font:20px var(--display)}
+#json button{align-self:flex-end;background:#1b1612}
+[hidden]{display:none!important}
+@media (max-width:1100px){h1{font-size:30px}.legend{gap:12px}footer .hint{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg id="stage" role="group" aria-label="Design map"><g id="world"></g></svg>
+<h1><small id="round"></small><span id="title"></span></h1>
+<button id="out" hidden>&larr; Whole plant</button>
+<nav>
+  <button id="hl" aria-pressed="false"></button>
+  <button id="rm" aria-pressed="false"></button>
+  <button id="send">Send back</button>
+</nav>
+<div id="gone" hidden></div>
+<div id="card" hidden></div>
+<footer>
+  <span class="hint">It grows upward: what a thing needs is below it. Click a name to come closer.</span>
+  <span class="legend">
+    <span><i style="background:var(--approved)"></i>Approved</span>
+    <span><i style="background:var(--pending)"></i>Waiting for you</span>
+    <span><i style="background:var(--affected)"></i>Back for approval</span>
+    <span><i style="background:var(--fork)"></i>Your choice</span>
+    <span><i style="background:var(--rejected)"></i>Rejected</span>
+  </span>
+</footer>
+<div id="json" hidden><div><b>This goes back to the agents</b><pre></pre><button id="close">Close</button></div></div>
+
+<script src="data.js"></script>
+<script>
+const M = window.MAP, NS = 'http://www.w3.org/2000/svg';
+const $ = s => document.querySelector(s);
+const stage = $('#stage'), world = $('#world');
+const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const el = (tag, a = {}, p = world) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const byId = Object.fromEntries(M.decisions.map(d => [d.id, d]));
+const zoneOf = Object.fromEntries(M.zones.map(z => [z.id, z]));
+const deps = d => d.depends_on.filter(p => byId[p]);
+
+// ---- order: one rule everywhere, bottom to top ----
+const zdeps = {}; M.zones.forEach(z => zdeps[z.id] = new Set());
+M.decisions.forEach(d => deps(d).forEach(p => byId[p].zone !== d.zone && zdeps[d.zone].add(byId[p].zone)));
+const memo = f => { const c = {}; return k => k in c ? c[k] : (c[k] = f(k)); };
+const zrank = memo(z => Math.max(-1, ...[...zdeps[z]].map(zrank)) + 1);
+const level = memo(id => Math.max(zrank(byId[id].zone), ...deps(byId[id]).map(p => level(p) + 1)));
+
+const S = 104, GAP = 57, MX = 110, LY = l => 790 - l * 122, SOIL = 882, H = 940;
+const rows = {};
+M.decisions.forEach(d => (rows[d.zone + '|' + level(d.id)] ??= []).push(d.id));
+const Z = {}; let W = MX;
+[...M.zones].sort((a, b) => zrank(a.id) - zrank(b.id)).forEach(z => {
+  const w = Math.max(1, ...Object.keys(rows).filter(k => k.split('|')[0] === z.id).map(k => rows[k].length));
+  Z[z.id] = { kx: W + w * S / 2, ky: LY(zrank(z.id)) + 92, root: !zdeps[z.id].size };
+  W += w * S + GAP;
+});
+W += MX - GAP;
+const P = {};
+Object.keys(rows).sort((a, b) => a.split('|')[1] - b.split('|')[1]).forEach(key => {
+  const [z, l] = key.split('|'), ids = rows[key], c = Z[z].kx;
+  const bary = Object.fromEntries(ids.map(id => { const xs = deps(byId[id]).map(p => P[p].x); return [id, xs.length ? xs.reduce((a, b) => a + b) / xs.length : c]; }));
+  ids.sort((a, b) => bary[a] - bary[b]);
+  // neighbours sit at two heights so their names never share a line
+  ids.forEach((id, i) => P[id] = { x: c + (i - (ids.length - 1) / 2) * S, y: LY(+l) - (i % 2 ? 38 : 0), r: byId[id].kind === 'pivotal' ? 37 : 20 });
+});
+
+// ---- draw ----
+const curve = (x1, y1, x2, y2) => { const m = (y1 - y2) * .55; return [[x1, y1], [x1, y1 - m], [x2, y2 + m], [x2, y2]]; };
+const dOf = c => `M${c[0]}C${c[1]} ${c[2]} ${c[3]}`;
+const grown = (p, delay) => { p.style.setProperty('--len', p.getTotalLength()); p.style.animationDelay = delay + 's'; };
+
+for (let x = 40; x < W - 30; x += 13) el('line', { class: 'hatch', x1: x, y1: SOIL + 5, x2: x - 6, y2: SOIL + 13 });
+el('path', { class: 'soil', d: `M30 ${SOIL}H${W - 30}` });
+
+// far view: one trunk per zone-to-zone dependency, knot to knot
+M.zones.forEach(b => zdeps[b.id].forEach(a => {
+  const A = Z[a], B = Z[b.id];
+  const c = [[A.kx, A.ky], [A.kx + (B.kx - A.kx) * .6, A.ky + (A.root ? 46 : 14)], [B.kx, B.ky + (A.ky - B.ky) * .85], [B.kx, B.ky]];
+  const p = el('path', { class: 'trunk', d: dOf(c) }); grown(p, zrank(a) * .2);
+  if (!reduce) { const s = el('circle', { class: 'sap', r: 2.6 }); const m = el('animateMotion', { dur: 5 + zrank(b.id) + 's', repeatCount: 'indefinite', path: dOf(c), begin: zrank(a) * .7 + 's' }, s); }
+}));
+
+const edges = [];
+const edge = (c, cls, a, b, delay) => { const p = el('path', { class: cls, d: dOf(c), 'data-z': byId[b].zone }); if (cls === 'stem') grown(p, delay); edges.push({ p, a, b }); return p; };
+let n = 0;
+M.decisions.forEach(d => {
+  const q = P[d.id], lv = level(d.id), zk = Z[d.zone];
+  const leafOn = c => { // one leaf at the middle of the stem, on alternating sides
+    const t = .5, u = 1 - t, pt = i => u*u*u*c[0][i] + 3*u*u*t*c[1][i] + 3*u*t*t*c[2][i] + t*t*t*c[3][i];
+    const dv = i => 3*u*u*(c[1][i]-c[0][i]) + 6*u*t*(c[2][i]-c[1][i]) + 3*t*t*(c[3][i]-c[2][i]);
+    const ang = Math.atan2(dv(1), dv(0)) * 180 / Math.PI + (n++ % 2 ? 42 : -42);
+    el('path', { class: 'leaf', 'data-z': d.zone, d: 'M0 0C6-8 17-8 24 0C17 6 6 6 0 0Z', transform: `translate(${pt(0)} ${pt(1)}) rotate(${ang})` });
+  };
+  if (!deps(d).some(p => byId[p].zone === d.zone)) { const c = curve(zk.kx, zk.ky, q.x, q.y); edge(c, 'stem', null, d.id, lv * .2); leafOn(c); }
+  deps(d).forEach(p => {
+    const c = curve(P[p].x, P[p].y, q.x, q.y), same = byId[p].zone === d.zone;
+    edge(c, same ? 'stem' : 'tendril', p, d.id, lv * .2); if (same) leafOn(c);
+  });
+});
+
+const petal = (L, w) => `M0 0C${w} ${-L * .35} ${w} ${-L * .8} 0 ${-L}C${-w} ${-L * .8} ${-w} ${-L * .35} 0 0Z`;
+const G = {};
+M.decisions.forEach((d, i) => {
+  const q = P[d.id], piv = d.kind === 'pivotal', ch = d.from_agents.change;
+  const g = el('g', { class: 'dec' + (piv ? ' piv' : '') + (ch ? ' ch' : ''), transform: `translate(${q.x} ${q.y})`, 'data-d': d.id, 'data-z': d.zone, tabindex: 0, role: 'button', 'aria-label': d.title });
+  const sway = el('g', { class: 'sway' }, el('g', { class: 'droop' }, g)), pop = el('g', { class: 'pop' }, sway);
+  sway.style.animationDuration = 5 + (i * 7 % 5) + 's'; sway.style.animationDelay = -i * .9 + 's';
+  pop.style.animationDelay = level(d.id) * .2 + .4 + 's';
+  el('circle', { r: q.r + 8, fill: 'transparent' }, pop);
+  const ring = (k, L, w, off, cls) => { for (let j = 0; j < k; j++) el('path', { class: cls, d: petal(L, w), transform: `rotate(${j * 360 / k + off})` }, pop); };
+  if (piv) { ring(11, 38, 12.5, 0, 'pet'); ring(8, 24, 9.5, 22, 'pet in'); el('circle', { class: 'eye', r: 8.5 }, pop); for (let j = 0; j < 6; j++) el('circle', { class: 'seed', r: 1.1, cx: 4.2 * Math.cos(j), cy: 4.2 * Math.sin(j) }, pop); }
+  else { ring(6, 21, 9.5, 30, 'pet'); el('circle', { class: 'eye', r: 4.8 }, pop); el('circle', { class: 'seed', r: 1.3 }, pop); }
+  const t = el('text', { class: 'lab', y: q.r + 7 }, g); t.textContent = d.title;
+  if (ch) { const s = el('tspan', { class: 'chg', x: 0, dy: '1.45em' }, t); s.textContent = { new: 'new', changed: 'changed', back_for_approval: 'back for approval' }[ch]; }
+  G[d.id] = g;
+});
+
+M.zones.forEach(z => {
+  const k = Z[z.id];
+  el('circle', { class: 'knot', cx: k.kx, cy: k.ky, r: 5.5 });
+  const t = el('text', k.root ? { class: 'zname', x: k.kx, y: k.ky + 16, 'text-anchor': 'middle', 'dominant-baseline': 'hanging' } : { class: 'zname', x: k.kx - 18, y: k.ky, 'text-anchor': 'end', 'dominant-baseline': 'middle' });
+  t.setAttribute('data-zn', z.id); t.setAttribute('data-z', z.id); t.setAttribute('tabindex', 0); t.setAttribute('role', 'button');
+  t.textContent = z.title; t.style.animationDelay = zrank(z.id) * .2 + 's';
+  const s = el('tspan', { class: 'zsum', x: t.getAttribute('x'), dy: '1.5em' }, t); s.textContent = z.summary;
+});
+
+// ---- state ----
+let sel = null, focus = null;
+const rejected = d => d.from_human.mark === 'reject' || d.status === 'rejected';
+function wilting() { // everything that depends, through any chain, on a rejected decision
+  const out = new Set(); let more = true;
+  while (more) { more = false; M.decisions.forEach(d => { if (!out.has(d.id) && !rejected(d) && deps(d).some(p => rejected(byId[p]) || out.has(p))) { out.add(d.id); more = true; } }); }
+  return out;
+}
+const WORD = { approved: 'Approved', pending: 'Waiting for you', affected: 'Back for approval', fork: 'Your choice', rejected: 'Rejected', wilt: 'Will be removed' };
+let shown = {};
+function paint() {
+  const w = wilting();
+  M.decisions.forEach(d => { shown[d.id] = rejected(d) ? 'rejected' : w.has(d.id) ? 'wilt' : d.from_human.mark === 'approve' ? 'approved' : d.status; G[d.id].dataset.s = shown[d.id]; G[d.id].classList.toggle('sel', d.id === sel); });
+  edges.forEach(e => { e.p.classList.toggle('gone', shown[e.b] === 'wilt' || shown[e.b] === 'rejected'); e.p.classList.toggle('lit', !!sel && (e.a === sel || e.b === sel)); });
+  const marks = M.decisions.filter(d => d.from_human.mark || d.from_human.choice).length;
+  $('#send').textContent = marks ? `Send back · ${marks}` : 'Send back';
+}
+
+// ---- camera: fly in close, fly out ----
+let cam = { x: 0, y: 0, k: 1 }, raf;
+function fit(x0, y0, x1, y1, maxK) {
+  const vw = innerWidth, vh = innerHeight, pt = 58, pb = 50, px = 24;
+  const k = Math.min((vw - 2 * px) / (x1 - x0), (vh - pt - pb) / (y1 - y0), maxK || 9);
+  return { k, x: px + (vw - 2 * px - (x1 - x0) * k) / 2 - x0 * k, y: pt + (vh - pt - pb - (y1 - y0) * k) / 2 - y0 * k };
+}
+const home = () => fit(46, 100, W - 46, H);
+function zoneView(z) {
+  const k = Z[z], ps = M.decisions.filter(d => d.zone === z).map(d => P[d.id]);
+  const xs = [k.kx, ...ps.map(p => p.x)], ys = [k.ky, ...ps.map(p => p.y)];
+  return fit(Math.min(...xs) - 250, Math.min(...ys) - 90, Math.max(...xs) + 150, Math.max(...ys) + 80, home().k * 2.3);
+}
+function apply() {
+  world.setAttribute('transform', `translate(${cam.x} ${cam.y}) scale(${cam.k})`);
+  stage.style.setProperty('--k', cam.k);
+  const near = cam.k > home().k * 1.25;
+  stage.classList.toggle('near', near); document.body.classList.toggle('near', near); $('#out').hidden = !near;
+  placeCard();
+}
+function fly(to, instant) {
+  cancelAnimationFrame(raf);
+  if (instant || reduce) { cam = to; return apply(); }
+  const vw = innerWidth / 2, vh = innerHeight / 2, from = cam, t0 = performance.now();
+  const c = v => [(vw - v.x) / v.k, (vh - v.y) / v.k], a = c(from), b = c(to);
+  const step = t => {
+    let u = Math.min(1, (t - t0) / 950); u = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    const k = from.k * Math.pow(to.k / from.k, u), cx = a[0] + (b[0] - a[0]) * u, cy = a[1] + (b[1] - a[1]) * u;
+    cam = { k, x: vw - cx * k, y: vh - cy * k }; apply();
+    if (u < 1) raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+const dyn = document.head.appendChild(document.createElement('style'));
+function setFocus(z, instant) {
+  focus = z;
+  dyn.textContent = z ? `#stage [data-z]:not([data-z="${z}"]):not(.lit){opacity:.4}#stage .tendril:not([data-z="${z}"]):not(.lit){opacity:0}` : '';
+  fly(z ? zoneView(z) : home(), instant);
+}
+
+// ---- the card ----
+const card = $('#card');
+function placeCard() {
+  if (!sel || card.hidden) return;
+  const q = P[sel], sx = cam.x + q.x * cam.k, sy = cam.y + q.y * cam.k, r = q.r * cam.k + 22, cw = 330, chh = card.offsetHeight;
+  let x = sx + r; if (x + cw > innerWidth - 20) x = sx - r - cw;
+  card.style.left = Math.max(20, Math.min(innerWidth - cw - 20, x)) + 'px';
+  card.style.top = Math.max(20, Math.min(innerHeight - chh - 20, sy - 60)) + 'px';
+}
+function openCard(id) {
+  sel = id; paint();
+  if (!id) { card.hidden = true; return; }
+  const d = byId[id], h = d.from_human, s = shown[id], line = d.from_agents.reply || d.from_agents.change_note;
+  const need = h.mark === 'reject' || h.mark === 'needs_details';
+  card.innerHTML =
+    `<div class="top"><i style="background:var(--${s})"></i>${esc(zoneOf[d.zone].title)} &middot; ${WORD[s]}</div>` +
+    `<p class="st">${esc(d.statement)}</p>` + (line ? `<p class="ag">${esc(line)}</p>` : '') +
+    d.options.map(o => `<button class="opt" data-o="${esc(o.id)}" aria-pressed="${h.choice === o.id}">${esc(o.text)}${o.id === d.recommended ? '<em>recommended</em>' : ''}</button>`).join('') +
+    `<div class="acts">` + [['approve', 'Approve'], ['needs_details', 'Needs details'], ['reject', 'Reject']].map(([m, t]) => `<button data-m="${m}" aria-pressed="${h.mark === m}">${t}</button>`).join('') + `</div>` +
+    (need ? `<textarea aria-label="Comment" placeholder="${h.mark === 'reject' ? 'Why?' : 'What is missing?'}">${esc(h.comment)}</textarea>` : '');
+  card.hidden = false; placeCard();
+}
+card.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const h = byId[sel].from_human;
+  if (b.dataset.o) { h.choice = h.choice === b.dataset.o ? null : b.dataset.o; h.mark = h.choice ? 'approve' : null; }
+  else h.mark = h.mark === b.dataset.m ? null : b.dataset.m;
+  openCard(sel);
+  const ta = card.querySelector('textarea'); if (ta && !b.dataset.o) ta.focus();
+});
+card.addEventListener('input', e => { if (e.target.tagName === 'TEXTAREA') byId[sel].from_human.comment = e.target.value; });
+
+// ---- pointer: drag to pan, wheel to zoom, click to open ----
+let down = null;
+stage.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, t: e.target, moved: false }; stage.setPointerCapture(e.pointerId); });
+stage.addEventListener('pointermove', e => {
+  if (!down) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  if (!down.moved && Math.hypot(dx, dy) < 5) return;
+  down.moved = true; stage.classList.add('drag'); cancelAnimationFrame(raf);
+  cam = { k: cam.k, x: down.cx + dx, y: down.cy + dy }; apply();
+});
+const act = t => { const g = t.closest('[data-d]'), z = t.closest('[data-zn]'); if (g) openCard(g.dataset.d); else if (z) { openCard(null); setFocus(z.dataset.zn); } else openCard(null); };
+stage.addEventListener('pointerup', e => { stage.classList.remove('drag'); if (down && !down.moved) act(down.t); down = null; });
+stage.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(e.target); } });
+stage.addEventListener('wheel', e => {
+  e.preventDefault(); cancelAnimationFrame(raf);
+  const h = home().k, k = Math.max(h * .8, Math.min(h * 4, cam.k * Math.exp(-e.deltaY * .0016))), f = k / cam.k;
+  cam = { k, x: e.clientX - (e.clientX - cam.x) * f, y: e.clientY - (e.clientY - cam.y) * f }; apply();
+}, { passive: false });
+addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#json').hidden) $('#json').hidden = true; else if (sel) openCard(null); else setFocus(null); } });
+addEventListener('resize', () => setFocus(focus, true));
+$('#out').onclick = () => setFocus(null);
+
+// ---- this round ----
+const changed = M.decisions.filter(d => d.from_agents.change).length;
+const removed = M.report.zones.flatMap(z => z.removed || []);
+$('#round').textContent = 'Round ' + M.round; $('#title').textContent = M.title;
+$('#hl').textContent = `This round · ${changed}`; $('#rm').textContent = `Removed · ${removed.length}`; $('#rm').hidden = !removed.length;
+const toggle = (b, on) => { b.setAttribute('aria-pressed', on); return on; };
+$('#hl').onclick = e => stage.classList.toggle('hl', toggle(e.target, e.target.getAttribute('aria-pressed') !== 'true'));
+$('#gone').innerHTML = removed.map(r => `<p>${esc(r.statement)}<small>${esc(r.why)}</small></p>`).join('');
+$('#rm').onclick = e => $('#gone').hidden = !toggle(e.target, e.target.getAttribute('aria-pressed') !== 'true');
+
+// ---- send back ----
+const strip = v => Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => k[0] !== '_').map(([k, x]) => [k, strip(x)])) : v;
+function reply() {
+  const out = strip(M); out.sent_by = 'human';
+  out.decisions.forEach(d => { if (d.from_human.mark === 'reject') d.status = 'rejected'; });
+  return out;
+}
+$('#send').onclick = () => { $('#json pre').textContent = JSON.stringify(reply(), null, 2); $('#json').hidden = false; };
+$('#close').onclick = () => $('#json').hidden = true;
+$('#json').onclick = e => { if (e.target.id === 'json') e.target.hidden = true; };
+
+// ---- start; the hash opens a state directly: #zone=api&sel=api-bulk&hl=1&removed=1&send=1&mark=api-create:reject ----
+const hash = Object.fromEntries(location.hash.slice(1).split('&').filter(Boolean).map(s => s.split('=')));
+(hash.mark || '').split(',').filter(Boolean).forEach(m => { const [id, mark] = m.split(':'); if (byId[id]) byId[id].from_human.mark = mark; });
+if (!location.hash && !reduce) { document.body.classList.add('intro'); setTimeout(() => document.body.classList.remove('intro'), 2800); }
+paint();
+setFocus(zoneOf[hash.zone] ? hash.zone : null, true);
+if (hash.hl) $('#hl').click();
+if (hash.removed) $('#rm').click();
+if (byId[hash.sel]) openCard(hash.sel);
+if (hash.send) $('#send').click();
+</script>
+</body>
+</html>

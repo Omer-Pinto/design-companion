@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock 4 · Solar system</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* Solar system: the sun is the feature, each zone is a planet, each decision a moon of its planet.
+     Inner orbits come first in the order of work. Bodies grow as they come near and shrink as they go far.
+     Everything stops moving when you point at a body or open a card. */
+  :root {
+    --font: -apple-system, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+    --bg: #03040c; --ink: #eef2ff; --muted: #a3acc9; --line: rgba(190, 205, 255, .22); --wire: rgba(200, 215, 255, .5);
+    --bar: rgba(6, 9, 24, .62); --panel: rgba(8, 12, 30, .92); --card: rgba(255, 255, 255, .07); --dialog: #0b1026;
+    --accent: #ffd27a; --accent-ink: #1a1305; --sel: #ffd27a; --node-ink: #f4f7ff;
+    --ok-fill: rgba(40, 160, 90, .42); --ok: #4ade80; --pend-fill: rgba(255, 255, 255, .13); --pend: #f1f5ff;
+    --aff-fill: rgba(200, 240, 140, .14); --aff: #c9f08a; --fork-fill: rgba(140, 95, 255, .40); --fork: #b9a0ff;
+    --rej-fill: rgba(225, 60, 60, .40); --rej: #ff8080;
+  }
+  #sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
+  #bar, #panel { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  #stage { padding: 0; overflow: hidden; position: relative; }
+  .space { position: absolute; inset: 0; isolation: isolate; transform-origin: 50% 46%; }
+  .space.in { animation: arrive .75s cubic-bezier(.2, .8, .2, 1); }
+  .space.out { animation: depart .75s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes arrive { from { transform: scale(.18); opacity: 0; } }
+  @keyframes depart { from { transform: scale(3.2); opacity: 0; } }
+  .space svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+  .orbit { fill: none; stroke: rgba(190, 205, 255, .16); stroke-width: 1; }
+  .dep { stroke: rgba(225, 232, 255, .5); stroke-width: 1.2; }
+  .body { position: absolute; left: 0; top: 0; width: 0; height: 0; padding: 0; border: 0; background: none; transform-origin: 0 0; will-change: transform; }
+  .ball { position: absolute; border-radius: 50%; display: block; }
+  .lab { position: absolute; left: 0; transform: translateX(-50%) scale(var(--ls, 1)); transform-origin: 50% 0; white-space: nowrap; text-align: center; color: #f2f5ff; font-size: 14px; font-weight: 600; line-height: 1.25; text-shadow: 0 0 6px #03040c, 0 0 3px #03040c, 0 0 2px #03040c; }
+  .lab small { display: block; font-size: 11.5px; font-weight: 400; color: #aab4d4; }
+  .planet .lab { font-size: 17px; letter-spacing: .22em; text-transform: uppercase; }
+  .planet .lab small { letter-spacing: .02em; text-transform: none; font-size: 12px; }
+  .body:hover .lab { color: #ffd27a; }
+  .mini { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 6px currentColor; }
+  .centre { pointer-events: none; }
+  .sun .ball { background: radial-gradient(circle at 42% 40%, #fffbe6, #ffd76a 38%, #ff9d2e 72%, #e6641a); box-shadow: 0 0 60px 18px rgba(255, 190, 80, .55), 0 0 160px 60px rgba(255, 150, 40, .28); animation: burn 5s ease-in-out infinite alternate; }
+  @keyframes burn { to { box-shadow: 0 0 76px 26px rgba(255, 200, 90, .6), 0 0 200px 80px rgba(255, 150, 40, .32); } }
+  .moon.sel .ball { outline: 3px solid #ffd27a; outline-offset: 5px; }
+  .moon.trim { opacity: .35; }
+  body.dimming .moon:not(.touched), body.dimming .mini:not(.touched) { opacity: .16; }
+  #nav { position: fixed; left: 18px; bottom: 18px; z-index: 4; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<header id="bar"></header>
+<main><div id="stage"></div><aside id="panel"></aside></main>
+<div id="nav">click a planet to fly in · everything stops when you point at it</div>
+<dialog id="dlg"></dialog>
+<script>
+window.NO_EARTH = true;
+const COLOR = { approved: "#22c55e", pending: "#f4f6ff", affected: "#c9f08a", fork: "#b18cff", rejected: "#ff6b6b" };
+const TILT = .4;
+// light from the upper left, shadow on the lower right, over a surface
+const ball = surface => `background:radial-gradient(circle at 30% 28%,rgba(255,255,255,.55),rgba(255,255,255,0) 42%),radial-gradient(circle at 74% 80%,rgba(0,0,12,.85),rgba(0,0,12,0) 66%),${surface}`;
+const PLANETS = [
+  "linear-gradient(160deg,#e9d7a8,#c9a15e 60%,#8e6a36)",                                                             // Venus
+  "radial-gradient(circle at 62% 38%,#3f9a4e 0 15%,transparent 16%),radial-gradient(circle at 30% 66%,#4aa35a 0 12%,transparent 13%),radial-gradient(circle at 72% 72%,#3b8f49 0 9%,transparent 10%),linear-gradient(160deg,#3b82f6,#1e40af)", // Earth
+  "linear-gradient(160deg,#d9694a,#a33a22 55%,#6e2415)",                                                             // Mars
+  "repeating-linear-gradient(8deg,#e3c9a1 0 9%,#b98452 9% 16%,#efdcbc 16% 25%,#a8683e 25% 30%)",                      // Jupiter
+  "linear-gradient(160deg,#7dd3fc,#2563eb 55%,#1e3a8a)",                                                             // Neptune
+  "linear-gradient(160deg,#c4b5fd,#7c3aed 60%,#4c1d95)",
+];
+let BODIES = [], LINES = [], ORBITS = () => [], T = 0, speed = 1, hover = false, lastView = "";
+const stage = () => document.getElementById("stage");
+const body = (cls, attrs, r, surface, label, extra = "") =>
+  `<button class="body ${cls}" ${attrs}><i class="ball" style="left:${-r}px;top:${-r}px;width:${r * 2}px;height:${r * 2}px;${surface}"></i>${extra}<span class="lab" style="top:${r + 9}px">${label}</span></button>`;
+const enter = v => { const c = lastView && lastView !== v ? (v === "sun" ? "out" : "in") : ""; lastView = v; return c; };
+
+window.MOCK = {
+  // the whole system: zones as planets around the sun
+  overview(el, zi) {
+    const { esc, look, touched } = DM, maxL = Math.max(...zi.map(z => z.layer)), seen = {};
+    const R = l => (w, h) => { const max = Math.min(w * .43, h * .46 / TILT), min = Math.min(210, max * .4); return maxL ? min + (max - min) * l / maxL : min; };
+    let html = `<svg id="orbits"></svg>` + body("sun centre", "", 62, "", `<b>${esc(MAP.title)}</b>`);
+    zi.forEach((z, i) => {
+      const minis = z.ds.map(d => `<u class="mini${touched(d) ? " touched" : ""}" style="background:${COLOR[look(d)]};color:${COLOR[look(d)]}"></u>`).join("");
+      html += body("planet", `data-zone="${z.id}"`, 30, ball(PLANETS[i % PLANETS.length]), `${esc(z.title)}<small>${z.waiting ? z.waiting + " waiting for you" : "nothing waiting"}</small>`, minis);
+    });
+    el.innerHTML = `<div class="space ${enter("sun")}">${html}</div>`;
+    const els = [...el.querySelectorAll(".planet")];
+    BODIES = [{ el: el.querySelector(".sun"), R: () => 0, a0: 0, w: 0, flat: true }].concat(zi.map((z, i) => {
+      const k = (seen[z.layer] = (seen[z.layer] || 0) + 1) - 1;
+      return { el: els[i], R: R(z.layer), a0: 2.2 + z.layer * 1.35 + k * Math.PI, w: 6.283 / (80 + z.layer * 40),
+        minis: [...els[i].querySelectorAll(".mini")].map((m, j) => ({ el: m, R: 44 + (j % 3) * 9, a0: j * 2.3, w: 6.283 / (9 + (j % 3) * 4) })) };
+    }));
+    LINES = [];
+    ORBITS = (w, h) => [...new Set(zi.map(z => z.layer))].map(l => R(l)(w, h));
+    layout();
+  },
+  // inside one planet: its decisions as moons, inner rings first
+  zoneView(el, ds) {
+    const { esc, look, touched, layerOf, trimSet, zoneOf, byId, S } = DM, z = zoneOf(S.zone), zi = MAP.zones.findIndex(q => q.id === z.id);
+    const L = layerOf(ds.map(d => ({ id: d.id, deps: d.depends_on }))), rings = Math.max(...Object.values(L)) + 1, trim = trimSet();
+    const R = l => (w, h) => { const max = Math.min(w * .4, h * .4 / TILT), min = Math.min(200, max * .5); return rings > 1 ? min + (max - min) * l / (rings - 1) : min; };
+    let html = `<svg id="orbits"></svg><svg id="deps">${ds.flatMap(d => d.depends_on.filter(p => L[p] != null).map(p => `<line class="dep" data-a="${p}" data-b="${d.id}"/>`)).join("")}</svg>`
+      + body("planet centre", "", 76, ball(PLANETS[zi % PLANETS.length]), esc(z.title));
+    for (const d of ds) {
+      const out = [...new Set(d.depends_on.map(byId).filter(x => x && x.zone !== d.zone).map(x => zoneOf(x.zone).title))];
+      html += body(`moon${touched(d) ? " touched" : ""}${S.sel === d.id ? " sel" : ""}${trim.has(d.id) ? " trim" : ""}`, `data-id="${d.id}"`, d.kind === "pivotal" ? 24 : 16,
+        ball(COLOR[look(d)]) + `;box-shadow:0 0 22px -2px ${COLOR[look(d)]}`, esc(d.title) + (out.length ? `<small>depends on ${esc(out.join(", "))}</small>` : ""));
+    }
+    el.innerHTML = `<div class="space ${enter(z.id)}">${html}</div>`;
+    const els = [...el.querySelectorAll(".moon")], count = {}, seen = {};
+    ds.forEach(d => (count[L[d.id]] = (count[L[d.id]] || 0) + 1));
+    // one common turning speed, so the links between moons keep their shape
+    BODIES = [{ el: el.querySelector(".centre"), R: () => 0, a0: 0, w: 0, flat: true }].concat(ds.map((d, i) => {
+      const l = L[d.id], k = (seen[l] = (seen[l] || 0) + 1) - 1;
+      return { id: d.id, el: els[i], R: R(l), a0: 1.2 + l * .8 + k * 6.283 / count[l], w: 6.283 / 150 };
+    }));
+    LINES = [...el.querySelectorAll(".dep")];
+    ORBITS = (w, h) => Array.from({ length: rings }, (_, l) => R(l)(w, h));
+    layout();
+  },
+};
+
+function layout() {
+  const w = stage().clientWidth, h = stage().clientHeight, o = document.getElementById("orbits"); if (!o) return;
+  o.innerHTML = ORBITS(w, h).map(r => `<ellipse class="orbit" cx="${w / 2}" cy="${h * .46}" rx="${r}" ry="${r * TILT}"/>`).join("");
+  frame.draw();
+}
+function frame(now) {
+  const dt = Math.min(.05, (now - (frame.last || now)) / 1000); frame.last = now;
+  speed += (((window.DM && DM.S.sel) || hover ? 0 : 1) - speed) * .07; T += dt * speed;
+  frame.draw(); requestAnimationFrame(frame);
+}
+frame.draw = () => {
+  const w = stage().clientWidth, h = stage().clientHeight, cx = w / 2, cy = h * .46, P = {};
+  for (const b of BODIES) {
+    const r = b.R(w, h), a = b.a0 + T * b.w, d = Math.sin(a), x = cx + Math.cos(a) * r, y = cy + d * r * TILT, s = b.flat ? 1 : .55 + .8 * (d + 1) / 2;  // near is large, far is small
+    b.el.style.transform = `translate(${x}px,${y}px) scale(${s})`; b.el.style.zIndex = 500 + Math.round(d * 400); b.el.style.setProperty("--ls", Math.pow(s, -.6));
+    if (b.id) P[b.id] = [x, y];
+    for (const m of b.minis || []) { const q = m.a0 + T * m.w; m.el.style.transform = `translate(${Math.cos(q) * m.R}px,${Math.sin(q) * m.R * TILT}px)`; m.el.style.zIndex = Math.sin(q) > 0 ? 3 : -1; }
+  }
+  for (const l of LINES) { const a = P[l.dataset.a], b = P[l.dataset.b]; if (a && b) { l.setAttribute("x1", a[0]); l.setAttribute("y1", a[1]); l.setAttribute("x2", b[0]); l.setAttribute("y2", b[1]); } }
+};
+addEventListener("resize", layout);
+addEventListener("DOMContentLoaded", () => {
+  stage().addEventListener("pointerover", e => (hover = !!e.target.closest(".body:not(.centre)")));
+  stage().addEventListener("pointerleave", () => (hover = false));
+  const t = +new URLSearchParams(location.hash.slice(1)).get("t"); if (t) T = t;   // a fixed moment, for screenshots
+  requestAnimationFrame(frame);
+});
+</script>
+<script src="sky.js"></script>
+<script src="data.js"></script>
+<script src="shared.js"></script>
+</body>
+</html>

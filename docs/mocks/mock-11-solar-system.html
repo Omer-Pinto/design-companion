@@ -1,0 +1,1242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock 11 · Solar system, version 3</title>
+<style>
+  /* The sun is the feature. Each zone is a planet, each decision a moon on a ring of its planet.
+     One camera: scroll to zoom, drag to turn, click to fly. More detail appears as you come closer. */
+  :root {
+    --sans: "Avenir Next", "Avenir", "Segoe UI", "Helvetica Neue", sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Hoefler Text", Georgia, serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --ink: #f4efe2; --soft: #c9cde0; --muted: #8f98b6; --gold: #f2c877; --line: rgba(242, 200, 119, .26);
+    --glass: rgba(9, 12, 28, .82); --ok: #2fd97a; --pend: #ffffff; --aff: #c9f59b; --fork: #a984ff; --rej: #ff5d5d;
+    --orb: #8ea2ff; --warm: #ffb068; --note: #6fe0ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #03040c; color: var(--ink); font: 14px/1.45 var(--sans); }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  #sky { position: fixed; inset: -6%; width: 112%; height: 112%; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  #scene.point { cursor: pointer; }
+  #scene.drag { cursor: grabbing; }
+
+  /* top: title left, search in the middle, the three controls right */
+  #top { position: fixed; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 14px 22px 26px; pointer-events: none; z-index: 5; background: linear-gradient(rgba(3, 4, 12, .78), rgba(3, 4, 12, .5) 55%, transparent); }
+  #top > * { pointer-events: auto; }
+  h1 { margin: 0; font: italic 400 23px/1.15 var(--serif); letter-spacing: .01em; }
+  #sub { margin: 2px 0 0; color: var(--muted); font-size: 12px; letter-spacing: .04em; }
+  #home { margin-top: 9px; }
+  .tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  .btn { border: 1px solid var(--line); background: rgba(9, 12, 28, .86); border-radius: 999px; padding: 7px 14px; font-size: 13px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: background .15s, border-color .15s; }
+  .btn:hover:not(:disabled) { border-color: var(--gold); background: rgba(242, 200, 119, .12); }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.on { border-color: var(--gold); color: var(--gold); }
+  .btn.main { background: var(--gold); color: #1c1403; border-color: var(--gold); font-weight: 600; text-align: left; border-radius: 14px; padding: 6px 16px 7px; line-height: 1.2; }
+  .btn.main:hover { background: #ffdb97; }
+  .btn.main small { display: block; font-weight: 500; font-size: 11.5px; opacity: .8; max-width: 250px; }
+  .link { border: 0; background: none; padding: 0; color: var(--gold); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
+  .sw { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px 6px 7px; background: rgba(9, 12, 28, .86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .sw input { position: absolute; opacity: 0; }
+  .sw i { width: 32px; height: 19px; border-radius: 10px; background: #2a3048; position: relative; transition: background .2s; flex: none; }
+  .sw i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 15px; height: 15px; border-radius: 50%; background: #aab1c9; transition: transform .2s, background .2s; }
+  .sw input:checked + i { background: var(--gold); }
+  .sw input:checked + i::after { transform: translateX(13px); background: #1c1403; }
+  .sw input:focus-visible + i { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+  /* search */
+  #find { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); width: 280px; z-index: 8; }
+  #q { width: 100%; background: rgba(9, 12, 28, .86); border: 1px solid var(--line); border-radius: 999px; padding: 7px 30px 7px 34px; font-size: 13px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #q::placeholder { color: var(--muted); }
+  #q:focus { outline: none; border-color: var(--gold); }
+  #find::before { content: ""; position: absolute; left: 13px; top: 10px; width: 9px; height: 9px; border: 1.6px solid var(--muted); border-radius: 50%; }
+  #find::after { content: ""; position: absolute; left: 22px; top: 21px; width: 6px; height: 1.6px; background: var(--muted); transform: rotate(45deg); }
+  #qx { position: absolute; right: 6px; top: 4px; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 3px 7px; }
+  #hits { margin-top: 6px; background: var(--glass); border: 1px solid var(--line); border-radius: 14px; padding: 5px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); }
+  .hit { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; border: 0; background: none; border-radius: 9px; padding: 6px 9px; font-size: 13px; }
+  .hit:hover, .hit.first { background: rgba(242, 200, 119, .12); }
+  .hit .dot, .hit .pl { align-self: center; }
+  .hit .zc { flex: none; min-width: 66px; color: var(--muted); }
+  .hit small { color: var(--ok); font-size: 11px; letter-spacing: .08em; margin-left: auto; }
+  .pl { width: 11px; height: 11px; border-radius: 50%; flex: none; display: inline-block; }
+  .pl.done { box-shadow: 0 0 0 2px rgba(47, 217, 122, .35), 0 0 8px 2px rgba(47, 217, 122, .8); }
+  #hits p { margin: 5px 9px; color: var(--muted); font-size: 12.5px; }
+
+  /* small floating sheets */
+  #pop, .sheet { position: fixed; background: var(--glass); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); z-index: 7; box-shadow: 0 20px 60px rgba(0, 0, 0, .55); }
+  #pop { right: 22px; top: 70px; width: min(390px, calc(100vw - 44px)); max-height: calc(100vh - 170px); overflow: auto; padding: 16px 18px; }
+  #pop h3, .sheet h3 { margin: 0 0 6px; font: italic 400 19px var(--serif); }
+  #pop p { margin: 5px 0; color: var(--soft); font-size: 13px; }
+  #pop code { color: var(--gold); font: 12.5px ui-monospace, Menlo, monospace; }
+  #pop pre { margin: 10px 0 0; max-height: 300px; overflow: auto; font: 11px/1.45 ui-monospace, Menlo, monospace; color: #b9c2e0; background: rgba(0, 0, 0, .35); padding: 10px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; }
+  #pop li { margin: 0 0 10px; list-style: none; font: 14px/1.4 var(--serif); }
+  #pop ul { margin: 8px 0 0; padding: 0; }
+  #pop li small { display: block; font: 12px var(--sans); color: var(--muted); }
+  .zc { font: 600 11px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+
+  /* one-line strips under the top bar: an old round, the walk through a round, the orbit in focus */
+  #strips { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 6; max-width: calc(100vw - 30px); pointer-events: none; }
+  #strips > * { pointer-events: auto; }
+  .strip { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; justify-content: center; background: rgba(9, 12, 28, .86); border: 1px solid var(--line); border-radius: 14px; padding: 6px 8px 6px 15px; font-size: 13px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  #old { background: rgba(40, 28, 6, .88); border-color: var(--gold); }
+  #old b, .strip b { color: var(--gold); font-weight: 600; }
+  #old input { background: rgba(0, 0, 0, .4); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; width: 270px; max-width: 60vw; font-size: 13px; }
+  .kind { border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .05); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; }
+  .kind:hover { border-color: var(--gold); }
+  .kind.on { background: var(--gold); border-color: var(--gold); color: #1c1403; font-weight: 600; }
+  .step { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; border-left: 1px solid rgba(255, 255, 255, .14); padding-left: 8px; }
+  .step button, .x2 { border: 0; background: rgba(255, 255, 255, .07); border-radius: 50%; width: 27px; height: 27px; font-size: 17px; line-height: 1; padding: 0 0 2px; }
+  .step button:hover, .x2:hover { background: var(--gold); color: #1c1403; }
+  .step em { font: 12px var(--mono); color: var(--soft); min-width: 52px; text-align: center; font-style: normal; }
+  #ocap { border-color: rgba(142, 162, 255, .6); }
+  #ocap b { color: var(--orb); font-family: var(--mono); }
+  #toast { background: var(--glass); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 13px; }
+
+  /* bottom: key, help and sample left; rounds in the middle; settings right */
+  #foot { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 14px; padding: 12px 22px 14px; pointer-events: none; z-index: 5; }
+  #foot > * { pointer-events: auto; }
+  .left { display: flex; align-items: center; gap: 8px; justify-self: start; }
+  .mini { border: 1px solid var(--line); background: rgba(9, 12, 28, .6); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .mini:hover, .mini.on { border-color: var(--gold); color: var(--gold); }
+  .seg { display: inline-flex; align-items: center; gap: 0; font-size: 12px; color: var(--muted); margin-left: 6px; }
+  .seg button { border: 0; background: none; padding: 2px 5px; font-size: 12px; color: var(--muted); }
+  .seg button.on { color: var(--gold); font-weight: 600; }
+  .seg button:hover { color: var(--ink); }
+  #rounds { display: flex; align-items: center; gap: 0; background: rgba(9, 12, 28, .6); border: 1px solid var(--line); border-radius: 999px; padding: 6px 16px 6px 14px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #rounds .cap { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin-right: 12px; }
+  .stop { border: 0; background: none; padding: 0; display: flex; align-items: center; font-size: 13px; }
+  .stop + .stop::before { content: ""; width: 22px; height: 1px; background: var(--line); }
+  .stop b { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font-weight: 500; color: var(--soft); transition: all .15s; }
+  .stop:hover b { border-color: var(--gold); color: var(--ink); }
+  .stop.view b { background: var(--gold); color: #1c1403; border-color: var(--gold); font-weight: 700; }
+  .stop.cur b { box-shadow: 0 0 0 3px rgba(242, 200, 119, .25); }
+  .stop small { font-size: 11px; color: var(--gold); margin-left: 6px; letter-spacing: .04em; }
+  #slack { justify-self: end; display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--soft); background: rgba(9, 12, 28, .6); border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .pips { display: inline-flex; gap: 3px; }
+  .pips button { width: 19px; height: 19px; border-radius: 50%; border: 1px solid rgba(242, 200, 119, .5); background: none; padding: 0; font: 600 10.5px var(--mono); color: var(--muted); }
+  .pips button.on { background: var(--gold); border-color: var(--gold); color: #1c1403; }
+  .pips button:hover:not(:disabled) { border-color: #fff; }
+  .pips button:disabled { cursor: default; opacity: .6; }
+
+  /* key, help, settings */
+  .sheet { bottom: 58px; }
+  #key { left: 22px; width: 318px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; font-size: 12.5px; color: var(--soft); }
+  #key span { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  #key svg { width: 26px; height: 18px; flex: none; overflow: visible; }
+  #help { left: 70px; width: 250px; font-size: 12.5px; color: var(--soft); display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; }
+  #help b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  #set { right: 22px; width: 340px; font-size: 13px; }
+  #set .row { margin: 11px 0 0; }
+  #set .row > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 5px; }
+  #set small { color: var(--muted); font-size: 12px; display: block; }
+  .prop { font: 600 9.5px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: #1c1403; background: var(--orb); border-radius: 4px; padding: 1px 5px; margin-right: 6px; vertical-align: 1px; }
+  .numb { display: inline-flex; align-items: center; gap: 6px; }
+  .numb button, .tog { border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .05); border-radius: 999px; padding: 2px 10px; font-size: 12.5px; }
+  .tog.on { background: var(--gold); border-color: var(--gold); color: #1c1403; font-weight: 600; }
+  .numb b { font: 600 14px var(--mono); min-width: 22px; text-align: center; }
+
+  /* the list behind a planet-to-planet link */
+  #linkpop { left: 0; top: 0; bottom: auto; width: 330px; padding: 12px 12px 8px; z-index: 6; }
+  #linkpop .meta { margin: 0 24px 8px 4px; }
+  #linkpop .x { position: absolute; right: 6px; top: 4px; border: 0; background: none; color: var(--muted); font-size: 20px; line-height: 1; padding: 4px 8px; }
+  #linkpop .chip b { font-weight: 600; }
+  #linkpop .chip i { font-style: normal; color: var(--warm); }
+  #linkpop .chip small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+  #linkpop .list { max-height: 300px; overflow: auto; }
+
+  /* stubs at the screen edge: the other end of a link that leaves the planet in view */
+  #stubs { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
+  .stub { position: absolute; transform: translateY(-50%); display: flex; align-items: center; gap: 7px; max-width: 200px; border: 1px solid rgba(255, 176, 104, .45); background: rgba(22, 13, 5, .82); border-radius: 9px; padding: 3px 9px 4px; text-align: left; pointer-events: auto; line-height: 1.2; }
+  .stub.l { left: 14px; } .stub.r { right: 14px; }
+  .stub:hover { border-color: var(--warm); background: rgba(60, 34, 10, .9); }
+  .stub .zc { display: block; font-size: 10px; color: var(--warm); }
+  .stub .t { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+  .stub > b { color: var(--warm); font-size: 15px; font-weight: 400; }
+
+  /* the card of one decision */
+  #card { position: fixed; left: 0; top: 0; width: 344px; background: var(--glass); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 12px; z-index: 4; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 24px 70px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .06); }
+  #card .x { position: absolute; right: 8px; top: 6px; border: 0; background: none; color: var(--muted); font-size: 20px; line-height: 1; padding: 4px 8px; }
+  #card .x:hover { color: var(--ink); }
+  .meta { margin: 0 26px 6px 0; font-size: 12px; color: var(--soft); display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+  .dot.rejected { background: #000 !important; box-shadow: 0 0 0 2px var(--rej); }
+  .st { margin: 0 0 12px; font: 400 17.5px/1.35 var(--serif); }
+  .acts { display: flex; gap: 6px; margin-bottom: 8px; }
+  .acts button, .opt { flex: 1; border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .05); border-radius: 9px; padding: 7px 4px; font-size: 13px; transition: all .15s; }
+  .acts button:hover, .opt:hover { border-color: rgba(255, 255, 255, .45); }
+  .acts .on[data-mark=approve] { background: var(--ok); border-color: var(--ok); color: #04210f; font-weight: 600; }
+  .acts .on[data-mark=needs_details] { background: var(--gold); border-color: var(--gold); color: #1c1403; font-weight: 600; }
+  .acts .on[data-mark=reject] { background: var(--rej); border-color: var(--rej); color: #2a0505; font-weight: 600; }
+  .opts { display: grid; gap: 6px; margin-bottom: 8px; }
+  .opt { text-align: left; padding: 8px 11px; font: 14px/1.35 var(--serif); }
+  .opt small { font: 600 11px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--fork); margin-left: 6px; }
+  .opt.on { background: var(--fork); border-color: var(--fork); color: #150a33; }
+  .opt.on small { color: #150a33; }
+  #card textarea { width: 100%; min-height: 38px; height: 38px; resize: vertical; background: rgba(0, 0, 0, .32); border: 1px solid rgba(255, 255, 255, .14); border-radius: 9px; padding: 8px 10px; font-size: 13px; display: block; }
+  #card textarea::placeholder { color: var(--muted); }
+  .ro { color: var(--gold); font-size: 12.5px; margin: 0 0 4px; }
+  .tabs { display: flex; gap: 16px; margin-top: 10px; border-top: 1px solid rgba(255, 255, 255, .1); padding-top: 8px; }
+  .tabs button { border: 0; background: none; padding: 2px 0; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid transparent; }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button.on { color: var(--gold); border-color: var(--gold); }
+  .tabs button em { font-style: normal; color: var(--gold); margin-left: 3px; }
+  .pane { margin-top: 9px; font-size: 13px; color: var(--soft); max-height: 230px; overflow: auto; }
+  .pane p { margin: 0 0 8px; }
+  .pane .k { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  .pane .was { font: italic 14px var(--serif); text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, .35); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .chip { display: block; width: 100%; text-align: left; border: 1px solid rgba(255, 255, 255, .13); background: rgba(255, 255, 255, .04); border-radius: 8px; padding: 5px 8px; margin-bottom: 5px; font-size: 12.5px; line-height: 1.25; }
+  .chip:hover { border-color: var(--gold); }
+  .chip .zc { display: flex; align-items: center; gap: 5px; font-size: 11px; letter-spacing: .08em; color: var(--muted); }
+  .chip .dot { width: 7px; height: 7px; }
+  .none { color: var(--muted); font-style: italic; }
+
+  /* the inside of the sun, and of a planet: the numbers of the design, or of one zone */
+  #sunstats, #zstats { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 2; }
+  .ss { position: absolute; left: -230px; top: -222px; width: 460px; text-align: center; color: #fff1d2; }
+  .ss .k { font-size: 12px; letter-spacing: .26em; text-transform: uppercase; color: var(--gold); margin: 0; }
+  .ss h2 { font: italic 400 24px/1.2 var(--serif); margin: 2px 0 12px; }
+  .nums { display: flex; justify-content: center; gap: 18px; margin-bottom: 12px; }
+  .nums div { font-size: 12px; color: #e6d9bb; line-height: 1.2; }
+  .nums b { display: block; font: 400 34px/1 var(--serif); }
+  .verdict { font: 400 30px/1.1 var(--serif); margin: 0 auto; max-width: 400px; }
+  .verdict small { display: block; font: 13px/1.35 var(--sans); color: #e6d9bb; margin-top: 4px; }
+  .ss svg { display: block; margin: 12px auto 0; overflow: visible; }
+  .ss svg text { font: 11.5px var(--sans); fill: #e6d9bb; }
+  .zs { top: -232px; color: #eef0ff; }
+  .zs .k.done { color: var(--ok); }
+  .zs h2 { margin-bottom: 8px; }
+  .zs .nums { gap: 14px; margin-bottom: 8px; }
+  .zs .nums b { font-size: 26px; }
+  .zs .verdict { font-size: 19px; max-width: 380px; }
+  .zs .verdict small { font-size: 12px; margin-top: 2px; }
+  .zs svg { margin-top: 8px; }
+  .zrow { display: flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: wrap; margin: 7px auto 0; max-width: 420px; }
+  .zrow .k { font-size: 10.5px; letter-spacing: .14em; color: var(--muted); margin-right: 4px; }
+  .zrow .chip { display: inline-flex; width: auto; align-items: center; gap: 5px; margin: 0; padding: 3px 8px; border-radius: 999px; font-size: 12px; }
+  .zrow .none { font-size: 12px; }
+  #znote { display: block; width: 330px; margin: 9px auto 0; min-height: 34px; height: 34px; resize: none; background: rgba(0, 0, 0, .4); border: 1px solid rgba(255, 255, 255, .18); border-radius: 9px; padding: 7px 10px; font-size: 13px; }
+  #znote::placeholder { color: var(--muted); }
+  .quiet { margin: 4px 0 0; font-size: 11.5px; color: var(--muted); }
+
+  [hidden] { display: none !important; }
+  @media (max-width: 1150px) { h1 { font-size: 19px; } #find { width: 210px; } .seg { display: none; } .btn.main small { max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<canvas id="scene" role="img" aria-label="The design as a solar system: zones are planets, decisions are moons"></canvas>
+<div id="sunstats"></div>
+<div id="zstats"></div>
+<div id="stubs"></div>
+
+<header id="top">
+  <div>
+    <h1 id="ttl"></h1>
+    <p id="sub"></p>
+    <button id="home" class="btn" data-act="home" hidden></button>
+  </div>
+  <div class="tools">
+    <label class="sw"><input type="checkbox" id="tr"><i></i>This round</label>
+    <button id="undo" class="btn" data-act="undo" title="Ctrl/Cmd + Z">Undo</button>
+    <button id="save" class="btn main" data-act="save">Save my reply<small id="cnt"></small></button>
+  </div>
+</header>
+<div id="find" role="search">
+  <input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Search zones, decisions" aria-label="Search zones and decisions">
+  <button id="qx" data-act="qclear" aria-label="Clear the search" hidden>×</button>
+  <div id="hits" hidden></div>
+</div>
+<div id="strips">
+  <div id="old" class="strip" hidden></div>
+  <div id="walk" class="strip" hidden></div>
+  <div id="ocap" class="strip" hidden></div>
+  <div id="toast" hidden></div>
+</div>
+<div id="pop" hidden></div>
+<div id="linkpop" class="sheet" hidden></div>
+<aside id="card" hidden aria-live="polite"></aside>
+
+<div id="key" class="sheet" hidden>
+  <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="5" fill="#2fd97a"/></svg>approved</span>
+  <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="5" fill="#fff"/></svg>waiting</span>
+  <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="5" fill="#c9f59b"/></svg>back for approval</span>
+  <span><svg viewBox="0 0 26 18"><circle cx="9.5" cy="9.5" r="4.6" fill="#a984ff"/><circle cx="16.5" cy="8.5" r="4.4" fill="#c3a8ff"/></svg>your choice</span>
+  <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="8.5" fill="none" stroke="#ff5d5d" stroke-width="2.4" stroke-dasharray="7 3" opacity=".8"/><circle cx="13" cy="9" r="5.4" fill="#000" stroke="#ffe2b8" stroke-width="1.3"/></svg>rejected</span>
+  <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="8.5" fill="#2fd97a" opacity=".3"/><circle cx="13" cy="9" r="5.2" fill="#d9bd92" stroke="#7dffb4" stroke-width="1.2"/></svg>done</span>
+  <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="4.6" fill="#dfe3f2"/><ellipse cx="13" cy="9" rx="10.5" ry="3.2" fill="none" stroke="#dfe3f2" stroke-width="1.4" transform="rotate(-20 13 9)"/></svg>pivotal</span>
+  <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="4" fill="#dfe3f2"/></svg>ordinary</span>
+  <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="3.4" fill="#dfe3f2"/><circle cx="13" cy="9" r="6" fill="none" stroke="#6fe0ff" stroke-width="1.3"/><circle cx="13" cy="9" r="8.6" fill="none" stroke="#6fe0ff" stroke-width="1" opacity=".5"/></svg>your comment</span>
+  <span><svg viewBox="0 0 26 18"><path d="M3 12Q13 -1 23 12" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".35"/><circle cx="21.5" cy="10.5" r="3.6" fill="#fff"/></svg>new</span>
+  <span><svg viewBox="0 0 26 18"><path d="M1 9A12 9 0 0 1 25 9" fill="none" stroke="#8ea2ff" stroke-width="1.6"/><circle cx="13" cy="5" r="5" fill="#0b0f26" stroke="#8ea2ff" stroke-width="1.3"/><text x="13" y="8.2" text-anchor="middle" style="font:700 8.5px ui-monospace,Menlo,monospace;fill:#8ea2ff">2</text></svg>step</span>
+  <span><svg viewBox="0 0 26 18"><path d="M2 13Q12 2 21 7" fill="none" stroke="#ffb068" stroke-width="1.7"/><path d="M24 8.5l-6.5 1.6 2-5z" fill="#ffb068"/></svg>needs</span>
+</div>
+<div id="help" class="sheet" hidden>
+  <b>drag</b><span>turn</span><b>shift + drag</b><span>move</span><b>scroll</b><span>zoom</span><b>click</b><span>fly in; click again to open</span>
+  <b>Esc</b><span>one step back</span><b>/</b><span>search</span><b>E</b><span>planet links on / off</span><b>Ctrl/Cmd Z</b><span>undo</span>
+  <b>point</b><span>everything stops</span>
+</div>
+<div id="set" class="sheet" hidden></div>
+
+<footer id="foot">
+  <div class="left">
+    <button id="keyb" class="mini" data-act="key" aria-expanded="false">key</button>
+    <button id="helpb" class="mini" data-act="help" aria-label="Controls" aria-expanded="false">?</button>
+    <span class="seg">sample:<button data-sample="small">small</button>/<button data-sample="large">large</button></span>
+  </div>
+  <nav id="rounds" aria-label="Rounds"></nav>
+  <div id="slack"></div>
+</footer>
+
+<script>window.NO_EARTH = true;</script>
+<script src="data.js"></script>
+<script src="rounds.js"></script>
+<script src="why-small.js"></script>
+<script src="data-large.js"></script>
+<script src="sky.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+const clone = o => JSON.parse(JSON.stringify(o));
+const TAU = Math.PI * 2, cos = Math.cos, sin = Math.sin;
+const wrapA = x => ((x % TAU) + TAU * 1.5) % TAU - Math.PI;
+const pl = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
+const HASH = new URLSearchParams(location.hash.slice(1));
+const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const LARGE = HASH.get("data") === "large", SRC = LARGE ? ROUNDS_LARGE : ROUNDS;
+
+const COL = { approved: "#2fd97a", pending: "#ffffff", affected: "#c9f59b", fork: "#a984ff", rejected: "#ff5d5d" };
+const WORD = { approved: "approved", pending: "waiting for you", affected: "back for approval", fork: "your choice", rejected: "rejected" };
+const SHORT = { approved: "approved", pending: "waiting", affected: "back", fork: "choice", rejected: "rejected" };
+const CHANGE = { new: "new", changed: "changed", back_for_approval: "back for approval" };
+const MARKED = { approve: "you approved", reject: "you rejected", needs_details: "you asked for details" };
+const ORDER = ["approved", "affected", "pending", "fork", "rejected"];
+const SANS = '"Avenir Next","Avenir","Segoe UI","Helvetica Neue",sans-serif', SERIF = '"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif', MONO = 'ui-monospace,"SF Mono",Menlo,Consolas,monospace';
+const ORBC = "142,162,255", WARM = "255,176,104", NOTE = "111,224,255";
+const TILT = [.16, -.14, .12, -.1, .16, .1, -.1];
+const SKIN = [["#5d7fb8", "#8eabd8", "#3f5f96"], ["#c9a36a", "#e6cb99", "#a07a45"], ["#b86a45", "#dc9468", "#8a4428"], ["#d9bd92", "#b3875a", "#f1e0bd"], ["#3d8fae", "#74c4d9", "#256a88"], ["#8d8fa5", "#b5b7c9", "#6a6c84"], ["#a58d6a", "#c9b391", "#7c6645"], ["#a8697f", "#cf93a6", "#7d4459"], ["#9fb7c9", "#c9dbe7", "#6f8a9f"], ["#7a6fb0", "#a79fd4", "#554b8a"]];
+// far away a planet keeps its moons close (RINGC); when you fly to it they open out to their full rings (RING)
+const SUN = 70, PLANET = 24, ORB = k => 235 + 140 * k, RING = k => 56 + 29 * k, RINGC = k => 33 + 11 * k, FOCAL = 1500, SPIN = TAU / 90, YEAR = k => TAU / (150 * (1 + .5 * k));
+
+const S = { rounds: SRC.slice(), cur: SRC.length - 1, view: SRC.length - 1, focus: null, core: false, sel: null, tab: null, more: false, zmore: false, tr: false, walk: { kind: null, i: -1 }, zw: null,
+  hover: null, fix: null, pop: null, ask: false, json: false, undo: [], edges: true, orbit: null, link: null, q: "", back: null, hits: false, key: false, help: false, set: false };
+const map = () => S.rounds[S.view];
+const readOnly = () => S.view !== S.cur;
+// what a moon looks like: its status, with your own answer on top. In an old round only your rejection shows on the map; the rest of your answers are on the cards.
+const look = d => { const h = d.from_human; return h.mark === "reject" || d.status === "rejected" ? "rejected" : !readOnly() && (h.mark === "approve" || h.choice) ? "approved" : d.status; };
+const noted = d => d.from_human.mark === "needs_details" || d.from_human.comment.trim() !== "";
+const zoneId = id => (id || "").split("-")[0];
+
+// ---------- the scene: who stands on which orbit and ring ----------
+let SC;
+const A = { z: {}, m: {} };   // the moving values of planets and moons
+let T = 0, CLK = 0;
+function build() {
+  const m = map(), by = {}, kids = {};
+  m.decisions.forEach(d => { by[d.id] = d; kids[d.id] = []; });
+  m.decisions.forEach(d => d.depends_on.forEach(p => kids[p] && kids[p].push(d)));
+  const zs = m.zones.map((z, i) => ({ id: z.id, title: z.title, summary: z.summary, raw: z, i, sinT: sin(TILT[i % TILT.length]), cosT: cos(TILT[i % TILT.length]), ds: m.decisions.filter(d => d.zone === z.id), needs: new Map(), feeds: new Map() }));
+  const zby = {}, pairs = {}; zs.forEach(z => (zby[z.id] = z));
+  for (const d of m.decisions) for (const p of d.depends_on) {
+    const q = by[p]; if (!q || q.zone === d.zone) continue;
+    zby[d.zone].needs.set(q.zone, (zby[d.zone].needs.get(q.zone) || 0) + 1); zby[q.zone].feeds.set(d.zone, 1);
+    const key = q.zone + ">" + d.zone; (pairs[key] ||= { key, from: q.zone, to: d.zone, items: [] }).items.push({ d, p: q, why: (d.depends_why || {})[p] || "" });
+  }
+  // a zone sits one orbit outside the furthest zone it needs; a decision, one ring outside the furthest it needs in its zone
+  const zd = z => z.depth ?? (z.depth = 0, z.depth = z.needs.size ? 1 + Math.max(...[...z.needs.keys()].map(k => zd(zby[k]))) : 0);
+  zs.forEach(zd);
+  const per = {}, weight = {}; zs.forEach(z => (per[z.depth] ||= []).push(z));
+  for (const k in per) per[k].forEach((z, j) => (z.slot = k * 2.05 + .45 + j * TAU / per[k].length));   // planets of one orbit share it evenly
+  Object.values(pairs).forEach(p => (weight[zby[p.from].depth] = (weight[zby[p.from].depth] || 0) + p.items.length));
+  const rg = {}, inZone = d => d.depends_on.map(p => by[p]).filter(q => q && q.zone === d.zone);
+  const ring = d => rg[d.id] ?? (rg[d.id] = 0, rg[d.id] = Math.max(-1, ...inZone(d).map(ring)) + 1);
+  const dec = {};
+  for (const z of zs) {
+    const levels = []; z.ds.forEach(d => (levels[ring(d)] ||= []).push(d)); z.rings = levels.length;
+    z.ds.forEach(d => console.assert(inZone(d).every(p => rg[p.id] < rg[d.id]), "two dependent moons share a ring", d.id));
+    const ang = {};
+    levels.forEach((L, k) => {
+      const n = L.length;
+      if (!k) return L.forEach((d, j) => (ang[d.id] = z.i * 1.3 + .4 + j * TAU / n));
+      // a moon stands near what it depends on, then the ring is spaced out evenly
+      const want = L.map(d => { const ps = inZone(d); return (Math.atan2(ps.reduce((s, p) => s + sin(ang[p.id]), 0), ps.reduce((s, p) => s + cos(ang[p.id]), 0)) + .45 + TAU) % TAU; });
+      const idx = L.map((_, j) => j).sort((a, b) => want[a] - want[b]);
+      const off = Math.atan2(idx.reduce((s, j, r) => s + sin(want[j] - r * TAU / n), 0), idx.reduce((s, j, r) => s + cos(want[j] - r * TAU / n), 0));
+      idx.forEach((j, r) => (ang[L[j].id] = off + r * TAU / n));
+    });
+    z.ds.forEach(d => (dec[d.id] = { d, z, ring: rg[d.id], ang: ang[d.id] }));
+    const a = A.z[z.id];
+    if (a) a.e = wrapA(T * YEAR(z.depth) + z.slot - a.ang); else A.z[z.id] = { r: ORB(z.depth), e: 0, ex: 0, ang: 0 };
+    z.ds.forEach(d => (A.m[d.id] ||= { rho: RING(rg[d.id]), a: ang[d.id], o: SC ? 0 : 1 }));
+  }
+  for (const id in A.m) if (!dec[id]) delete A.m[id];
+  SC = { zs, zby, by, kids, dec, pairs: Object.values(pairs), weight, levels: [...new Set(zs.map(z => z.depth))].sort((a, b) => a - b) };
+  stubKey = null;
+}
+const sysR = (z, ex) => (z.rings ? mix(RINGC(z.rings - 1) + 5, RING(z.rings - 1) + 13, ex) : PLANET + 6);
+const zAng = z => T * YEAR(z.depth) + z.slot - A.z[z.id].e;
+const zPos = z => { const a = A.z[z.id], t = zAng(z); return [a.r * cos(t), 0, a.r * sin(t)]; };
+// everything that hangs under a rejected decision, in any zone
+function under(d, out = new Set()) { SC.kids[d.id].forEach(k => { if (!out.has(k.id)) { out.add(k.id); under(k, out); } }); return out; }
+function trimSet() { const out = new Set(); map().decisions.filter(d => look(d) === "rejected").forEach(d => under(d, out)); return out; }
+// done: the agents say the zone is complete and all of it is approved. A comment on the zone, a rejection in it, or a moon pulled out of it takes the done look away at once.
+function zDone(i, zid, raw) {
+  const m = S.rounds[i], z = m.zones.find(x => x.id === zid), ds = m.decisions.filter(d => d.zone === zid);
+  if (!z || z.state !== "complete" || !ds.length) return false;
+  if (raw) return ds.every(d => d.status === "approved");
+  if (z.from_human.comment.trim()) return false;
+  const trim = i === S.view ? trimSet() : new Set();
+  return ds.every(d => d.status === "approved" && look(d) === "approved" && !trim.has(d.id));
+}
+const waiting = zid => { const t = trimSet(); return SC.zby[zid].ds.filter(d => look(d) !== "approved" && look(d) !== "rejected" && !d.from_human.mark && !t.has(d.id)).sort((a, b) => SC.dec[a.id].ring - SC.dec[b.id].ring); };
+
+// ---------- numbers for the sun and for a planet ----------
+// counts as you see them now (your own marks included)
+function stats(i, zid) {
+  const m = S.rounds[i], ds = m.decisions.filter(d => !zid || d.zone === zid), counts = {};
+  ORDER.forEach(k => (counts[k] = 0)); ds.forEach(d => counts[look(d)]++);
+  return { n: ds.length, counts, zones: m.zones.length, done: m.zones.filter(z => zDone(i, z.id)).length };
+}
+// settled ground, as the agents sent it, against the round before: what stayed approved, what was lost, what was gained, what is new
+function ground(i, zid) {
+  const m = S.rounds[i], prev = i ? S.rounds[i - 1] : null, pb = {}, ds = m.decisions.filter(d => !zid || d.zone === zid), ids = new Set(m.decisions.map(d => d.id));
+  if (prev) prev.decisions.forEach(d => (pb[d.id] = d));
+  const g = { n: ds.length, lost: 0, back: 0, gained: 0, nw: 0, cls: {}, ch: { new: 0, changed: 0, back_for_approval: 0 }, rem: (m.removed || []).filter(x => !zid || zoneId(x.id) === zid).length, remLost: 0, zLost: [], zGain: 0 };
+  ds.forEach(d => {
+    const p = pb[d.id]; if (d.from_agents.change) g.ch[d.from_agents.change]++;
+    if (prev && !p) { g.nw++; g.cls[d.id] = "new"; }
+    else if (p && p.status === "approved" && d.status !== "approved") { g.lost++; g.cls[d.id] = "lost"; if (d.status === "affected") g.back++; }
+    else if (p && p.status !== "approved" && d.status === "approved") g.gained++;
+  });
+  if (prev) prev.decisions.forEach(d => { if (d.status === "approved" && !ids.has(d.id) && (!zid || d.zone === zid)) { g.lost++; g.remLost++; } });
+  m.zones.forEach(z => { if (zid && z.id !== zid) return; const now = zDone(i, z.id, true), was = prev && zDone(i - 1, z.id, true); if (was && !now) g.zLost.push(z); if (now && !was) g.zGain++; });
+  g.zDone = m.zones.filter(z => zDone(i, z.id, true)).length;
+  return g;
+}
+// why a zone lost its done state, in words
+function whyLost(i, z) {
+  const m = S.rounds[i], by = {}; m.decisions.forEach(d => (by[d.id] = d));
+  for (const d of m.decisions) if (d.zone === z.id && d.status !== "approved") for (const p of d.depends_on) {
+    const q = by[p]; if (q && q.zone !== z.id && q.from_agents.change === "changed") return `a decision it needs in ${m.zones.find(x => x.id === q.zone).title} changed`;
+  }
+  const pz = S.rounds[i - 1].zones.find(x => x.id === z.id);
+  return pz && pz.from_human.comment.trim() ? "you reopened it" : "one of its decisions is open again";
+}
+function verdict(i, zid) {
+  if (!i) return { word: "First sketch", why: "Nothing to compare with yet.", tone: 0 };
+  const b = ground(i, zid), a = ground(i - 1, zid);
+  const grow = b.nw ? `; ${pl(b.nw, "new decision")} extend${b.nw === 1 ? "s" : ""} ${zid ? "the zone" : "the design"}` : "";
+  const zl = b.zLost.length ? b.zLost.map(z => `${zid ? "It" : z.title} lost its done state: ${whyLost(i, z)}`).join(". ") + ". " : "";
+  const zg = b.zGain ? (zid ? "; the zone is done" : `; ${pl(b.zGain, "more zone")} done`) : "";
+  const lostTxt = b.back === b.lost ? `${pl(b.lost, "approved decision")} went back for approval` : `${pl(b.lost, "approved decision")} ${b.lost === 1 ? "was" : "were"} reopened`;
+  if (i > 1 && b.lost > b.gained && a.lost > a.gained) return { word: "Diverging", tone: -2, why: `More was reopened than approved two rounds running: ${a.lost} against ${a.gained}, then ${b.lost} against ${b.gained}.` };
+  if ((b.lost && b.lost * 6 > b.gained) || b.zLost.length) return { word: "Reopened", tone: -1, why: `${zl}${lostTxt[0].toUpperCase() + lostTxt.slice(1)}${grow}.` };
+  if (b.gained) return { word: "Converging", tone: 1, why: `${b.gained} more approved, ${b.lost ? lostTxt : "nothing approved was reopened"}${grow}${zg}.` };
+  return { word: b.nw ? "Growing" : "Holding", tone: 0, why: `Nothing newly approved, nothing reopened${grow}.` };
+}
+const TONE = { "-2": "#ff9a8a", "-1": "#ffc27a", 0: "#fff1d2", 1: "#9df0bd" };
+if (!LARGE) console.assert(verdict(3).word === "Reopened" && ground(3).lost === 2 && ground(3).nw === 4, "round numbers are off");
+// one bar per round: its height is the number of decisions, stacked by status. Hatched = approved ground that was lost; pale cap = new.
+function bars(zid, view, w, h) {
+  const n = S.rounds.length, G = S.rounds.map((_, j) => ground(j, zid)), top = Math.max(1, ...G.map(g => g.n + g.rem)), room = view < n - 1 ? 74 : 0, bw = Math.min(40, (w - 110 - room) / n - 8), gap = Math.min(22, (w - 110 - room - bw * n) / Math.max(1, n - 1));
+  const X = j => (w - 90 - (bw * n + gap * (n - 1)) - room) / 2 + j * (bw + gap) + (j > view ? room : 0), unit = (h - 14) / top, zones = S.rounds[view].zones;
+  let out = `<defs><pattern id="hatch${zid || ""}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.4" height="5" fill="#1a0a02"/></pattern></defs>`;
+  S.rounds.forEach((m, j) => {
+    const g = G[j], x = X(j), ds = m.decisions.filter(d => !zid || d.zone === zid), cnt = (cls, st) => ds.filter(d => (g.cls[d.id] || "old") === cls && d.status === st).length;
+    let y = h, yl = null, yn = null; const on = j === view ? 1 : .78, tags = [];
+    for (const cls of ["old", "lost", "new"]) for (const st of cls === "old" ? ORDER : ORDER.slice(1)) {
+      const c = cnt(cls, st); if (!c) continue; const hh = c * unit; y -= hh;
+      out += `<rect x="${x}" y="${y.toFixed(1)}" width="${bw}" height="${Math.max(1, hh - .8).toFixed(1)}" fill="${COL[st]}" opacity="${cls === "new" ? on * .5 : on}"/>`;
+      if (cls === "lost") { out += `<rect x="${x}" y="${y.toFixed(1)}" width="${bw}" height="${Math.max(1, hh - .8).toFixed(1)}" fill="url(#hatch${zid || ""})"/><rect x="${x - 1.5}" y="${(y - 1.5).toFixed(1)}" width="${bw + 3}" height="${(hh + 2).toFixed(1)}" fill="none" stroke="#ff8a5c" stroke-width="1.6"/>`; yl = y + hh / 2; }
+      if (cls === "new") yn = yn == null ? y + hh / 2 : (yn + y) / 2;
+    }
+    if (g.rem) { const hh = Math.max(4, g.rem * unit); out += `<rect x="${x + bw * .2}" y="${(y - hh - 3).toFixed(1)}" width="${bw * .6}" height="${hh.toFixed(1)}" fill="none" stroke="#ff5d5d" stroke-dasharray="2.5 2" opacity="${on}"/>`; if (j === view) tags.push([y - hh / 2 - 1, `style="fill:#ff9a8a">removed ${g.rem}`]); }
+    if (j === view) {
+      if (yl != null) tags.push([yl + 4, `style="fill:#ffb08a;font-weight:600">reopened ${g.lost - g.remLost}`]); if (yn != null) tags.push([yn + 4, `style="opacity:.85">new ${g.nw}`]);
+      tags.sort((a, b) => b[0] - a[0]).forEach((t, q) => { if (q) t[0] = Math.min(t[0], tags[q - 1][0] - 13); out += `<text x="${x + bw + 7}" y="${t[0].toFixed(1)}" ${t[1]}</text>`; });
+    }
+    out += `<text x="${x + bw / 2}" y="${h + 14}" text-anchor="middle" ${j === view ? 'style="fill:#f2c877;font-weight:700"' : ""}>${j ? "" : "round "}${m.round}</text>`;
+    if (j === view) out += `<rect x="${x - 4}" y="${h + 2}" width="${bw + 8}" height="1.5" fill="#f2c877"/>`;
+    // zones done in that round: one dot per zone, filled = done
+    const zl = zid ? m.zones.filter(z => z.id === zid) : m.zones, per = Math.min(5, zl.length), d0 = x + bw / 2 - (per - 1) * 3;
+    zl.forEach((z, q) => (out += `<circle cx="${d0 + (q % per) * 6}" cy="${h + 23 + Math.floor(q / per) * 6}" r="2" ${zDone(j, z.id, true) ? 'fill="#2fd97a"' : 'fill="none" stroke="rgba(255,241,210,.45)" stroke-width=".8"'}/>`));
+  });
+  const rows = Math.ceil((zid ? 1 : zones.length) / 5);
+  out += `<text x="${X(0) - 8}" y="${h + 25 + (rows - 1) * 3}" text-anchor="end" style="font-size:10.5px;opacity:.75">${zid ? "done" : "zones done"}</text>`;
+  return `<svg width="${w}" height="${h + 22 + rows * 6}" viewBox="-45 0 ${w} ${h + 22 + rows * 6}" role="img" aria-label="Decisions per round, by status">${out}</svg>`;
+}
+
+// ---------- camera ----------
+const cv = $("#scene"), g = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1, speed = 1, FROZEN = false, OX = 0, OXG = 0;
+const cam = { tx: 0, ty: 0, tz: 0, zoom: 1, yaw: 0, pitch: .66, g: {} };
+let cyw = 1, syw = 0, cp = 1, sp = 0, camD = 1;
+const frameFor = R => ({ tx: 0, ty: 0, tz: R * .07, zoom: Math.min((W - 40) / (2.06 * R), (H - 150) / (2 * R * sin(.66) * 1.04)), yaw: 0, pitch: .66 });
+const home = () => frameFor(ORB(SC.levels[SC.levels.length - 1]) + 80);
+const zoneZoom = z => clamp(Math.min(W * .27, (H - 200) * .47) / (RING(Math.max(1, z.rings - 1)) + 14), 1.7, 5.2);
+const coreZoom = () => Math.min(W, H - 150) * .41 / PLANET;
+const deep = () => S.focus && S.focus !== "sun" && SC.zby[S.focus] && cam.g.zoom > zoneZoom(SC.zby[S.focus]) * 2.2;
+function fly(f, snap, core) {
+  S.focus = f; S.core = !!core; const G = cam.g;
+  if (!f) { const h = home(); Object.assign(G, h); if (S.orbit != null) G.zoom = Math.min(Math.max(h.zoom, 1.05), frameFor(ORB(S.orbit) + 80).zoom); }
+  else if (f === "sun") { G.tx = G.ty = G.tz = 0; G.zoom = Math.min(W, H - 150) * .41 / SUN; }
+  else { const z = SC.zby[f]; if (!z) return fly(null, snap); const p = zPos(z); G.tx = p[0]; G.tz = p[2]; G.ty = 0; G.zoom = core ? coreZoom() : zoneZoom(z); G.pitch = .95; }
+  if (snap || CALM) { Object.assign(cam, G); settle(); }
+  chrome();
+}
+function settle() { for (const z of SC.zs) { const a = A.z[z.id]; a.e = 0; a.r = ORB(z.depth); a.ex = S.focus === z.id ? 1 : 0; } }
+function proj(x, y, z) {
+  const X = x - cam.tx, Y = y - cam.ty, Z = z - cam.tz, x1 = X * cyw - Z * syw, z1 = X * syw + Z * cyw;
+  const zc = Y * sp + z1 * cp, den = camD - zc; if (den < 24) return null;
+  const s = FOCAL / den; return [W / 2 + OX + x1 * s, H / 2 - 6 - (Y * cp - z1 * sp) * s, s, zc];
+}
+const P3 = pts => pts.map(p => proj(p[0], p[1], p[2]));
+function stroke3(P, pred) {
+  g.beginPath(); let on = false;
+  for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1]; if (a && b && (!pred || pred((a[3] + b[3]) / 2))) { if (!on) g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); on = true; } else on = false; }
+  g.stroke();
+}
+function arrow(P, size) {
+  let b = null, a = null; for (let i = P.length - 1; i > 0; i--) if (P[i] && P[i - 1]) { b = P[i]; a = P[i - 1]; break; }
+  if (!b) return; const t = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  g.beginPath(); g.moveTo(b[0] + cos(t) * size * .5, b[1] + sin(t) * size * .5); g.lineTo(b[0] - cos(t - .42) * size, b[1] - sin(t - .42) * size); g.lineTo(b[0] - cos(t + .42) * size, b[1] - sin(t + .42) * size); g.closePath(); g.fill();
+}
+// an arc from a to b, lifted over the plane and bent away from the sun; it starts and ends on the two bodies
+function arc(a, b, ra, rb, lift) {
+  const mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2, dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz) || 1;
+  const t = clamp(-(a[0] * dx + a[2] * dz) / (len * len), 0, 1), nx = a[0] + dx * t, nz = a[2] + dz * t, near = Math.hypot(nx, nz);
+  let px = 0, pz = 0; if (near < 150) { const k = (150 - near) * 1.6 / (near || 1); px = (near ? nx : -dz / len) * k; pz = (near ? nz : dx / len) * k; }
+  const c = [mx + px * 2, (a[1] + b[1]) / 2 + len * lift * 2, mz + pz * 2], out = [];
+  for (let i = 0; i <= 44; i++) {
+    const u = i / 44, v = 1 - u, p = [v * v * a[0] + 2 * u * v * c[0] + u * u * b[0], v * v * a[1] + 2 * u * v * c[1] + u * u * b[1], v * v * a[2] + 2 * u * v * c[2] + u * u * b[2]];
+    if (Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]) > ra && Math.hypot(p[0] - b[0], p[1] - b[1], p[2] - b[2]) > rb) out.push(p);
+  }
+  return out;
+}
+
+// ---------- labels: placed after everything else, never on top of each other ----------
+let LAB = [], HIT = [], SCR = {}, LINKS = [], ORBS = [];
+const mem = {}, wrapCache = {};
+function wrap(text, font, maxW) {
+  const key = font + maxW + text; if (wrapCache[key]) return wrapCache[key];
+  g.font = font; const out = []; let line = "";
+  for (const w of text.split(" ")) { const t = line ? line + " " + w : w; if (g.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }
+  out.push(line); return (wrapCache[key] = out);
+}
+// a line is [text, font, colour, letter spacing]; text may be a list of [text, colour] parts
+const label = o => LAB.push({ pref: [], alpha: 1, ...o });
+const lineText = ln => (typeof ln[0] === "string" ? ln[0] : ln[0].map(s => s[0]).join(""));
+function placeLabels(placed) {
+  LAB.sort((a, b) => b.prio - a.prio);
+  const over = (a, b) => Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
+  for (const l of LAB) for (const lines of [l.lines, l.alt]) {
+    if (!lines || !lines.length) continue;
+    let w = 0, h = 0;
+    for (const ln of lines) { g.font = ln[1]; g.letterSpacing = ln[3] || "0px"; ln.w = g.measureText(lineText(ln)).width; ln.h = parseFloat(/([\d.]+)px/.exec(ln[1])[1]) * 1.34; w = Math.max(w, ln.w); h += ln.h; }
+    let best = null, bestO = Infinity, bb = null, C;
+    for (const [x, y] of [[l.x, l.y], ...(l.at || [])]) {
+    const r = l.r, d = r * .72, K = { C: [x - w / 2, y - h / 2, .5], R: [x + r + 9, y - h / 2, 0], L: [x - r - 9 - w, y - h / 2, 1], B: [x - w / 2, y + r + 7, .5], T: [x - w / 2, y - r - 7 - h, .5], BR: [x + d + 6, y + d + 3, 0], BL: [x - d - 6 - w, y + d + 3, 1], TR: [x + d + 6, y - d - 3 - h, 0], TL: [x - d - 6 - w, y - d - 3 - h, 1] };
+    for (const k of [mem[l.key], ...l.pref, ...(l.at ? [] : ["R", "L", "B", "T", "BR", "BL", "TR", "TL"])]) {
+      if (!k) continue; const c = K[k], box = [c[0] - 5, c[1] - 3, w + 10, h + 6]; let o = 0;
+      for (const p of placed) o += over(box, p);
+      if (box[0] < 6 || box[0] + box[2] > W - 6 || box[1] < 6 || box[1] + box[3] > H - 6) o += 4000;
+      if (o < bestO) { best = k; bestO = o; bb = box; C = K; } if (!o) break;
+    }
+    if (!bestO) break; }
+    if (bestO > 0 && (lines !== (l.alt || l.lines) || !(l.prio >= 8 || (l.prio >= 5 && bestO < w * h * .35)))) continue;   // try the shorter text, or leave it out
+    mem[l.key] = best; placed.push(bb);
+    if (l.hit) HIT.push({ ...l.hit, rect: bb, zc: 3e6 });
+    const c = C[best]; let ty = c[1];
+    g.globalAlpha = l.alpha;
+    if (l.pill) { g.beginPath(); g.roundRect(bb[0] + 1, bb[1] + 1, bb[2] - 2, bb[3] - 2, 9); g.fillStyle = "rgba(24,14,5,.9)"; g.fill(); g.strokeStyle = l.pill; g.lineWidth = 1.1; g.stroke(); }
+    g.textBaseline = "top"; g.lineJoin = "round";
+    for (const ln of lines) {
+      g.font = ln[1]; g.letterSpacing = ln[3] || "0px"; g.lineWidth = 3.5; g.strokeStyle = "rgba(3,4,12,.82)";
+      const parts = typeof ln[0] === "string" ? [[ln[0], ln[2]]] : ln[0]; let sx = c[0] + (w - ln.w) * c[2];
+      g.textAlign = "left";
+      for (const [t, col] of parts) { if (!l.pill) g.strokeText(t, sx, ty + ln.h * .12); g.fillStyle = col; g.fillText(t, sx, ty + ln.h * .12); sx += g.measureText(t).width; }
+      ty += ln.h;
+    }
+    g.globalAlpha = 1; g.letterSpacing = "0px"; break;
+  }
+}
+
+// ---------- drawing ----------
+function shade(x, y, R, lx, ly, soft) {
+  const q = g.createRadialGradient(x + lx * R * .5, y + ly * R * .5, R * .05, x + lx * R * .12, y + ly * R * .12, R * 1.3);
+  q.addColorStop(0, `rgba(255,255,255,${soft ? .6 : .42})`); q.addColorStop(.4, "rgba(255,255,255,0)"); q.addColorStop(.62, `rgba(0,0,12,${soft ? .03 : .3})`); q.addColorStop(1, `rgba(0,0,12,${soft ? .3 : .92})`);
+  g.fillStyle = q; g.beginPath(); g.arc(x, y, R + .5, 0, TAU); g.fill();
+}
+// slow rings going out from a body: the human left a comment here
+function pulse(x, y, r, reach, alpha) {
+  for (let i = 0; i < 3; i++) {
+    const u = (CLK * .42 + i / 3) % 1;
+    g.strokeStyle = `rgba(${NOTE},${(1 - u * u) * alpha})`; g.lineWidth = 2.4 * (1 - u * .5) + .5; g.beginPath(); g.arc(x, y, r + 2 + u * reach, 0, TAU); g.stroke();
+  }
+}
+function drawSun(p, st) {
+  const [x, y] = p, R = SUN * p[2], inside = S.focus && S.focus !== "sun" ? 0 : smooth(105, 230, R), pu = 1 + .04 * sin(CLK * .9);
+  g.globalCompositeOperation = "lighter";
+  let q = g.createRadialGradient(x, y, R * .6, x, y, R * 3.4 * pu);
+  q.addColorStop(0, "rgba(255,190,90,.55)"); q.addColorStop(.25, "rgba(255,150,50,.2)"); q.addColorStop(1, "rgba(255,120,30,0)");
+  g.fillStyle = q; g.beginPath(); g.arc(x, y, R * 3.4 * pu, 0, TAU); g.fill();
+  g.globalCompositeOperation = "source-over";
+  q = g.createRadialGradient(x - R * .15, y - R * .2, 0, x, y, R);
+  q.addColorStop(0, "#fffbe6"); q.addColorStop(.45, "#ffd870"); q.addColorStop(.85, "#ff9d2e"); q.addColorStop(1, "#ee6d1c");
+  g.fillStyle = q; g.beginPath(); g.arc(x, y, R, 0, TAU); g.fill();
+  if (inside > 0) {   // flying in: the bright surface opens onto a dark core that holds the numbers
+    q = g.createRadialGradient(x, y, 0, x, y, R);
+    q.addColorStop(0, `rgba(26,10,2,${.95 * inside})`); q.addColorStop(.84, `rgba(40,14,2,${.93 * inside})`); q.addColorStop(.95, `rgba(120,50,6,${.5 * inside})`); q.addColorStop(1, "rgba(255,150,40,0)");
+    g.fillStyle = q; g.beginPath(); g.arc(x, y, R, 0, TAU); g.fill();
+  }
+  // the ring of status shares
+  const rr = R * 1.13 + 5, lw = clamp(R * .075, 5, 16); let a = -Math.PI / 2;
+  g.lineWidth = lw; g.strokeStyle = "rgba(3,4,12,.55)"; g.beginPath(); g.arc(x, y, rr, 0, TAU); g.stroke();
+  g.lineCap = "butt";
+  for (const k of ORDER) { const n = st.counts[k]; if (!n) continue; const span = n / st.n * TAU, gap = Math.min(.035, span * .2); g.strokeStyle = COL[k]; g.beginPath(); g.arc(x, y, rr, a + gap, a + span - gap); g.stroke(); a += span; }
+  if (inside < 1) {
+    g.globalAlpha = 1 - inside; g.fillStyle = "#3d1c02"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = `600 ${Math.max(11, R * .15)}px ${SANS}`; g.letterSpacing = "3px"; g.fillText("ROUND", x + 1.5, y - R * .4);
+    g.letterSpacing = "0px"; g.font = `${R * .78}px ${SERIF}`; g.fillText(map().round, x, y + R * .14); g.globalAlpha = 1;
+    const v = verdict(S.view);
+    label({ key: "sun", x, y, r: rr + lw / 2, lines: [[v.word.toUpperCase(), `700 12.5px ${SANS}`, TONE[v.tone], "2.6px"], [`${st.done} of ${st.zones} zones done`, `12px ${SANS}`, "#d8d2c0"]], pref: ["B", "T"], prio: 9, alpha: 1 - inside });
+  }
+  HIT.push({ kind: "sun", id: "sun", x, y, r: R, zc: p[3] - 1e6 });
+  const el = $("#sunstats"); el.style.display = inside > .02 ? "" : "none";
+  if (inside > .02) { el.style.opacity = inside; el.style.transform = `translate(${x}px,${y}px) scale(${R / 330})`; }
+}
+function drawPlanet(z, p, lx, ly, done, dark) {
+  const [x, y] = p, R = PLANET * p[2], sk = SKIN[z.i % SKIN.length];
+  if (done && !dark) {   // done: a calm, steady green aura
+    g.globalCompositeOperation = "lighter";
+    const q = g.createRadialGradient(x, y, R * .9, x, y, R * 2.15);
+    q.addColorStop(0, "rgba(47,217,122,.75)"); q.addColorStop(.35, "rgba(47,217,122,.3)"); q.addColorStop(1, "rgba(47,217,122,0)");
+    g.fillStyle = q; g.beginPath(); g.arc(x, y, R * 2.15, 0, TAU); g.fill(); g.globalCompositeOperation = "source-over";
+  }
+  g.save(); g.beginPath(); g.arc(x, y, R, 0, TAU); g.clip();
+  g.fillStyle = sk[0]; g.fillRect(x - R, y - R, 2 * R, 2 * R);
+  g.translate(x, y); g.rotate(-.28 + z.i * .13);
+  [[-.78, .2, 1], [-.36, .13, 2], [-.08, .24, 1], [.34, .1, 2], [.56, .26, 1]].forEach(b => { g.fillStyle = sk[b[2]]; g.globalAlpha *= .6; g.fillRect(-R * 1.2, b[0] * R, R * 2.4, b[1] * R); g.globalAlpha /= .6; });
+  g.restore();
+  shade(x, y, R, lx, ly, done);   // a done planet is fully lit; one in process has a dark side
+  g.strokeStyle = done && !dark ? "rgba(140,255,190,.95)" : "rgba(255,255,255,.22)"; g.lineWidth = done && !dark ? 1.6 : 1; g.beginPath(); g.arc(x, y, R, 0, TAU); g.stroke();
+  if (dark) { g.fillStyle = "rgba(6,7,16,.78)"; g.beginPath(); g.arc(x, y, R + 1, 0, TAU); g.fill(); }
+}
+function drawMoon(m, hot) {
+  const { x, y, r, lk, grey, gone } = m, d = m.d, piv = d.kind === "pivotal";
+  g.globalAlpha = m.o;
+  if (lk === "rejected") {   // a black hole: a black disc, and hot matter swirling into it
+    const R = r * 1.25;
+    g.globalCompositeOperation = "lighter";
+    const q = g.createRadialGradient(x, y, R * .8, x, y, R * 3.6);
+    q.addColorStop(0, "rgba(255,120,60,.6)"); q.addColorStop(.3, "rgba(255,70,60,.25)"); q.addColorStop(1, "rgba(255,60,60,0)");
+    g.fillStyle = q; g.beginPath(); g.arc(x, y, R * 3.6, 0, TAU); g.fill();
+    g.lineCap = "round";
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 13; i++) {
+      const a = CLK * 1.5 + j * TAU / 3 - i * .3, rad = R * (1.22 + i * .1), u = i / 12;
+      g.strokeStyle = `rgba(255,${Math.round(235 - 150 * u)},${Math.round(190 - 150 * u)},${(1 - u) * .9})`; g.lineWidth = Math.max(.8, R * .36 * (1 - u * .7));
+      g.beginPath(); g.arc(x, y, rad, a - .34, a); g.stroke();
+    }
+    g.globalCompositeOperation = "source-over";
+    g.fillStyle = "#000"; g.beginPath(); g.arc(x, y, R, 0, TAU); g.fill();
+    g.strokeStyle = "rgba(255,232,196,.95)"; g.lineWidth = Math.max(1, R * .13); g.shadowColor = "#ff7a3c"; g.shadowBlur = R; g.stroke(); g.shadowBlur = 0;
+  } else {
+    const col = grey ? "#262936" : gone ? "#5a2f38" : COL[lk], lit = !grey && !gone;
+    // pivotal: a ringed moon. The ring is drawn in two halves, behind and in front of the body
+    const ringHalf = back => { if (!piv) return; g.strokeStyle = grey ? "#3a3e4e" : gone ? "#7a4450" : lk === "pending" ? "#ffffff" : COL[lk]; g.lineWidth = Math.max(1.1, r * .2); g.beginPath(); g.ellipse(x, y, r * 2.05, r * .66, -.34, back ? Math.PI : 0, back ? TAU : Math.PI); g.stroke(); };
+    const ball = (bx, by, br, c) => {
+      if (lit) { g.shadowColor = c; g.shadowBlur = br * 1.5; }
+      g.fillStyle = c; g.beginPath(); g.arc(bx, by, br, 0, TAU); g.fill(); g.shadowBlur = 0;
+      if (br > 3.2) shade(bx, by, br, m.lx, m.ly, lit);
+    };
+    ringHalf(true);
+    if (lk === "fork") { ball(x + r * .52, y - r * .12, r * .7, grey ? col : "#c3a8ff"); ball(x - r * .5, y + r * .1, r * .74, col); }   // a twin: two bodies, one choice to make
+    else ball(x, y, r, col);
+    ringHalf(false);
+  }
+  if (noted(d)) pulse(x, y, r * (piv ? 1.6 : 1), 15 + r * 1.1, m.o);
+  if (hot) { g.strokeStyle = S.sel === d.id ? "#f2c877" : "rgba(255,255,255,.85)"; g.lineWidth = S.sel === d.id ? 2 : 1.3; g.beginPath(); g.arc(x, y, r * (piv ? 2.1 : 1) + 5.5, 0, TAU); g.stroke(); }
+  g.globalAlpha = 1;
+}
+
+function draw() {
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H);
+  const yaw = cam.yaw + (CALM ? 0 : .07 * sin(CLK * .22));   // a slow sway, so depth shows
+  cyw = cos(yaw); syw = sin(yaw); cp = cos(cam.pitch); sp = sin(cam.pitch); camD = FOCAL / cam.zoom;
+  $("#sky").style.transform = `translate(${clamp(-yaw * 46, -40, 40).toFixed(1)}px,${((cam.pitch - .66) * 30).toFixed(1)}px)`;
+  LAB = []; HIT = []; SCR = {}; LINKS = []; ORBS = []; $("#sunstats").style.display = "none";
+  const m = map(), st = stats(S.view), trim = trimSet(), hov = S.hover || S.fix, hotZone = hov && hov.kind === "zone" ? hov.id : null;
+  const hotDec = hov && hov.kind === "dec" && SC.dec[hov.id] ? hov.id : S.sel, hotLink = hov && hov.kind === "link" ? hov.id : S.link, hotOrb = hov && hov.kind === "orbit" ? hov.id : S.orbit, obst = [];
+  const sunP = proj(0, 0, 0), sunZ = sunP ? sunP[3] : -1e9, behind = zc => zc < sunZ, front = zc => zc >= sunZ;
+  const fade = p => 1 - smooth(2.2, 3.4, p[2] / cam.zoom);
+  const far = 1 - smooth(1.15, 1.7, cam.zoom), dimAll = S.tr ? .3 : 1;
+  const fz = S.focus && SC.zby[S.focus], inCore = fz ? smooth(105, 230, PLANET * cam.zoom) : 0;
+
+  // where every planet and moon is now
+  const zp = {}, moons = {};
+  for (const z of SC.zs) {
+    const a = A.z[z.id], ang = a.ang = zAng(z), w = [a.r * cos(ang), 0, a.r * sin(ang)], p = proj(...w), done = zDone(S.view, z.id);
+    zp[z.id] = { w, p, z, ms: [], ex: a.ex, done, lit: S.orbit == null || z.depth === S.orbit };
+    for (const d of z.ds) {
+      const am = A.m[d.id], q = SC.dec[d.id], th = am.a + (done ? 0 : T * SPIN), rho = mix(RINGC(q.ring), am.rho, a.ex), sn = sin(th) * rho;   // the moons of a done planet are at rest
+      const mm = { d, z, w: [w[0] + cos(th) * rho, sn * z.sinT, w[2] + sn * z.cosT], th, rho, o: am.o, lk: look(d) };
+      mm.gone = trim.has(d.id) && mm.lk !== "rejected"; mm.grey = (S.tr && !d.from_agents.change) || !zp[z.id].lit;
+      moons[d.id] = mm; zp[z.id].ms.push(mm);
+    }
+  }
+  // a black hole drags what it takes with it: those moons leave their ring and lean toward it
+  for (const id in moons) { const b = moons[id]; if (!b.gone) continue; b.to = b.d.depends_on.map(p => moons[p]).find(a => a && (a.lk === "rejected" || a.gone)); if (b.to && b.to.z === b.z) b.w = b.w.map((v, i) => mix(v, b.to.w[i], .3)); }
+  for (const id in moons) {
+    const mm = moons[id], mp = mm.p = proj(...mm.w), ex = zp[mm.z.id].ex, piv = mm.d.kind === "pivotal"; if (!mp) continue;
+    mm.x = mp[0]; mm.y = mp[1]; mm.r = Math.max(mix(piv ? 4.6 : 4.2, piv ? 8 : 6.6, ex) * mp[2], mix(2.3, 4.6, ex)); mm.wr = mm.r / mp[2]; SCR[id] = mm;
+  }
+
+  // orbits, and the links from planet to planet: first the part behind the sun, later the part in front
+  const orbits = SC.levels.map(k => ({ k, P: P3(Array.from({ length: 145 }, (_, i) => [ORB(k) * cos(i / 144 * TAU), 0, ORB(k) * sin(i / 144 * TAU)])) }));
+  if (far > .3) ORBS = orbits;
+  const links = [];
+  if (S.edges && far > .02) for (const pr of SC.pairs) {
+    const a = zp[pr.from], b = zp[pr.to], hot = hotZone === pr.from || hotZone === pr.to || hotLink === pr.key, lit = S.orbit == null || a.lit || b.lit;
+    const flag = pr.items.some(it => look(it.p) === "rejected" || trim.has(it.p.id)) ? "rejected" : pr.items.some(it => it.p.from_agents.change === "changed") ? "changed" : null;
+    const al = (hotZone || hotLink ? (hot ? 1 : .1) : lit ? (SC.pairs.length > 12 ? .42 : .6) : .07) * far * dimAll;
+    const l = { ...pr, n: pr.items.length, hot, al, flag, P: P3(arc(a.w, b.w, PLANET, PLANET + 5, .09)) }; links.push(l); if (al > .2) LINKS.push(l);
+  }
+  const flat = pred => {
+    g.lineCap = "round";
+    for (const o of orbits) {   // an orbit that more links start from is drawn heavier
+      const on = hotOrb === o.k, a = (S.orbit == null ? (on ? .9 : pred === front ? .5 : .28) : S.orbit === o.k ? .95 : .13) * (.3 + .7 * far) * dimAll;
+      g.strokeStyle = `rgba(${ORBC},${a})`; g.lineWidth = 1.1 + Math.min(2.6, (SC.weight[o.k] || 0) * .16) + (on ? .8 : 0); stroke3(o.P, pred);
+    }
+    for (const l of links) {
+      const c = l.flag === "rejected" ? "255,120,110" : WARM;
+      g.strokeStyle = `rgba(${c},${l.al * .8})`; g.lineWidth = (l.hot ? 2.4 : 1.3) + Math.min(l.n, 6) * .4; stroke3(l.P, pred);
+      g.setLineDash([2, 13]); g.lineDashOffset = -CLK * 26; g.strokeStyle = `rgba(255,240,215,${l.al})`; g.lineWidth = (l.hot ? 2.6 : 1.6) + Math.min(l.n, 6) * .3; stroke3(l.P, pred); g.setLineDash([]);
+    }
+  };
+  const heads = () => {
+    for (const l of links) {
+      g.fillStyle = `rgba(${l.flag === "rejected" ? "255,120,110" : WARM},${Math.min(1, l.al * 1.6)})`; arrow(l.P, l.hot ? 13 : 10);
+      const mid = l.P[l.P.length >> 1]; l.mid = mid; if (!mid || l.al < .2 || (links.length > 12 && !l.hot)) continue;   // many links: the text comes when you point at a planet or a link
+      label({ key: "lk" + l.key, x: mid[0], y: mid[1], r: 2, lines: [[[[pl(l.n, "link"), l.hot ? "#fff" : "#ffd9b0"], ...(l.flag ? [[" · " + l.flag, l.flag === "rejected" ? "#ff8f8f" : "#c9f59b"]] : [])], `600 11.5px ${SANS}`, "#ffd9b0"]], pref: ["C"], at: [.4, .6, .32, .68, .25, .75].map(u => l.P[Math.round(u * (l.P.length - 1))]).filter(Boolean), prio: l.hot ? 8.4 : 8, alpha: Math.min(1, l.al * 1.7), pill: `rgba(${WARM},${l.hot ? 1 : .6})`, hit: { kind: "link", id: l.key } });
+    }
+  };
+  flat(behind);
+
+  // sun and planets, the far ones first
+  const sys = SC.zs.map(z => zp[z.id]).filter(s => s.p).map(s => ({ ...s, zc: s.p[3] }));
+  if (sunP) sys.push({ sun: true, zc: sunZ });
+  sys.sort((a, b) => a.zc - b.zc);
+  if (!sunP) { flat(front); heads(); }
+  for (const s of sys) {
+    if (s.sun) { g.globalAlpha = 1; drawSun(sunP, st); flat(front); heads(); continue; }
+    const { z, p, ex, done } = s, al = fade(p) * (s.lit ? 1 : .4) * (fz && fz !== z ? 1 - .6 * A.z[fz.id].ex : 1); if (al <= 0) continue;   // a planet in view quiets its neighbours
+    const [x, y, sc, zc] = p, back = v => v < zc, fore = v => v >= zc, mine = fz === z;
+    let lx = -.5, ly = -.6; if (sunP) { const dx = sunP[0] - x, dy = sunP[1] - y, n = Math.hypot(dx, dy) || 1; lx = dx / n * .85; ly = dy / n * .85 - .15; }
+    const fog = clamp((1.02 - sc / cam.zoom) / .55, 0, .5);
+    const local = (rho, th) => { const sn = sin(th) * rho; return [s.w[0] + cos(th) * rho, sn * z.sinT, s.w[2] + sn * z.cosT]; };
+    const rings = Array.from({ length: z.rings }, (_, k) => P3(Array.from({ length: 73 }, (_, i) => local(mix(RINGC(k), RING(k), ex), i / 72 * TAU))));
+    // links between moons of this planet: warm arrows that follow the rings, so they never cut through the planet
+    const near = smooth(.5, .95, ex) * (mine ? 1 - .88 * inCore : 1), inl = [];
+    for (const b of s.ms) for (const pid of b.d.depends_on) {
+      const a = moons[pid]; if (!a || a.z !== z || !a.p || !b.p) continue;
+      if (b.gone && b.to === a) { inl.push({ pull: true, P: P3(Array.from({ length: 13 }, (_, i) => a.w.map((v, k) => mix(v, b.w[k], i / 12)))) }); continue; }
+      const hot = hotDec === pid || hotDec === b.d.id, alpha = (hot ? 1 : hotDec && moons[hotDec] && moons[hotDec].z === z ? .28 : .85) * near * (b.grey && a.grey ? .25 : 1);
+      if (alpha < .03) continue;
+      let dth = wrapA(b.th - a.th); const len = Math.hypot(dth * (a.rho + b.rho) / 2, b.rho - a.rho) || 1, t0 = (a.wr * (a.d.kind === "pivotal" ? 1.8 : 1) + 2.5) / len, t1 = 1 - (b.wr * (b.d.kind === "pivotal" ? 1.8 : 1) + 5.5) / len, pts = [];
+      for (let i = 0; i <= 24; i++) { const t = t0 + (t1 - t0) * i / 24; pts.push(local(a.rho + (b.rho - a.rho) * t, a.th + dth * t)); }
+      inl.push({ P: P3(pts), col: hot ? `rgba(255,226,160,${alpha})` : `rgba(${WARM},${alpha})`, w: hot ? 2.5 : 1.7 });
+    }
+    const part = pred => {
+      // rings: quiet, thin, cool and dotted
+      g.setLineDash([1.6, 4.4]); g.lineCap = "butt"; g.strokeStyle = `rgba(160,186,245,${(.24 + .46 * ex) * al * (S.tr ? .5 : 1)})`; g.lineWidth = 1 + .25 * ex; rings.forEach(R => stroke3(R, pred)); g.setLineDash([]);
+      g.lineCap = "round";
+      for (const l of inl) {
+        if (l.pull) { g.strokeStyle = "rgba(255,93,93,.28)"; g.lineWidth = 5; stroke3(l.P, pred); g.setLineDash([3, 7]); g.lineDashOffset = CLK * 30; g.strokeStyle = "rgba(255,150,130,.95)"; g.lineWidth = 2; stroke3(l.P, pred); g.setLineDash([]); }
+        else { g.strokeStyle = l.col; g.lineWidth = l.w; stroke3(l.P, pred); }
+      }
+    };
+    const ms = s.ms.filter(q => q.p).sort((a, b) => a.p[3] - b.p[3]);
+    const moonsOf = pred => ms.filter(q => pred(q.p[3])).forEach(q => {
+      q.lx = lx; q.ly = ly; const o = q.o; q.o = o * al * (mine ? 1 - .88 * inCore : 1);
+      if (S.tr && q.d.from_agents.change === "new" && ex > .3) {   // a comet tail: it arrived in this round
+        g.lineCap = "round"; for (let i = 0; i < 9; i++) { const a = proj(...local(q.rho, q.th - i * .055)), b = proj(...local(q.rho, q.th - (i + 1) * .055)); if (!a || !b) break; g.strokeStyle = `rgba(255,255,255,${(.5 - i * .055) * q.o})`; g.lineWidth = q.r * 1.5 * (1 - i / 10); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+      }
+      drawMoon(q, ex > .5 && (hotDec === q.d.id || S.sel === q.d.id));
+      q.o = o;
+    });
+    g.globalAlpha = al; part(back); moonsOf(back);
+    g.globalAlpha = al; drawPlanet(z, p, lx, ly, done, S.tr || !s.lit);
+    const pr = PLANET * sc;
+    if (z.raw.from_human.comment.trim() && !(mine && inCore > .3)) pulse(x, y, pr, 20 + pr * .5, al);
+    if (fog > 0) { g.fillStyle = `rgba(3,4,12,${fog})`; g.beginPath(); g.arc(x, y, pr + 1, 0, TAU); g.fill(); }
+    if (mine && inCore > 0) {   // flying in: the planet opens like the sun, onto a dark core with the zone's own numbers
+      const q = g.createRadialGradient(x, y, 0, x, y, pr);
+      q.addColorStop(0, `rgba(6,8,20,${.96 * inCore})`); q.addColorStop(.86, `rgba(8,11,26,${.94 * inCore})`); q.addColorStop(1, `rgba(20,26,54,${.3 * inCore})`);
+      g.fillStyle = q; g.beginPath(); g.arc(x, y, pr, 0, TAU); g.fill();
+    }
+    part(fore); for (const l of inl) if (!l.pull) { g.fillStyle = l.col; arrow(l.P, 8); } moonsOf(fore);
+    g.globalAlpha = 1;
+    if (al < .3) continue;
+    obst.push([x - pr, y - pr, pr * 2, pr * 2]);
+    HIT.push({ kind: "zone", id: z.id, x, y, r: ex > .5 ? pr + 4 : sysR(z, ex) * sc * .9, zc });
+    if (mine && inCore > .5) continue;
+    // names. Far: the planet. Flown to: its summary, its counts, each moon's title. Nearer still: the full sentence.
+    const wait = z.ds.filter(d => look(d) !== "approved" && look(d) !== "rejected" && !d.from_human.mark && !trim.has(d.id)).length, dim = (S.tr && !z.ds.some(d => d.from_agents.change)) || !s.lit;
+    const lines = [[z.title.toUpperCase(), `600 ${ex > .5 ? 15 : 13.5}px ${SANS}`, dim ? "#5d6377" : hotZone === z.id ? "#f2c877" : "#f4efe2", "3.5px"]];
+    const going = z.ds.filter(d => look(d) === "rejected" || trim.has(d.id)).length;
+    if (ex < .5) lines.push(done ? ["done", `600 12px ${SANS}`, dim ? "#3d6b52" : "#5fe69c"] : going ? [`${going} to be removed`, `600 12px ${SANS}`, "#ff8f8f"] : [readOnly() ? pl(z.ds.length, "decision") : wait ? `${wait} waiting for you` : "nothing waiting", `12px ${SANS}`, dim ? "#5d6377" : wait && !readOnly() ? "#fff" : "#8f98b6"]);
+    else {
+      lines.push([z.summary, `italic 13.5px ${SERIF}`, "#c9cde0"]);
+      const c = {}; z.ds.forEach(d => (c[look(d)] = (c[look(d)] || 0) + 1));
+      const parts = []; if (done) parts.push(["done · ", "#5fe69c"]); ORDER.filter(k => c[k]).forEach((k, i) => parts.push([(i ? " · " : "") + c[k] + " " + SHORT[k], COL[k]]));
+      lines.push([parts, `600 12px ${SANS}`, "#fff"]);
+    }
+    label({ key: "z" + z.id, x, y, r: ex < .5 ? sysR(z, ex) * sc * (.35 + .65 * sp) + 3 : pr, lines, pref: ["B", "T"], prio: 8.5, alpha: al * (1 - fog * .5) });
+    const tA = smooth(.55, .9, ex), sA = tA * smooth(1.18, 1.4, cam.zoom / zoneZoom(z));
+    for (const q of ms) {
+      const d = q.d, hot = hotDec === d.id, ch = S.tr && d.from_agents.change, dx = q.x - x, dy = q.y - y, big = d.kind === "pivotal" ? 2.05 : 1;
+      obst.push([q.x - q.r * big - 2, q.y - q.r - 2, q.r * big * 2 + 4, q.r * 2 + 4]);
+      if (ex > .5) HIT.push({ kind: "dec", id: d.id, x: q.x, y: q.y, r: Math.max(q.r + 5, 12), zc: q.p[3] + 1e6 });
+      const L = [], ink = q.grey ? "#4d5266" : q.gone ? "#d9a3a3" : "#f4efe2";
+      if (ch && tA > .4) L.push([CHANGE[d.from_agents.change].toUpperCase(), `700 11px ${SANS}`, "#f2c877", "1.4px"]);
+      if (q.gone && tA > .4) L.push(["WILL BE REMOVED", `700 11px ${SANS}`, "#ff8f8f", "1.2px"]);
+      if (q.lk === "rejected") { const n = under(d).size; L.push([n ? `REJECTED · TAKES ${n} WITH IT` : "REJECTED", `700 11px ${SANS}`, "#ff8f8f", "1.2px"]); }
+      const alt = L.slice();
+      if (tA > .4) { const t = [d.title, `600 ${sA > .5 ? 14 : 13}px ${SANS}`, ink]; L.push(t); alt.push(t); }
+      if (tA > .4 && (sA > .5 || hot) && S.sel !== d.id) wrap(d.statement, `14px ${SERIF}`, 215).forEach(t => L.push([t, `14px ${SERIF}`, q.grey ? "#4d5266" : "#c9cde0"]));
+      if (!L.length) continue;
+      const side = Math.abs(dx) > Math.abs(dy) * .55 ? [dx > 0 ? "R" : "L", dy > 0 ? "B" : "T"] : [dy > 0 ? "B" : "T", dx > 0 ? "R" : "L"];
+      label({ key: "m" + d.id, x: q.x, y: q.y, r: q.r * big + (noted(d) ? 8 : 2), lines: L, pref: side, prio: hot ? 8.7 : q.lk === "rejected" ? 8.2 : ch || q.gone ? 6 : 4 + sc * .01 * q.p[3] / 100, alpha: q.o * al * (tA > .4 ? tA : 1), alt });
+    }
+  }
+
+  // across planets: what a black hole drags in from another planet, and the links of the moon you point at
+  const cross = (a, b, col, w, pull) => {
+    if (!a || !b || !a.p || !b.p || a.z === b.z) return; const P = P3(arc(a.w, b.w, a.wr + 3, b.wr + 6, .07)); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = w;
+    if (pull) { g.globalAlpha = .3; g.lineWidth = 5; stroke3(P); g.globalAlpha = 1; g.lineWidth = 2; g.setLineDash([3, 7]); g.lineDashOffset = CLK * 30; stroke3(P); g.setLineDash([]); } else { stroke3(P); arrow(P, 9); }
+  };
+  for (const d of m.decisions) for (const pid of d.depends_on) {
+    const a = moons[pid], b = moons[d.id]; if (!a || !b) continue;
+    if ((a.lk === "rejected" || a.gone) && b.gone) cross(a, b, "rgba(255,130,115,.95)", 1.6, true);
+    else if ((hotDec === pid || hotDec === d.id) && !(fz && inCore < .5 && A.z[fz.id].ex > .5)) cross(a, b, "rgba(255,226,160,.95)", 1.8);
+  }
+
+  // stubs: the links that leave the planet in view end at the screen edge, each naming its other end
+  const sv = fz && !inCore ? A.z[fz.id].ex : 0, se = $("#stubs"); se.style.opacity = sv; se.style.visibility = sv > .5 ? "" : "hidden";
+  if (sv > .05) for (const s of STUBS) for (const id of s.locals) {
+    const q = SCR[id]; if (!q) continue;
+    const left = s.side === "l", ax = left ? 14 + s.w : W - 14 - s.w, hot = hotDec === id || S.stub === s.other.id, P = [];
+    const ex0 = q.x + (left ? -1 : 1) * (q.r * (q.d.kind === "pivotal" ? 2 : 1) + (left ? 7 : 3)), c = (ax + ex0) / 2;
+    for (let i = 0; i <= 20; i++) { const u = left ? i / 20 : 1 - i / 20, v = 1 - u; P.push([v * v * v * ax + 3 * v * v * u * c + 3 * v * u * u * c + u * u * u * ex0, v * v * v * s.y + 3 * v * v * u * s.y + 3 * v * u * u * q.y + u * u * u * q.y]); }
+    const col = `rgba(${hot ? "255,226,160" : WARM},${(hot ? 1 : hotDec || S.stub ? .14 : .34) * sv})`;
+    g.strokeStyle = col; g.fillStyle = col; g.lineWidth = hot ? 2.2 : 1; g.beginPath(); P.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); if (left) arrow(P, 7.5);
+  }
+
+  // the number of each orbit, on the orbit, in line to the left of the sun
+  if (far > .05 && sunP) for (const o of orbits) {
+    const r = ORB(o.k), p = proj(-r * cyw, 0, r * syw); if (!p) continue;
+    const on = hotOrb === o.k, sel = S.orbit === o.k, a = far * (S.orbit == null || sel ? 1 : .45) * (S.tr ? .5 : 1);
+    g.globalAlpha = a; g.beginPath(); g.arc(p[0], p[1], 11.5, 0, TAU); g.fillStyle = sel ? `rgb(${ORBC})` : "#0b0f26"; g.fill(); g.strokeStyle = `rgb(${ORBC})`; g.lineWidth = on ? 2.4 : 1.6; g.stroke();
+    g.fillStyle = sel ? "#0b0f26" : `rgb(${on ? "200,210,255" : ORBC})`; g.font = `700 13.5px ${MONO}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(o.k + 1, p[0], p[1] + 1); g.globalAlpha = 1;
+    HIT.push({ kind: "orbit", id: o.k, x: p[0], y: p[1], r: 14, zc: 2e6 }); obst.push([p[0] - 13, p[1] - 13, 26, 26]);
+  }
+
+  // the card follows its moon
+  const card = $("#card"), sm = S.sel && SCR[S.sel];
+  if (sm && !card.hidden) {
+    const pz = zp[sm.z.id].p, toLeft = pz && sm.x < pz[0], shift = Math.min(190, W * .15); OXG = toLeft ? shift : -shift;
+    const h = card.offsetHeight, fits = l => l >= 12 && l + 344 <= W - 12, a = sm.x - 46 - 344, b = sm.x + 46, left = toLeft ? (fits(a) || !fits(b) ? Math.max(12, a) : b) : (fits(b) || !fits(a) ? Math.min(W - 356, b) : a), top = clamp(sm.y - 110, 64, Math.max(64, H - h - 78));
+    card.style.transform = `translate(${left.toFixed(1)}px,${top.toFixed(1)}px)`;
+    obst.push([left - 6, top - 6, 356, h + 12]);
+    g.strokeStyle = "rgba(242,200,119,.6)"; g.lineWidth = 1; g.beginPath(); g.moveTo(sm.x + (left > sm.x ? sm.r + 6 : -sm.r - 6), sm.y); g.lineTo(left > sm.x ? left : left + 344, clamp(sm.y, top + 20, top + h - 20)); g.stroke();
+  }
+  // the list of a planet link stands beside its label
+  const lp = $("#linkpop"), ll = S.link && links.find(l => l.key === S.link);
+  if (!lp.hidden && ll && ll.mid) { const h = lp.offsetHeight, left = clamp(ll.mid[0] + 44, 12, W - 342), top = clamp(ll.mid[1] - 30, 64, Math.max(64, H - h - 70)); lp.style.transform = `translate(${left.toFixed(1)}px,${top.toFixed(1)}px)`; obst.push([left - 6, top - 6, 342, h + 12]); }
+  // the opened planet
+  const zs = $("#zstats"); zs.style.display = inCore > .02 ? "" : "none";
+  if (inCore > .02 && zp[fz.id].p) { const p = zp[fz.id].p; zs.style.opacity = inCore; zs.style.pointerEvents = inCore > .6 ? "auto" : "none"; zs.style.transform = `translate(${p[0]}px,${p[1]}px) scale(${PLANET * p[2] / 330})`; }
+  if (sunP) { const R = SUN * sunP[2] * (SUN * sunP[2] > 105 ? .7 : 1.2); obst.push([sunP[0] - R, sunP[1] - R, R * 2, R * 2]); }
+  obst.push([0, 0, W, 58], [W / 2 - 180, H - 60, 360, 60], [0, H - 54, 300, 54], [W - 300, H - 54, 300, 54]);
+  if (sv > .5) STUBS.forEach(s => obst.push([s.side === "l" ? 8 : W - 20 - s.w, s.y - 20, s.w + 12, 40]));
+  const sb = $("#strips"); if (sb.offsetHeight) obst.push([W / 2 - sb.offsetWidth / 2 - 6, 58, sb.offsetWidth + 12, sb.offsetHeight + 10]);
+  placeLabels(obst);
+}
+
+// ---------- the loop ----------
+let last = 0, dragging = null;
+function frame(now) {
+  const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
+  const still = FROZEN || CALM || S.hover || S.sel || S.pop || S.link || dragging || S.q.trim() || document.activeElement === $("#q") || document.activeElement === $("#znote");
+  speed += ((still ? 0 : 1) - speed) * Math.min(1, dt * 5); if (!FROZEN) { T += dt * speed; CLK += dt; }
+  const k = CALM ? 1 : 1 - Math.exp(-dt * 4.2), G = cam.g;
+  const fz = S.focus && SC.zby[S.focus]; if (fz) { const p = zPos(fz); G.tx = p[0]; G.tz = p[2]; }   // the camera rides along with the planet in view
+  for (const f of ["tx", "ty", "tz", "yaw", "pitch"]) cam[f] += (G[f] - cam[f]) * k;
+  cam.zoom *= Math.pow(G.zoom / cam.zoom, k); OX += ((S.sel ? OXG : 0) - OX) * (FROZEN ? 1 : k);
+  for (const z of SC.zs) { const a = A.z[z.id]; a.r += (ORB(z.depth) - a.r) * k; a.e *= 1 - k; a.ex += ((fz === z ? 1 : 0) - a.ex) * k; }
+  for (const id in SC.dec) { const a = A.m[id], q = SC.dec[id]; a.rho += (RING(q.ring) - a.rho) * k; a.a += wrapA(q.ang - a.a) * k; a.o += (1 - a.o) * Math.min(1, k * 1.5); }
+  const h = home(); $("#home").hidden = !(S.focus || S.orbit != null || G.zoom > h.zoom * 1.3 || Math.hypot(G.tx - h.tx, G.tz - h.tz) > 40 || Math.abs(G.yaw) > .05 || Math.abs(G.pitch - h.pitch) > .05);
+  draw(); requestAnimationFrame(frame);
+}
+function resize() { DPR = devicePixelRatio || 1; W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; stubKey = null; if (SC && cam.g.zoom) { const { yaw, pitch } = cam.g; fly(S.focus, true, S.core); cam.yaw = cam.g.yaw = yaw; cam.pitch = cam.g.pitch = pitch; } }
+
+// ---------- the chrome around the sky ----------
+const now = () => S.rounds[S.cur];
+const DEF = { max_new_per_round: 8, ask_every_pivotal: false };
+function tally() {
+  const m = now(), c = { approved: 0, rejected: 0, "asked for details": 0, chosen: 0, comments: 0 };
+  m.decisions.forEach(d => { const h = d.from_human; if (h.mark === "approve") c.approved++; if (h.mark === "reject") c.rejected++; if (h.mark === "needs_details") c["asked for details"]++; if (h.choice) c.chosen++; if (h.comment.trim()) c.comments++; });
+  const parts = Object.entries(c).filter(e => e[1]).map(([k, v]) => `${v} ${k === "comments" && v === 1 ? "comment" : k}`);
+  const zc = m.zones.filter(z => z.from_human.comment.trim()), re = zc.filter(z => z.state === "complete").length;
+  if (zc.length) parts.push(pl(zc.length, "zone comment")); if (re) parts.push(`${pl(re, "zone")} reopened`);
+  if (JSON.stringify(m.settings) !== S.set0) parts.push("settings changed");
+  return parts.length ? parts.join(" · ") : "nothing marked yet";
+}
+const changes = kind => map().decisions.filter(d => d.from_agents.change && (!kind || d.from_agents.change === kind)).sort((a, b) => SC.zby[a.zone].depth - SC.zby[b.zone].depth || SC.zby[a.zone].i - SC.zby[b.zone].i || SC.dec[a.id].ring - SC.dec[b.id].ring);
+const stepper = (i, n) => `<span class="step"><button data-act="prev" aria-label="Previous">‹</button><em>${i < 0 ? "–" : i + 1} / ${n}</em><button data-act="next" aria-label="Next">›</button></span>`;
+const orbitSays = k => (k ? k === 1 ? "step 2: needs only step 1" : `step ${k + 1}: needs only steps 1 to ${k}` : "step 1: needs nothing");
+function chrome() {
+  const m = map(), rf = m.restored_from, ro = readOnly(), z = S.focus && SC.zby[S.focus];
+  $("#ttl").textContent = m.title;
+  $("#sub").textContent = `Round ${m.round}`; $("#sub").title = rf ? `Brought back from round ${rf.round}: “${rf.note}”` : "";
+  $("#home").textContent = S.core && z ? `← ${z.title}` : "← Whole system";
+  $("#cnt").textContent = tally(); $("#undo").disabled = !S.undo.length; $("#save").disabled = ro; $("#tr").checked = S.tr;
+  $("#rounds").innerHTML = `<span class="cap">Rounds</span>` + S.rounds.map((r, i) => `<button class="stop${i === S.view ? " view" : ""}${i === S.cur ? " cur" : ""}" data-round="${i}" aria-label="Round ${r.round}${i === S.cur ? ", the current round" : ""}" ${i === S.view ? 'aria-current="true"' : ""}><b>${r.round}</b>${i === S.cur ? "<small>now</small>" : ""}</button>`).join("");
+  const old = $("#old"); old.hidden = !ro;
+  if (ro) old.innerHTML = S.ask
+    ? `<span>Why bring round ${m.round} back?</span><input id="why" maxlength="120" placeholder="One line, for the agents" aria-label="Reason"><button class="btn main" data-act="restore">Bring it back</button><button class="btn" data-act="ask">Cancel</button>`
+    : `<span><b>Round ${m.round}</b> · read-only, with your answers then</span><button class="btn" data-act="ask">Bring it back</button><button class="btn main" data-act="now">Back to round ${now().round}</button>`;
+  // the walk: through what a round changed, or through what waits for you in one zone
+  const w = $("#walk"); w.hidden = !(S.tr || S.zw);
+  if (S.zw) w.innerHTML = `<span><b>${esc(SC.zby[S.zw.zone].title)}</b> · waiting for you</span>${stepper(S.zw.i, S.zw.ids.length)}<button class="x2" data-act="zwoff" aria-label="Stop the walk">×</button>`;
+  else if (S.tr) {
+    const gr = ground(S.view), n = changes().length, kb = (k, t) => (gr.ch[k] ? ` <button class="kind${S.walk.kind === k ? " on" : ""}" data-kind="${k}">${gr.ch[k]} ${t}</button>` : "");
+    w.innerHTML = `<span><b>Round ${m.round}</b> ${n ? `changed ${n} of ${m.decisions.length}:` : "changed nothing"}</span>${kb("new", "new")}${kb("changed", "changed")}${kb("back_for_approval", "back for approval")}${gr.rem ? ` <button class="kind${S.pop === "removed" ? " on" : ""}" data-act="removed">${gr.rem} removed</button>` : ""}${n ? stepper(S.walk.i, changes(S.walk.kind).length) : ""}`;
+  }
+  const oc = $("#ocap"); oc.hidden = S.orbit == null;
+  if (S.orbit != null) oc.innerHTML = `<span><b>Orbit ${S.orbit + 1}</b> · ${orbitSays(S.orbit)} · ${SC.zs.filter(x => x.depth === S.orbit).map(x => esc(x.title)).join(", ")}</span><button class="x2" data-act="orbitoff" aria-label="Show all orbits">×</button>`;
+  // slackness and the other settings for the agents
+  const st = now().settings, pips = `<span class="pips" role="group" aria-label="Slackness, 1 to 5">${[1, 2, 3, 4, 5].map(n => `<button data-slack="${n}" class="${n <= st.slackness ? "on" : ""}" ${ro ? "disabled" : ""} aria-pressed="${n === st.slackness}" title="${n === 1 ? "1: the agents ask you about everything" : n === 5 ? "5: the agents decide alone" : n}">${n}</button>`).join("")}</span>`;
+  $("#slack").innerHTML = `<span title="How much the agents decide alone"><span class="cap2">Slackness</span></span>${pips}<button class="link${S.set ? " on" : ""}" data-act="set" aria-expanded="${S.set}">settings</button>`;
+  const set = $("#set"); set.hidden = !S.set;
+  if (S.set) {
+    const mx = st.max_new_per_round ?? DEF.max_new_per_round, ex = st.expand_zones || now().zones.map(x => x.id), ask = st.ask_every_pivotal ?? DEF.ask_every_pivotal;
+    set.innerHTML = `<h3>Settings for the agents</h3><small>They travel with your saved reply.</small>
+      <div class="row">Slackness<small>1: they ask you about everything · 5: they decide alone</small><div>${pips}</div></div>
+      <div class="row"><span class="prop">proposal</span>Most new decisions per round<div class="numb"><button data-num="-1" ${ro ? "disabled" : ""} aria-label="Fewer">−</button><b>${mx}</b><button data-num="1" ${ro ? "disabled" : ""} aria-label="More">+</button></div></div>
+      <div class="row"><span class="prop">proposal</span>Zones the agents may expand next<div>${now().zones.map(x => `<button class="tog${ex.includes(x.id) ? " on" : ""}" data-zx="${x.id}" ${ro ? "disabled" : ""} aria-pressed="${ex.includes(x.id)}">${esc(x.title)}</button>`).join("")}</div></div>
+      <div class="row"><span class="prop">proposal</span>Ask me about every pivotal decision<div><button class="tog${ask ? " on" : ""}" data-askp="1" ${ro ? "disabled" : ""} aria-pressed="${ask}">yes</button><button class="tog${ask ? "" : " on"}" data-askp="0" ${ro ? "disabled" : ""} aria-pressed="${!ask}">no</button></div></div>`;
+  }
+  $("#key").hidden = !S.key; $("#keyb").classList.toggle("on", S.key); $("#keyb").setAttribute("aria-expanded", S.key);
+  $("#help").hidden = !S.help; $("#helpb").classList.toggle("on", S.help); $("#helpb").setAttribute("aria-expanded", S.help);
+  document.querySelectorAll("[data-sample]").forEach(b => b.classList.toggle("on", (b.dataset.sample === "large") === LARGE));
+  // the list behind one planet link: which decision needs which, and why
+  const lp = $("#linkpop"), pr = S.link && SC.pairs.find(p => p.key === S.link); lp.hidden = !pr;
+  if (pr) { const t = trimSet(); lp.innerHTML = `<button class="x" data-act="linkoff" aria-label="Close">×</button><p class="meta"><span class="zc">${esc(SC.zby[pr.to].title)}</span>needs<span class="zc">${esc(SC.zby[pr.from].title)}</span>· ${pl(pr.items.length, "link")}</p><div class="list">${pr.items.map(it => {
+    const f = look(it.p) === "rejected" || t.has(it.p.id) ? `<span class="zc" style="color:var(--rej)"> · rejected</span>` : it.p.from_agents.change === "changed" ? `<span class="zc" style="color:var(--aff)"> · changed this round</span>` : "";
+    return `<button class="chip" data-go="${it.d.id}"><i class="dot ${look(it.d)}" style="background:${COL[look(it.d)]}"></i> <b>${esc(it.d.title)}</b> <i>needs</i> <b>${esc(it.p.title)}</b>${f}<small>${esc(it.why || "No reason given.")}</small></button>`; }).join("")}</div>`; }
+  stubs(); sunStats(); zoneStats(); popup(); renderCard();
+}
+let STUBS = [], stubKey = null;
+function stubs() {
+  const el = $("#stubs"), z = S.focus && SC.zby[S.focus], key = z ? [z.id, S.view, W, H, S.undo.length].join("|") : "";
+  if (key === stubKey) return; stubKey = key; STUBS = []; if (!z) return void (el.innerHTML = "");
+  const L = {}, R = {};
+  for (const pr of SC.pairs) for (const it of pr.items) {
+    if (pr.to === z.id) (L[it.p.id] ||= { other: it.p, locals: [] }).locals.push(it.d.id);
+    if (pr.from === z.id) (R[it.d.id] ||= { other: it.d, locals: [] }).locals.push(it.p.id);
+  }
+  const col = (o, side) => {
+    const list = Object.values(o).sort((a, b) => SC.zby[a.other.zone].depth - SC.zby[b.other.zone].depth || SC.zby[a.other.zone].i - SC.zby[b.other.zone].i), step = Math.min(46, (H - 250) / Math.max(1, list.length)), y0 = H / 2 + 14 - step * (list.length - 1) / 2;
+    return list.map((s, j) => { s.side = side; s.y = y0 + j * step; STUBS.push(s); const t = `<span><span class="zc">${esc(SC.zby[s.other.zone].title)}</span><span class="t">${esc(s.other.title)}</span></span>`;
+      return `<button class="stub ${side}" data-go="${s.other.id}" data-stub="${s.other.id}" style="top:${s.y}px" title="${esc(s.other.statement)}" aria-label="${side === "l" ? "Needs" : "Needed by"} ${esc(SC.zby[s.other.zone].title)}: ${esc(s.other.title)}">${side === "l" ? t + "<b>→</b>" : "<b>→</b>" + t}</button>`; }).join("");
+  };
+  el.innerHTML = col(L, "l") + col(R, "r");
+  [...el.children].forEach((b, j) => (STUBS[j].w = b.offsetWidth));
+}
+function sunStats() {
+  const i = S.view, s = stats(i), v = verdict(i);
+  $("#sunstats").innerHTML = `<div class="ss">
+    <p class="k">Round ${map().round} of ${S.rounds[S.rounds.length - 1].round} · ${s.done} of ${s.zones} zones done</p><h2>${esc(map().title)}</h2>
+    <div class="nums">${ORDER.map(k => `<div><b style="color:${COL[k]}">${s.counts[k]}</b>${SHORT[k]}</div>`).join("")}</div>
+    <p class="verdict" style="color:${TONE[v.tone]}">${v.word}<small>${esc(v.why)}</small></p>
+    ${bars(null, i, 440, 150)}</div>`;
+}
+const zchips = (list, more) => { const show = more ? list : list.slice(0, 5); return show.map(q => `<button class="chip" data-go="${q.id}"><i class="dot" style="background:${COL[look(q)]}"></i>${esc(q.title)}</button>`).join("") + (list.length > show.length ? `<button class="link" data-act="zmore">+${list.length - show.length} more</button>` : ""); };
+function zoneStats() {
+  const z = S.focus && SC.zby[S.focus], el = $("#zstats"); if (!z) return void (el.innerHTML = "");
+  if (document.activeElement && document.activeElement.id === "znote") return;   // do not rebuild the field while it is being typed in
+  const i = S.view, s = stats(i, z.id), v = verdict(i, z.id), done = zDone(i, z.id), wait = waiting(z.id), ro = readOnly(), c = z.raw.from_human.comment;
+  const zc = ids => ids.length ? ids.map(id => `<button class="chip" data-zone="${id}"><i class="pl${zDone(i, id) ? " done" : ""}" style="background:${SKIN[SC.zby[id].i % SKIN.length][0]}"></i>${esc(SC.zby[id].title)}</button>`).join("") : `<span class="none">none</span>`;
+  el.innerHTML = `<div class="ss zs">
+    <p class="k${done ? " done" : ""}" id="zstate">${done ? "Done" : "In process"}</p><h2>${esc(z.title)}</h2>
+    <div class="nums">${ORDER.filter(k => s.counts[k]).map(k => `<div><b style="color:${COL[k]}">${s.counts[k]}</b>${SHORT[k]}</div>`).join("")}</div>
+    <p class="verdict" style="color:${TONE[v.tone]}">${v.word}<small>${esc(v.why)}</small></p>
+    ${bars(z.id, i, 380, 78)}
+    <div class="zrow"><span class="k">Waiting for you</span>${wait.length ? zchips(wait, S.zmore) + `<button class="link" data-act="zwalk">walk them ›</button>` : `<span class="none">nothing</span>`}</div>
+    <div class="zrow"><span class="k">Needs</span>${zc([...z.needs.keys()])}</div>
+    <div class="zrow"><span class="k">Needed by</span>${zc([...z.feeds.keys()])}</div>
+    <textarea id="znote" rows="1" aria-label="Comment on this zone" placeholder="Say something about this zone…" ${ro ? "readonly" : ""}>${esc(c)}</textarea>
+    ${z.raw.state === "complete" && !ro ? `<p class="quiet">Commenting reopens this zone.</p>` : ""}</div>`;
+}
+function replyJSON() {
+  const m = clone(now()); delete m.removed; m.sent_by = "human";
+  m.decisions.forEach(d => { if (d.from_human.mark === "reject") d.status = "rejected"; });
+  m.zones.forEach(z => { if (z.state === "complete" && z.from_human.comment.trim()) z.from_human.mark = "reopen"; });   // said outright, so the agents need not infer it
+  return JSON.stringify(m, (k, v) => (k[0] === "_" ? undefined : v), 2);
+}
+function popup() {
+  const el = $("#pop"); el.hidden = !S.pop; if (!S.pop) return;
+  const r = now().round;
+  if (S.pop === "save") el.innerHTML = `<h3>Your reply is saved</h3><p>${esc(tally())}</p><p>Saved as <code>rounds/round-${r}-reply.json</code>. The agents read this file and answer with round ${r + 1}.</p>
+    <button class="link" data-act="json">${S.json ? "hide JSON" : "show JSON"}</button>${S.json ? `<pre>${esc(replyJSON())}</pre>` : ""}`;
+  else el.innerHTML = `<h3>Removed in round ${map().round}</h3><ul>${(map().removed || []).map(x => `<li><span class="zc">${esc((SC.zby[zoneId(x.id)] || {}).title || "")}</span><br>${esc(x.statement)}<small>${esc(x.why || "")}</small></li>`).join("")}</ul>`;
+}
+function chips(list) {
+  if (!list.length) return `<p class="none">nothing</p>`;
+  const show = S.more ? list : list.slice(0, 4);
+  return show.map(q => `<button class="chip" data-go="${q.id}"><span class="zc"><i class="dot ${look(q)}" style="background:${COL[look(q)]}"></i>${esc(SC.zby[q.zone].title)}</span>${esc(q.title)}</button>`).join("") + (list.length > show.length ? `<button class="link" data-act="more">+${list.length - show.length} more</button>` : "");
+}
+function renderCard() {
+  const el = $("#card"), d = S.sel && SC.by[S.sel]; el.hidden = !d; if (!d) return;
+  const h = d.from_human, lk = look(d), ro = readOnly(), fa = d.from_agents, prev = d._prev && d._prev.statement, said = ro && (h.mark || h.comment.trim());
+  const ups = d.depends_on.map(p => SC.by[p]).filter(Boolean), downs = SC.kids[d.id];
+  const btn = (m, t) => `<button data-mark="${m}" class="${h.mark === m ? "on" : ""}" aria-pressed="${h.mark === m}" ${ro ? "disabled" : ""}>${t}</button>`;
+  const tab = (k, t, mark) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}" aria-expanded="${S.tab === k}">${t}${mark || ""}</button>`;
+  const pane = S.tab === "why" ? `<p>${esc(d.details)}</p>`
+    : S.tab === "round" ? (fa.change || fa.reply || prev ? (fa.change ? `<p><span class="k">${CHANGE[fa.change]}</span>${esc(fa.change_note)}</p>` : "") + (fa.reply ? `<p><span class="k">Answer to your comment</span>${esc(fa.reply)}</p>` : "") + (prev ? `<p><span class="k">Earlier wording</span><span class="was">${esc(prev)}</span></p>` : "") : `<p class="none">The agents did not touch this decision in this round.</p>`)
+    : S.tab === "links" ? `<div class="cols"><div><span class="k">Depends on</span>${chips(ups)}</div><div><span class="k">Needed by</span>${chips(downs)}</div></div>` : "";
+  el.innerHTML = `<button class="x" data-act="close" aria-label="Close">×</button>
+    <p class="meta"><span class="zc">${esc(SC.zby[d.zone].title)}</span><i class="dot ${lk}" style="background:${COL[lk]}"></i>${h.mark ? MARKED[h.mark] : h.choice ? "you chose" : WORD[d.status]}${d.kind === "pivotal" ? " · pivotal" : ""}</p>
+    <p class="st">${esc(d.statement)}</p>
+    ${d.options.length ? `<div class="opts">${d.options.map(o => `<button class="opt${h.choice === o.id ? " on" : ""}" data-choice="${o.id}" ${ro ? "disabled" : ""} aria-pressed="${h.choice === o.id}">${esc(o.text)}${d.recommended === o.id ? "<small>recommended</small>" : ""}</button>`).join("")}</div>` : ""}
+    ${ro ? `<p class="ro">Round ${map().round} is read-only.</p>${said ? `<div class="acts">${d.options.length ? "" : btn("approve", "Approve")}${btn("needs_details", "Needs details")}${btn("reject", "Reject")}</div>${h.comment.trim() ? `<textarea rows="1" readonly aria-label="Your comment in that round">${esc(h.comment)}</textarea>` : ""}` : ""}` : `<div class="acts">${d.options.length ? "" : btn("approve", "Approve")}${btn("needs_details", "Needs details")}${btn("reject", "Reject")}</div>
+    <textarea id="note" rows="1" aria-label="Comment" placeholder="Write a comment, with or without a button">${esc(h.comment)}</textarea>`}
+    <nav class="tabs">${tab("why", "Why")}${tab("round", "This round", fa.change || fa.reply ? "<em>•</em>" : "")}${tab("links", "Links", ` <em>${ups.length + downs.length}</em>`)}</nav>
+    ${pane ? `<div class="pane">${pane}</div>` : ""}`;
+}
+
+// ---------- what the human does ----------
+const cur = id => now().decisions.find(d => d.id === id);
+const curZ = id => now().zones.find(z => z.id === id);
+function remember(d) { const was = clone(d.from_human), id = d.id; S.undo.push(() => { const x = cur(id); if (x) x.from_human = was; }); }
+function mark(id, kind, value) {
+  const d = cur(id); if (!d || readOnly()) return; remember(d);
+  if (kind === "choice") d.from_human.choice = d.from_human.choice === value ? null : value;
+  else d.from_human.mark = d.from_human.mark === value ? null : value;   // the same button again clears the mark
+  chrome();
+}
+function setting(k, v) { if (readOnly()) return; const m = now(), was = clone(m.settings); S.undo.push(() => (m.settings = was)); m.settings[k] = v; chrome(); }
+function undo() { const u = S.undo.pop(); if (!u) return; u(); if (document.activeElement) document.activeElement.blur(); chrome(); }
+function select(id, snap, tab) {
+  const q = id && SC.dec[id]; S.sel = q ? id : null; S.tab = tab || null; S.more = false;
+  if (q && (S.focus !== q.z.id || S.core || deep() || cam.g.zoom < zoneZoom(q.z) * .7)) fly(q.z.id, snap); else chrome();
+}
+function step(dir, snap) {
+  const st = S.zw || S.walk, list = S.zw ? S.zw.ids : changes(S.walk.kind).map(d => d.id), n = list.length; if (!n) return;
+  st.i = ((st.i < 0 && dir < 0 ? 0 : st.i) + dir + n) % n; select(list[st.i], snap, S.zw ? null : "round");
+}
+function showRound(i) { S.view = i; S.sel = null; S.pop = null; S.ask = false; S.link = null; S.zw = null; S.walk = { kind: null, i: -1 }; build(); if (S.orbit != null && !SC.levels.includes(S.orbit)) S.orbit = null; fly(S.focus && S.focus !== "sun" && !SC.zby[S.focus] ? null : S.focus, false, S.core); }
+function restore(note) {
+  const old = map(), base = clone(old); base.round = now().round + 1; base.restored_from = { round: old.round, note }; base.sent_by = "human"; base.removed = [];
+  base.decisions.forEach(d => { d.from_human = { mark: null, choice: null, comment: "" }; d.from_agents = { change: null, change_note: "", reply: "" }; });
+  base.zones.forEach(z => (z.from_human = { mark: null, comment: "" }));
+  S.rounds.push(base); S.cur = S.rounds.length - 1; S.undo = []; S.set0 = JSON.stringify(base.settings); showRound(S.cur);
+  toast(`Round ${base.round} now starts from round ${old.round}.`);
+}
+function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 3200); }
+
+// ---------- search: the round on screen ----------
+function results(q) {
+  q = q.trim().toLowerCase(); if (!q) return [];
+  const m = map(), rank = t => (t.toLowerCase().startsWith(q) ? 0 : 1);
+  return [...m.zones.filter(z => z.title.toLowerCase().includes(q)).map(z => ({ z, r: rank(z.title) })),
+    ...m.decisions.filter(d => d.title.toLowerCase().includes(q)).map(d => ({ d, r: rank(d.title) + .5 })),
+    ...m.decisions.filter(d => !d.title.toLowerCase().includes(q) && d.statement.toLowerCase().includes(q)).map(d => ({ d, r: 3 }))].sort((a, b) => a.r - b.r);
+}
+function go(r, snap, open) {
+  S.hits = false; S.link = null;
+  if (r.z) { S.sel = null; S.fix = { kind: "zone", id: r.z.id }; fly(r.z.id, snap); }
+  else if (open) { S.fix = null; select(r.d.id, snap); }
+  else { S.sel = null; S.fix = { kind: "dec", id: r.d.id }; fly(r.d.zone, snap); }
+}
+function search(snap) {
+  const q = $("#q").value, was = S.q; S.q = q; $("#qx").hidden = !q;
+  if (!was.trim() && q.trim()) S.back = { g: { ...cam.g }, focus: S.focus, core: S.core, sel: S.sel, tab: S.tab, orbit: S.orbit };   // where the camera was before the search began
+  if (!q.trim()) {
+    S.hits = false; S.fix = null;
+    if (S.back) { const b = S.back; S.back = null; Object.assign(cam.g, b.g); S.focus = b.focus; S.core = b.core; S.sel = b.sel; S.tab = b.tab; S.orbit = b.orbit; if (snap) { Object.assign(cam, cam.g); settle(); } chrome(); }
+  } else { const r = results(q); S.hits = r.length !== 1; if (r.length === 1) go(r[0], snap); }
+  renderHits();
+}
+function renderHits() {
+  const el = $("#hits"), r = results(S.q); el.hidden = !S.hits || !S.q.trim(); if (el.hidden) return;
+  el.innerHTML = r.length ? r.slice(0, 8).map((x, j) => x.z
+    ? `<button class="hit${j ? "" : " first"}" data-find="z:${x.z.id}"><i class="pl${zDone(S.view, x.z.id) ? " done" : ""}" style="background:${SKIN[SC.zby[x.z.id].i % SKIN.length][0]}"></i><span class="zc">zone</span><span>${esc(x.z.title)}</span>${zDone(S.view, x.z.id) ? "<small>DONE</small>" : ""}</button>`
+    : `<button class="hit${j ? "" : " first"}" data-find="d:${x.d.id}"><i class="dot ${look(x.d)}" style="background:${COL[look(x.d)]}"></i><span class="zc">${esc(SC.zby[x.d.zone].title)}</span><span>${esc(x.d.title)}</span></button>`).join("") + (r.length > 8 ? `<p>+${r.length - 8} more · keep typing</p>` : "") : `<p>Nothing in round ${map().round} matches.</p>`;
+}
+$("#q").addEventListener("input", () => search());
+$("#q").addEventListener("focus", () => { if (S.q.trim() && results(S.q).length > 1) { S.hits = true; renderHits(); } });
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const a = b.dataset.act, d = b.dataset, st = now().settings;
+  if (d.mark) mark(S.sel, "mark", d.mark);
+  else if (d.choice) mark(S.sel, "choice", d.choice);
+  else if (d.tab) { S.tab = S.tab === d.tab ? null : d.tab; S.more = false; renderCard(); }
+  else if (d.go) { S.link = null; select(d.go); }
+  else if (d.zone) { S.sel = null; fly(d.zone); }
+  else if (d.find) { const [k, id] = d.find.split(":"); go(k === "z" ? { z: SC.zby[id].raw } : { d: SC.by[id] }, false, true); renderHits(); }
+  else if (d.round) showRound(+d.round);
+  else if (d.kind) { S.walk = { kind: S.walk.kind === d.kind ? null : d.kind, i: -1 }; if (S.walk.kind) step(1); else chrome(); }
+  else if (d.slack) setting("slackness", +d.slack);
+  else if (d.num) setting("max_new_per_round", clamp((st.max_new_per_round ?? DEF.max_new_per_round) + +d.num, 1, 30));
+  else if (d.zx) { const ex = st.expand_zones || now().zones.map(x => x.id); setting("expand_zones", ex.includes(d.zx) ? ex.filter(x => x !== d.zx) : [...ex, d.zx]); }
+  else if (d.askp) setting("ask_every_pivotal", d.askp === "1");
+  else if (d.sample) { location.hash = d.sample === "large" ? "data=large" : ""; location.reload(); }
+  else if (a === "prev") step(-1);
+  else if (a === "next") step(1);
+  else if (a === "zwalk") { const ids = waiting(S.focus).map(x => x.id); S.zw = { zone: S.focus, ids, i: -1 }; S.tr = false; step(1); }
+  else if (a === "zwoff") { S.zw = null; chrome(); }
+  else if (a === "zmore") { S.zmore = true; zoneStats(); }
+  else if (a === "orbitoff") { S.orbit = null; fly(null); }
+  else if (a === "linkoff") { S.link = null; chrome(); }
+  else if (a === "qclear") { $("#q").value = ""; search(); }
+  else if (a === "key") { S.key = !S.key; S.help = false; try { localStorage.setItem("ddm-key-seen", "1"); } catch (_) {} chrome(); }
+  else if (a === "help") { S.help = !S.help; S.key = false; chrome(); }
+  else if (a === "set") { S.set = !S.set; chrome(); }
+  else if (a === "more") { S.more = true; renderCard(); }
+  else if (a === "close") { S.sel = null; chrome(); }
+  else if (a === "home") { S.sel = null; if (S.core || deep()) fly(S.focus); else { S.orbit = null; fly(null); } }
+  else if (a === "undo") undo();
+  else if (a === "save") { S.pop = S.pop === "save" ? null : "save"; S.json = false; chrome(); }
+  else if (a === "json") { S.json = !S.json; popup(); }
+  else if (a === "removed") { S.pop = S.pop === "removed" ? null : "removed"; chrome(); }
+  else if (a === "now") showRound(S.cur);
+  else if (a === "ask") { S.ask = !S.ask; chrome(); const w = $("#why"); if (w) w.focus(); }
+  else if (a === "restore") { const w = $("#why"), note = w.value.trim(); if (!note) return w.focus(); restore(note); }
+});
+$("#tr").addEventListener("change", e => { S.tr = e.target.checked; S.zw = null; S.walk = { kind: null, i: -1 }; chrome(); });
+$("#stubs").addEventListener("pointerover", e => { const b = e.target.closest(".stub"); S.stub = b ? b.dataset.stub : null; });
+$("#stubs").addEventListener("pointerleave", () => { S.stub = null; });
+document.addEventListener("focusout", e => { if (e.target.id === "note" || e.target.id === "znote") delete e.target.dataset.used; if (e.target.id === "znote") setTimeout(zoneStats, 0); });
+document.addEventListener("input", e => {
+  const t = e.target, zone = t.id === "znote"; if (t.id !== "note" && !zone) return;
+  if (zone) {   // a comment on the whole zone; on a done zone it reopens the zone at once
+    const z = curZ(S.focus); if (!z || readOnly()) return;
+    if (!t.dataset.used) { const was = clone(z.from_human), id = z.id; S.undo.push(() => { curZ(id).from_human = was; }); t.dataset.used = "1"; }   // one undo step per visit to the field
+    z.from_human.comment = t.value; const done = zDone(S.view, z.id), k = $("#zstate"); k.textContent = done ? "Done" : "In process"; k.classList.toggle("done", done);
+  } else {
+    const d = cur(S.sel); if (!d) return;
+    if (!t.dataset.used) { remember(d); t.dataset.used = "1"; }
+    d.from_human.comment = t.value;
+  }
+  $("#cnt").textContent = tally(); $("#undo").disabled = false;
+});
+addEventListener("keydown", e => {
+  const typing = /^(TEXTAREA|INPUT)$/.test(e.target.tagName), inQ = e.target.id === "q";
+  if (e.key === "Enter" && e.target.id === "why") return $("[data-act=restore]").click();
+  if (e.key === "Enter" && inQ) { const r = results(S.q); if (r.length) { go(r[0], false, true); renderHits(); } return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); return undo(); }
+  if (e.key === "Escape") {
+    if (inQ) { e.target.value = ""; search(); return e.target.blur(); }
+    if (typing) return e.target.blur();
+    if (S.pop || S.ask || S.set || S.key || S.help) { S.pop = null; S.ask = S.set = S.key = S.help = false; chrome(); }
+    else if (S.link) { S.link = null; chrome(); }
+    else if (S.sel) { S.sel = null; chrome(); }
+    else if (S.core || deep()) fly(S.focus);
+    else if (S.focus) fly(null);
+    else { S.orbit = null; fly(null); }
+  }
+  if (typing) return;
+  if (e.key === "/") { e.preventDefault(); $("#q").focus(); }
+  if (e.key.toLowerCase() === "e" && !e.metaKey && !e.ctrlKey) { S.edges = !S.edges; if (!S.edges) S.link = null; chrome(); toast(S.edges ? "Planet links on" : "Planet links off · E brings them back"); }
+  if (e.key === "+" || e.key === "=") zoomBy(1.25, W / 2, H / 2);
+  if (e.key === "-") zoomBy(.8, W / 2, H / 2);
+});
+
+// ---------- flying: scroll, drag, click ----------
+function hit(x, y) {
+  let best = null;
+  for (const h of HIT) { const r = h.rect, inside = r ? x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3] : Math.hypot(h.x - x, h.y - y) <= h.r; if (inside && (!best || h.zc > best.zc)) best = h; }
+  if (best && best.kind !== "sun") return best;
+  const near = P => { for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1]; if (!a || !b) continue; const dx = b[0] - a[0], dy = b[1] - a[1], t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); if (Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y) < 7) return true; } return false; };
+  for (const l of LINKS) if (near(l.P)) return { kind: "link", id: l.key };
+  if (best) return best;
+  for (const o of ORBS) if (near(o.P)) return { kind: "orbit", id: o.k };
+  return null;
+}
+function zoomBy(f, x, y) {
+  const G = cam.g, z0 = G.zoom, hz = home().zoom, z1 = clamp(z0 * f, hz * .55, 18);
+  // keep the point under the cursor where it is
+  const k = 1 / z0 - 1 / z1, ox = x - W / 2 - OX, oy = y - H / 2;
+  G.tx += (cos(cam.yaw) * ox + sin(cam.yaw) * oy / sin(cam.pitch)) * k; G.tz += (-sin(cam.yaw) * ox + cos(cam.yaw) * oy / sin(cam.pitch)) * k;
+  G.zoom = z1; S.core = false;
+  if (z1 < Math.max(hz * 1.25, 1.1) && f < 1) { if (S.focus) { S.focus = null; chrome(); } const h = home(); G.tx += (h.tx - G.tx) * .3; G.tz += (h.tz - G.tz) * .3; G.pitch += (h.pitch - G.pitch) * .3; }
+  else if (!S.focus && z1 > 1.3 && f > 1) {   // coming close to a planet takes you to it
+    let best = null, bd = 260; for (const z of SC.zs) { const p = zPos(z), d = Math.hypot(p[0] - G.tx, p[2] - G.tz); if (d < bd) { bd = d; best = z; } }
+    if (best) { S.focus = best.id; G.pitch = .95; chrome(); }
+  }
+}
+cv.addEventListener("wheel", e => { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * .0016), e.clientX, e.clientY); }, { passive: false });
+cv.addEventListener("pointerdown", e => { dragging = { x: e.clientX, y: e.clientY, moved: 0, pan: e.shiftKey || e.button !== 0 }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointermove", e => {
+  if (!dragging) { const h = hit(e.clientX, e.clientY); S.hover = h && { kind: h.kind, id: h.id }; cv.classList.toggle("point", !!h); return; }
+  const dx = e.clientX - dragging.x, dy = e.clientY - dragging.y; dragging.x = e.clientX; dragging.y = e.clientY; dragging.moved += Math.abs(dx) + Math.abs(dy);
+  if (dragging.moved < 5) return; cv.classList.add("drag"); const G = cam.g;
+  if (dragging.pan) { if (S.focus) { S.focus = null; S.core = false; chrome(); } const k = 1 / cam.zoom, u = dy * k / sin(cam.pitch); G.tx -= cos(cam.yaw) * dx * k + sin(cam.yaw) * u; G.tz -= -sin(cam.yaw) * dx * k + cos(cam.yaw) * u; cam.tx = G.tx; cam.tz = G.tz; }
+  else { G.yaw = cam.yaw = cam.yaw + dx * .005; G.pitch = cam.pitch = clamp(cam.pitch + dy * .004, .2, 1.45); }
+});
+cv.addEventListener("pointerup", e => {
+  const d = dragging; dragging = null; cv.classList.remove("drag"); if (!d || d.moved >= 5) return;
+  const h = hit(e.clientX, e.clientY); S.fix = null;
+  if (!h) { if (S.pop || S.set || S.key || S.help) { S.pop = null; S.set = S.key = S.help = false; chrome(); } else if (S.link) { S.link = null; chrome(); } else if (S.sel) { S.sel = null; chrome(); } return; }
+  if (h.kind === "dec") select(h.id);
+  else if (h.kind === "link") { S.link = S.link === h.id ? null : h.id; S.sel = null; chrome(); }
+  else if (h.kind === "orbit") { S.orbit = S.orbit === h.id ? null : h.id; S.sel = null; S.link = null; fly(null); }
+  else if (h.kind === "zone" && S.focus === h.id && !S.core) { S.sel = null; fly(h.id, false, true); }   // a second click opens the planet, as the sun opens
+  else { S.sel = null; S.link = null; fly(h.id); }
+});
+cv.addEventListener("pointerleave", () => { S.hover = null; });
+cv.addEventListener("contextmenu", e => e.preventDefault());
+addEventListener("resize", resize);
+
+// ---------- start; the address can open any state, for screenshots ----------
+(function start() {
+  if (HASH.get("round")) S.view = clamp(+HASH.get("round") - 1, 0, S.rounds.length - 1);
+  S.set0 = JSON.stringify(now().settings);
+  for (const part of (HASH.get("mark") || "").split(",").filter(Boolean)) {
+    const [id, what] = part.split(":"), d = cur(id); if (!d) continue;
+    if (["approve", "reject", "needs_details"].includes(what)) d.from_human.mark = what; else if (d.options.some(o => o.id === what)) d.from_human.choice = what; else d.from_human.comment = what || "A note";
+  }
+  for (const part of (HASH.get("zc") || "").split(",").filter(Boolean)) { const [id, what] = part.split(":"), z = curZ(id); if (z) z.from_human.comment = what || "A note about the zone"; }
+  if (HASH.has("slack")) now().settings.slackness = clamp(+HASH.get("slack"), 1, 5);
+  S.tr = HASH.get("tr") === "1"; S.edges = HASH.get("edges") !== "0"; build(); resize(); cam.g = home();
+  if (HASH.has("orbit") && SC.levels.includes(+HASH.get("orbit") - 1)) S.orbit = +HASH.get("orbit") - 1;
+  if (HASH.has("t")) { T = CLK = +HASH.get("t"); FROZEN = true; }
+  fly(HASH.get("focus") || null, true, HASH.get("core") === "1");
+  if (HASH.get("sel")) { select(HASH.get("sel"), true, HASH.get("tab")); S.more = HASH.get("more") === "1"; }
+  if (HASH.get("kind")) S.walk.kind = HASH.get("kind");
+  if (HASH.has("walk")) { S.tr = true; S.walk.i = +HASH.get("walk") - 2; step(1, true); }
+  if (HASH.get("link") && SC.pairs.some(p => p.key === HASH.get("link"))) S.link = HASH.get("link");
+  if (HASH.get("q")) { $("#q").value = HASH.get("q"); search(true); }
+  for (const f of ["zoom", "yaw", "pitch"]) if (HASH.has(f)) cam[f] = cam.g[f] = +HASH.get(f);
+  if (HASH.get("hover")) { const [kind, ...id] = HASH.get("hover").split(":"); S.fix = { kind, id: kind === "orbit" ? +id[0] - 1 : id.join(":") }; }
+  S.pop = HASH.get("pop") === "json" ? "save" : HASH.get("pop"); S.json = HASH.get("pop") === "json"; S.ask = HASH.get("pop") === "ask"; if (S.ask) S.pop = null;
+  let seen = false; try { seen = !!localStorage.getItem("ddm-key-seen"); } catch (_) {}
+  S.key = HASH.has("key") ? HASH.get("key") === "1" : !seen; S.help = HASH.get("help") === "1"; S.set = HASH.get("set") === "1";
+  if (!location.hash && !CALM) { cam.zoom *= .62; cam.pitch = .95; }   // arrive from above
+  chrome(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock 1 · Night sky</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* Night sky: each zone is a constellation, each decision a star, coloured by its status.
+     Click a constellation to enter its decision graph. The sky is drawn once on a canvas behind everything. */
+  :root {
+    --font: -apple-system, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+    --bg: #03040c; --ink: #eef2ff; --muted: #a3acc9; --line: rgba(190, 205, 255, .22); --wire: rgba(200, 215, 255, .5);
+    --bar: rgba(6, 9, 24, .62); --panel: rgba(8, 12, 30, .9); --card: rgba(255, 255, 255, .07); --dialog: #0b1026;
+    --accent: #ffd27a; --accent-ink: #1a1305; --sel: #ffd27a; --node-ink: #f4f7ff;
+    --ok-fill: rgba(40, 160, 90, .42); --ok: #4ade80;
+    --pend-fill: rgba(255, 255, 255, .13); --pend: #f1f5ff;
+    --aff-fill: rgba(200, 240, 140, .14); --aff: #c9f08a;
+    --fork-fill: rgba(140, 95, 255, .40); --fork: #b9a0ff;
+    --rej-fill: rgba(225, 60, 60, .40); --rej: #ff8080;
+  }
+  #sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
+  #bar, #panel { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .node { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 0 22px -6px var(--edge); }
+  body.overview #stage { padding: 0; overflow: hidden; }
+  #heavens { width: 100%; height: 100%; display: block; }
+  .con line { stroke: #dfe7ff; stroke-opacity: .5; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+  #sky { transform-origin: 50% 50%; will-change: transform; }
+  #heavens { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #heavens:active { cursor: grabbing; }
+  #heavens text { fill: #f2f5ff; text-anchor: middle; paint-order: stroke; stroke: #03040c; stroke-width: calc(4px * var(--k, 1)); stroke-opacity: .75; }
+  [data-fly], .star { cursor: pointer; }
+  .name { font-size: calc(21px * var(--k, 1)); letter-spacing: .32em; text-transform: uppercase; font-weight: 700; }
+  .sub { font-size: calc(12.5px * var(--k, 1)); fill: #aab4d4 !important; }
+  [data-fly]:hover .name, .star:hover .lab { fill: #ffd27a; }
+  .lab { font-size: calc(14px * var(--k, 1)); font-weight: 600; }
+  .det { font-size: calc(12.5px * var(--inv, 1)); line-height: 1.3; color: #cdd5ee; text-align: center; opacity: 0; transition: opacity .3s; pointer-events: none; text-shadow: 0 0 4px #03040c, 0 0 2px #03040c; }
+  #heavens.near .det { opacity: 1; }
+  #heavens.near .sub { opacity: 0; }
+  .star { transition: opacity .25s; }
+  .link { fill: none; stroke: #9fb4ff; stroke-opacity: .38; stroke-width: 1.2; stroke-dasharray: 2 7; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+  body.dimming .star:not(.touched) { opacity: .16; }
+  #nav { position: fixed; left: 18px; bottom: 18px; z-index: 4; display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12.5px; }
+  #nav button { border: 1px solid var(--line); background: var(--bar); border-radius: 8px; padding: 6px 12px; backdrop-filter: blur(10px); }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<header id="bar"></header>
+<main><div id="stage"></div><aside id="panel"></aside></main>
+<div id="nav"><button data-cam="out" aria-label="Zoom out">−</button><button data-cam="in" aria-label="Zoom in">+</button><button data-cam="home">Whole sky</button><span>scroll to zoom · drag to move · click a zone to fly in</span></div>
+<dialog id="dlg"></dialog>
+<script>
+const COLOR = { approved: "#22c55e", pending: "#ffffff", affected: "#c9f08a", fork: "#b18cff", rejected: "#ff6b6b" };
+const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h % 1000) / 1000 - .5; };
+
+// The camera: the part of the sky on screen. Scroll zooms, drag moves, a zone's name flies to it.
+const SKY = { w: 1500, h: 860 }, BOX = {};
+let CAM = { x: 0, y: 0, w: SKY.w, h: SKY.h }, flying = 0, dragged = false;
+function applyCam() {
+  const svg = document.getElementById("heavens"); if (!svg) return;
+  const z = SKY.w / CAM.w;
+  svg.setAttribute("viewBox", `${CAM.x} ${CAM.y} ${CAM.w} ${CAM.h}`);
+  svg.style.setProperty("--k", Math.pow(z, -.55));   // names grow slower than stars
+  svg.style.setProperty("--inv", 1 / z);             // the full sentence keeps one size on screen
+  svg.classList.toggle("near", z > 1.9);
+  // the far sky moves a little too, so it feels deep
+  document.getElementById("sky").style.transform = `scale(${1.1 + .05 * Math.log2(z)}) translate(${-(CAM.x + CAM.w / 2 - SKY.w / 2) * .012}px, ${-(CAM.y + CAM.h / 2 - SKY.h / 2) * .012}px)`;
+}
+function fly(to) {
+  cancelAnimationFrame(flying); const from = { ...CAM }, t0 = performance.now();
+  (function step(now) {
+    const t = Math.min(1, (now - t0) / 650), e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    for (const k in to) CAM[k] = from[k] + (to[k] - from[k]) * e;
+    applyCam(); if (t < 1) flying = requestAnimationFrame(step);
+  })(t0);
+}
+function zoomBy(f, px = CAM.x + CAM.w / 2, py = CAM.y + CAM.h / 2) {
+  const w = Math.min(SKY.w * 1.3, Math.max(SKY.w / 9, CAM.w * f)); f = w / CAM.w;
+  return { x: px - (px - CAM.x) * f, y: py - (py - CAM.y) * f, w, h: CAM.h * f };
+}
+const flyTo = id => { const b = BOX[id], k = Math.max(b.w / SKY.w, b.h / SKY.h) * 1.12, w = SKY.w * k, h = SKY.h * k; fly({ x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - h / 2, w, h }); };
+const HOME = { x: 0, y: 0, w: SKY.w, h: SKY.h };
+addEventListener("DOMContentLoaded", () => {
+  const stage = document.getElementById("stage"), svg = () => document.getElementById("heavens");
+  stage.addEventListener("wheel", e => {
+    e.preventDefault(); cancelAnimationFrame(flying);
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg().getScreenCTM().inverse());
+    Object.assign(CAM, zoomBy(Math.exp(e.deltaY * .0016), p.x, p.y)); applyCam();
+  }, { passive: false });
+  let last = null;
+  stage.addEventListener("pointerdown", e => { last = { x: e.clientX, y: e.clientY }; dragged = false; });
+  addEventListener("pointermove", e => {
+    if (!last) return; const dx = e.clientX - last.x, dy = e.clientY - last.y;
+    if (!dragged && Math.hypot(dx, dy) < 5) return;
+    dragged = true; cancelAnimationFrame(flying); const a = svg().getScreenCTM().a;
+    CAM.x -= dx / a; CAM.y -= dy / a; last = { x: e.clientX, y: e.clientY }; applyCam();
+  });
+  addEventListener("pointerup", () => (last = null));
+  // a drag must not count as a click on a star
+  stage.addEventListener("click", e => { if (dragged) { e.stopPropagation(); dragged = false; } }, true);
+  document.addEventListener("click", e => {
+    const f = e.target.closest("[data-fly],[data-cam],[data-act=home]"); if (!f) return;
+    if (f.dataset.fly) flyTo(f.dataset.fly);
+    else if (f.dataset.cam === "in") fly(zoomBy(.6));
+    else if (f.dataset.cam === "out") fly(zoomBy(1.6));
+    else fly(HOME);
+  });
+  const q = new URLSearchParams(location.hash.slice(1)).get("fly"); if (q && BOX[q]) { flyTo(q); }
+});
+
+window.MOCK = {
+  overview(el, zi) {
+    const { place, layerOf, esc, zoneLine, look, touched, S } = DM, W = 1500, H = 860;
+    const G = {}, C = {}, maxL = Math.max(...zi.map(z => z.layer));
+    zi.forEach(z => { const n = z.ds.map(d => ({ id: d.id, deps: d.depends_on })); G[z.id] = place(n, layerOf(n), { W: 0, H: 0, gx: 138, gy: 88 }); });
+    // west to east by order of work; zones of the same step one above the other
+    for (let l = 0, x = 150; l <= maxL; l++) {
+      const col = zi.filter(z => z.layer === l), cw = Math.max(...col.map(z => G[z.id].w)), th = col.reduce((a, z) => a + G[z.id].h, 0) + (col.length - 1) * 175;
+      let y = (H - th) / 2 + 20;
+      col.forEach(z => { C[z.id] = { x: x + (cw - G[z.id].w) / 2, y, cx: x + cw / 2, cy: y + G[z.id].h / 2 }; y += G[z.id].h + 175; });
+      x += cw + 150;
+    }
+    let s = "";
+    for (const z of zi) for (const p of z.deps) {
+      const a = C[p], b = C[z.id], d = Math.hypot(b.cx - a.cx, b.cy - a.cy), ux = (b.cx - a.cx) / d, uy = (b.cy - a.cy) / d;
+      const x1 = a.cx + ux * 95, y1 = a.cy + uy * 95, x2 = b.cx - ux * 105, y2 = b.cy - uy * 105;
+      s += `<path class="link" d="M${x1},${y1} Q${(x1 + x2) / 2 - uy * 30},${(y1 + y2) / 2 + ux * 30} ${x2},${y2}" marker-end="url(#tip)"/>`;
+    }
+    for (const z of zi) {
+      BOX[z.id] = { x: C[z.id].x - 95, y: C[z.id].y - 100, w: G[z.id].w + 190, h: G[z.id].h + 185 };
+      const at = d => ({ x: C[z.id].x + G[z.id].pos[d.id].x + hash(d.id) * 16, y: C[z.id].y + G[z.id].pos[d.id].y + hash(d.id + "y") * 12 });
+      s += `<g class="con"><g data-fly="${z.id}"><text class="name" x="${C[z.id].cx}" y="${C[z.id].y - 62}">${esc(z.title)}</text><text class="sub" x="${C[z.id].cx}" y="${C[z.id].y - 42}">${zoneLine(z)}</text></g>`;
+      for (const d of z.ds) for (const p of d.depends_on) { const q = z.ds.find(x => x.id === p); if (q) { const a = at(q), b = at(d); s += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`; } }
+      for (const d of z.ds) {
+        const a = at(d), r = d.kind === "pivotal" ? 9 : 6, c = COLOR[look(d)];
+        s += `<g class="star${touched(d) ? " touched" : ""}" data-id="${d.id}"><circle cx="${a.x}" cy="${a.y}" r="${r * 3}" fill="${c}" opacity=".38" filter="url(#glow)"/>
+          ${S.sel === d.id ? `<circle cx="${a.x}" cy="${a.y}" r="${r + 7}" fill="none" stroke="#ffd27a" stroke-width="2"/>` : ""}
+          <circle cx="${a.x}" cy="${a.y}" r="${r}" fill="${c}"/><text class="lab" x="${a.x}" y="${a.y + r + 19}">${esc(d.title)}</text>
+          <foreignObject x="${a.x - 62}" y="${a.y + r + 23}" width="124" height="46"><div xmlns="http://www.w3.org/1999/xhtml" class="det">${esc(d.statement)}</div></foreignObject></g>`;
+      }
+      s += `</g>`;
+    }
+    el.innerHTML = `<svg id="heavens" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet"><defs>
+      <filter id="glow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="6"/></filter>
+      <marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9fb4ff" fill-opacity=".8"/></marker></defs>${s}</svg>`;
+    applyCam();
+  },
+};
+
+
+</script>
+<script src="sky.js"></script>
+<script src="data.js"></script>
+<script src="shared.js"></script>
+</body>
+</html>

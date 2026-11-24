@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design map: the night plant, version 2</title>
+<style>
+:root{
+  --bg:#0f0d0b; --cream:#f1e8d4; --bone:#8d8973; --leaf:#6a6756; --ink:#1b1612;
+  --approved:#2fb35c; --pending:#f8f5ec; --affected:#b9ef9a; --fork:#9a6cff; --rejected:#ea4335; --wilt:#5a5248;
+  --display:"Didot","Bodoni 72","Hoefler Text",Georgia,serif;
+  --serif:"Baskerville","Hoefler Text","Iowan Old Style",Georgia,serif;
+  --sans:"Avenir Next","Gill Sans","Trebuchet MS",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--cream);font-family:var(--serif)}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(120% 90% at 62% 108%,#2a2118 0%,#17130f 38%,var(--bg) 70%)}
+body::after{content:"";position:fixed;inset:12px;border:1px solid rgba(241,232,212,.2);pointer-events:none}
+#stage{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#stage.drag{cursor:grabbing}
+
+/* ---- the plant ---- */
+.soil{stroke:var(--bone);stroke-width:1.2;opacity:.55;fill:none}
+.hatch{stroke:var(--bone);stroke-width:1;opacity:.28}
+.limb{fill:var(--bone);stroke:var(--bg);stroke-width:3;paint-order:stroke;opacity:.8;transition:opacity .4s,fill .3s}
+.spine{fill:none;stroke:var(--bone);stroke-width:9;stroke-linecap:round;opacity:.8;transition:opacity .4s}
+.stem{fill:none;stroke:var(--bone);stroke-width:2.4;stroke-linecap:round;transition:opacity .5s,stroke .3s}
+.tendril{fill:none;stroke:var(--cream);stroke-width:1.1;stroke-dasharray:1 6;stroke-linecap:round;opacity:0;transition:opacity .5s}
+.z1 .tendril{opacity:.3}
+.lit{stroke:var(--cream)!important;opacity:1!important}
+.stem.lit{stroke-width:3.4}
+.tendril.lit{stroke-width:2;stroke-dasharray:2 6}
+.stem.gone{stroke-dasharray:3 7;opacity:.45}
+.leaf{fill:var(--leaf);transition:opacity .5s}
+.sap{fill:var(--cream);opacity:.75}
+.zh .limb{opacity:.16}
+.zh .limb.on{fill:var(--cream);opacity:1}
+.zh .sap{opacity:0}
+
+.dec{--c:var(--pending);cursor:pointer;outline:none}
+.dec[data-s=approved]{--c:var(--approved)}
+.dec[data-s=affected]{--c:var(--affected)}
+.dec[data-s=fork]{--c:var(--fork)}
+.dec[data-s=rejected]{--c:var(--rejected)}
+.dec[data-s=wilt]{--c:var(--wilt)}
+.pet{fill:var(--c);stroke:var(--bg);stroke-width:.9;transition:fill .5s}
+.pet.in{fill:color-mix(in srgb,var(--c) 82%,#000)}
+.eye{fill:#17130f}
+.seed{fill:var(--cream);opacity:.85}
+.sepal{fill:var(--leaf);stroke:var(--bg);stroke-width:.8}
+.bud,.tag{display:none}
+.dec[data-m=bud] .bud{display:inline}
+.dec[data-m=bud] .open{display:none}
+.dec.note .tag{display:inline}
+.tag rect{fill:var(--cream);stroke:var(--bg);stroke-width:1}
+.tag path{stroke:var(--ink);stroke-width:1;fill:none}
+.halo{fill:none;stroke:var(--rejected);stroke-width:1.4;stroke-dasharray:2 5;opacity:0}
+.dec[data-s=rejected] .halo{opacity:.9}
+.droop,.sway,.pop{transform-box:fill-box}
+.droop{transform-origin:50% 100%;transition:transform .9s cubic-bezier(.3,1.4,.5,1)}
+.dec[data-s=wilt] .droop{transform:rotate(48deg) translateY(6px) scale(.8)}
+.sway{transform-origin:50% 100%;animation:sway 7s ease-in-out infinite alternate}
+.dec[data-s=wilt] .sway{animation:none}
+.pop{transform-origin:50% 50%;transition:transform .25s}
+.intro .pop{animation:pop .7s cubic-bezier(.3,1.5,.5,1) backwards}
+.dec:hover .pop,.dec:focus-visible .pop{transform:scale(1.1)}
+.dec.sel .pop{transform:scale(1.16)}
+@keyframes sway{from{transform:rotate(-3deg)}to{transform:rotate(3deg)}}
+@keyframes pop{from{transform:scale(0)}}
+@keyframes grow{from{stroke-dasharray:var(--len);stroke-dashoffset:var(--len)}to{stroke-dasharray:var(--len);stroke-dashoffset:0}}
+.intro .stem{animation:grow .8s ease-out backwards}
+
+/* "This round" on: what the round did not touch loses its colour */
+.hl .dec:not(.ch){--c:#35302a}
+.hl .dec:not(.ch) .seed{opacity:.25}
+.hl .dec:not(.ch) .sway{animation:none}
+.hl .stem,.hl .leaf{opacity:.22}
+.hl .limb,.hl .spine{opacity:.3}
+.hl .tendril,.hl .sap{opacity:0}
+
+/* ---- the moon: stats of the whole design ---- */
+.moon{cursor:pointer}
+.moon .dark{fill:#27221b;stroke:rgba(241,232,212,.28);stroke-width:1}
+.moon .lit2{fill:var(--cream)}
+.moon .glow{fill:var(--cream);opacity:.05}
+.gr{opacity:0;transition:opacity .5s}
+.z1 .gr{opacity:1}
+.gr .ax{stroke:var(--bone);stroke-width:.6;opacity:.6}
+.gr .open{fill:none;stroke:var(--cream);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.gr .chg{fill:none;stroke:var(--bone);stroke-width:1.8;stroke-dasharray:2 5;stroke-linecap:round}
+.gr circle{fill:var(--cream)}
+.gr circle.c{fill:var(--bone)}
+.gr .now{fill:none;stroke:var(--cream);stroke-width:1}
+
+/* ---- text: one layer of labels, always the same size on screen ---- */
+#labs{position:fixed;inset:0;pointer-events:none;overflow:hidden;--lw:120px}
+.lab{position:absolute;left:0;top:0;text-shadow:0 0 3px var(--bg),0 0 6px var(--bg),0 0 11px var(--bg),0 0 2px var(--bg)}
+.dl{width:var(--lw);font:italic 13px/1.25 var(--serif);transition:opacity .4s}
+.dl.r{text-align:right}
+.dl>*{display:block}
+.dl .w{white-space:nowrap;font:600 11px/1.5 var(--sans);letter-spacing:.1em;text-transform:uppercase;display:none}
+.hl .dl.ch .w{display:block}
+.dl .t{opacity:0;transition:opacity .45s}
+.dl.piv .t{font-size:14.5px;font-weight:600}
+.dl .s{font:12.5px/1.34 var(--serif);opacity:0;transition:opacity .45s;margin-top:3px;color:#d9cfb9}
+.z1 .dl .t{opacity:1}
+.z2 .dl .s{opacity:1}
+.dl.dimmed{opacity:.4}
+.hl .dl:not(.ch){opacity:.32}
+.zn{font:17px/1.2 var(--display);letter-spacing:.24em;text-transform:uppercase;white-space:nowrap;pointer-events:auto;cursor:pointer;transition:opacity .3s}
+.zn:hover{color:#fff}
+.zn small{display:block;font:italic 12px var(--serif);letter-spacing:0;text-transform:none;opacity:0;transition:opacity .45s;white-space:normal;width:190px}
+.zn.c small{margin:2px auto 0}.zn.r small{margin-left:auto}
+.z1 .zn small{opacity:.75}
+.zh .zn:not(.on){opacity:.3}
+.ml{text-align:center;width:300px;font:600 11px var(--sans);letter-spacing:.2em;text-transform:uppercase;pointer-events:auto;cursor:pointer}
+.ml #cnt{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;margin-top:7px;font:600 13px var(--sans);letter-spacing:.02em;text-transform:none}
+.ml #cnt i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.ml #cnt .zero{opacity:.35}
+.ml #cnt em{font:italic 12.5px var(--serif);display:none}
+.z1 .ml #cnt em{display:inline}
+.mx{opacity:0;transition:opacity .5s;width:340px}
+.z1 .mx{opacity:1}
+.mx b{display:block;font:400 25px/1.1 var(--display)}
+.mx span{display:block;font:13px/1.4 var(--serif);margin-top:4px;color:#d9cfb9}
+.mt{opacity:0;transition:opacity .5s;font:11px var(--sans);letter-spacing:.08em;white-space:nowrap;color:#cfc5ae}
+.z1 .mt{opacity:1}
+.mt u{text-decoration:none;display:inline-block;width:22px;border-top:2px solid var(--cream);vertical-align:3px;margin:0 6px 0 0}
+.mt u.d{border-top:2px dotted var(--bone);margin-left:16px}
+.hintl{font:italic 12px var(--serif);opacity:.5;white-space:nowrap}
+
+/* ---- page furniture ---- */
+h1{position:fixed;left:44px;top:32px;margin:0;font:400 30px/1.05 var(--display);letter-spacing:-.01em;pointer-events:none;text-shadow:0 0 18px var(--bg),0 0 6px var(--bg)}
+h1 small{display:block;font:600 11px var(--sans);letter-spacing:.3em;text-transform:uppercase;opacity:.65;margin-bottom:8px}
+body.ro h1 small{opacity:1;color:var(--affected)}
+nav{position:fixed;right:34px;top:28px;display:flex;gap:8px;z-index:6}
+button{font:600 12px var(--sans);letter-spacing:.05em;color:var(--cream);background:rgba(15,13,11,.85);border:1px solid rgba(241,232,212,.4);border-radius:99px;padding:9px 15px;cursor:pointer}
+button:hover{border-color:var(--cream)}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--cream);outline-offset:2px}
+button b{font-weight:600;opacity:.75;margin-left:4px}
+#hl .sw{display:inline-block;width:24px;height:12px;border-radius:9px;border:1px solid currentColor;margin-right:8px;vertical-align:-2px;position:relative}
+#hl .sw::after{content:"";position:absolute;left:2px;top:2px;width:6px;height:6px;border-radius:50%;background:currentColor;transition:left .2s}
+#hl[aria-checked=true]{background:var(--cream);color:var(--bg);border-color:var(--cream)}
+#hl[aria-checked=true] .sw::after{left:14px}
+#save{background:var(--cream);color:var(--bg);border-color:var(--cream)}
+#save span{font-weight:500;margin-left:6px;opacity:.8}
+#out{position:fixed;left:44px;top:62px;z-index:3}
+h1 span{transition:opacity .4s}
+body.z1 h1 span{opacity:0}
+#hlbox{position:fixed;right:34px;top:74px;width:330px;font:12.5px/1.4 var(--serif);text-align:right;z-index:5}
+#hlbox .lnk{font:600 11px var(--sans);letter-spacing:.06em;background:none;border:0;border-bottom:1px solid;border-radius:0;padding:0 0 1px;margin-left:6px}
+#gone{text-align:left;margin-top:8px;background:rgba(23,19,15,.96);border:1px solid rgba(241,232,212,.35);border-radius:3px;padding:4px 16px}
+#gone p{margin:10px 0;font:15px/1.3 var(--serif);padding-left:10px;border-left:2px solid var(--rejected)}
+#gone small{display:block;font:italic 12.5px var(--serif);opacity:.75;margin-top:2px}
+
+footer{position:fixed;left:44px;right:44px;bottom:24px;display:flex;justify-content:space-between;align-items:center;gap:20px;font:11px var(--sans);letter-spacing:.08em;pointer-events:none;z-index:4}
+#strip{display:flex;align-items:center;pointer-events:auto;font:600 11px var(--sans);letter-spacing:.2em;text-transform:uppercase}
+#strip>span{opacity:.6;margin-right:12px}
+.stop{display:flex;align-items:center;gap:6px;padding:5px 11px 5px 6px;border-color:transparent;background:none;letter-spacing:.04em;font-size:13px;position:relative}
+.stop+.stop::before{content:"";position:absolute;left:-13px;top:50%;width:14px;border-top:1px solid rgba(241,232,212,.35)}
+.stop+.stop{margin-left:14px}
+.stop svg{width:20px;height:20px;display:block}
+.stop.on{border-color:var(--cream);background:rgba(241,232,212,.1)}
+.stop em{font:italic 11.5px var(--serif);letter-spacing:0;text-transform:none;opacity:.7}
+#robar{pointer-events:auto;display:flex;align-items:center;gap:10px;font:14px var(--serif);background:rgba(23,19,15,.96);border:1px solid var(--affected);border-radius:3px;padding:6px 8px 6px 14px;letter-spacing:0}
+body.ro .legend{display:none}
+#labs::before,#labs::after{content:"";position:fixed;left:13px;right:13px;bottom:13px;height:86px;background:linear-gradient(to top,rgba(15,13,11,.92) 35%,transparent);z-index:1;pointer-events:none}
+#labs::after{bottom:auto;top:13px;height:74px;background:linear-gradient(to bottom,rgba(15,13,11,.9) 30%,transparent)}
+#robar b{font-weight:600}
+#robar input{font:14px var(--serif);width:280px;background:#fbf6ea;color:var(--ink);border:1px solid #b9ad95;border-radius:3px;padding:7px 9px}
+#robar .go{background:var(--cream);color:var(--bg);border-color:var(--cream)}
+.legend{display:flex;gap:16px;align-items:center;white-space:nowrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.legend svg{width:13px;height:17px;vertical-align:-4px;margin-right:5px}
+
+/* ---- the one card: a specimen label ---- */
+#card{position:fixed;left:0;top:0;width:344px;background:var(--cream);color:var(--ink);border-radius:3px;padding:15px 18px 12px;box-shadow:0 18px 50px rgba(0,0,0,.6);z-index:7}
+#card .top{font:600 11px var(--sans);letter-spacing:.14em;text-transform:uppercase;display:flex;gap:8px;align-items:center;color:#6b6152}
+#card .top i,.chip i{flex:none;width:11px;height:11px;border-radius:50%;border:1px solid var(--ink)}
+#card .st{font:19px/1.3 var(--display);margin:9px 0 10px}
+#card .warn{font:italic 13px/1.35 var(--serif);color:#b3261a;margin:-4px 0 10px}
+#card .opt{display:block;width:100%;text-align:left;font:14px/1.3 var(--serif);letter-spacing:0;color:var(--ink);background:transparent;border:1px solid #b9ad95;border-radius:3px;padding:7px 10px;margin-bottom:6px}
+#card .opt em{font:600 11px var(--sans);font-style:normal;letter-spacing:.08em;text-transform:uppercase;color:#6a3fd6;margin-left:6px}
+#card .opt[aria-pressed=true]{background:#6a3fd6;border-color:#6a3fd6;color:#fff}
+#card .opt[aria-pressed=true] em{color:#fff}
+#card .acts{display:flex;gap:6px}
+#card .acts button{flex:1;padding:8px 4px;background:transparent;color:var(--ink);border-color:var(--ink);white-space:nowrap}
+#card .acts [data-m=approve][aria-pressed=true]{background:#1f8f47;border-color:#1f8f47;color:#fff}
+#card .acts [data-m=needs_details][aria-pressed=true]{background:var(--ink);color:var(--cream)}
+#card .acts [data-m=reject][aria-pressed=true]{background:#d23526;border-color:#d23526;color:#fff}
+#card textarea{display:block;width:100%;margin-top:7px;height:38px;min-height:38px;font:14px/1.3 var(--serif);background:#fbf6ea;border:1px solid #b9ad95;border-radius:3px;padding:8px;color:var(--ink);resize:vertical}
+#card .rox{font:italic 13px var(--serif);color:#6b6152;margin:0}
+#card .tabs{display:flex;gap:16px;margin-top:11px;border-top:1px solid #cfc3a9;padding-top:8px}
+#card .tabs button{background:none;border:0;border-radius:0;padding:2px 0;color:#6b6152;font:600 11px var(--sans);letter-spacing:.12em;text-transform:uppercase;border-bottom:2px solid transparent}
+#card .tabs button[aria-expanded=true]{color:var(--ink);border-bottom-color:var(--ink)}
+#card .tabs button sup{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--ink);margin-left:4px;vertical-align:5px}
+#card .tb{margin-top:9px;font:14px/1.42 var(--serif);color:#2f2921;max-height:262px;overflow:auto}
+#card .tb p{margin:0 0 8px}
+#card .tb h4{margin:0 0 3px;font:600 11px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:#6b6152}
+#card .tb s{color:#6b6152}
+#card .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chip{display:flex;align-items:center;gap:7px;width:100%;text-align:left;background:#fbf6ea;border:1px solid #cfc3a9;border-radius:3px;padding:5px 7px;margin-bottom:5px;color:var(--ink);font:italic 13px/1.15 var(--serif);letter-spacing:0}
+.chip:hover{border-color:var(--ink)}
+.chip small{display:block;font:600 11px var(--sans);font-style:normal;letter-spacing:.12em;text-transform:uppercase;color:#6b6152}
+#card .morel{background:none;border:0;padding:2px 0;color:#6b6152;font:600 11px var(--sans);letter-spacing:.06em;border-bottom:1px solid;border-radius:0}
+#card .none{font:italic 13px var(--serif);color:#6b6152}
+#card button:focus-visible,#card textarea:focus-visible{outline-color:var(--ink)}
+
+#saved{position:fixed;right:34px;top:74px;width:400px;max-width:calc(100vw - 68px);background:var(--cream);color:var(--ink);border-radius:3px;padding:16px 18px;box-shadow:0 18px 50px rgba(0,0,0,.6);z-index:9}
+#saved.wide{width:620px}
+#saved b{display:block;font:22px var(--display);font-weight:400;margin-bottom:6px}
+#saved p{margin:0 0 8px;font:14px/1.4 var(--serif)}
+#saved code{font:12px ui-monospace,Menlo,monospace;background:#e6dcc5;padding:2px 5px;border-radius:2px}
+#saved pre{max-height:46vh;overflow:auto;margin:8px 0;font:12px/1.5 ui-monospace,Menlo,monospace;background:#fbf6ea;border:1px solid #b9ad95;padding:10px}
+#saved .row{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+#saved .lnk{background:none;border:0;border-bottom:1px solid;border-radius:0;padding:0 0 1px;color:var(--ink)}
+#saved .x{background:var(--ink);border-color:var(--ink)}
+[hidden]{display:none!important}
+@media (max-width:1180px){h1{font-size:22px;top:36px}.legend{gap:11px}.legend .b{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg id="stage" role="group" aria-label="Design map"><g id="world"></g></svg>
+<div id="labs"></div>
+<h1><small id="round"></small><span id="title"></span></h1>
+<button id="out" hidden>&larr; Whole plant</button>
+<nav>
+  <button id="hl" role="switch" aria-checked="false"><i class="sw"></i>This round<b></b></button>
+  <button id="undo">Undo<b></b></button>
+  <button id="save">Save my reply<span></span></button>
+</nav>
+<div id="hlbox" hidden></div>
+<div id="saved" hidden></div>
+<div id="card" hidden></div>
+<footer>
+  <div id="strip"></div>
+  <div id="robar" hidden></div>
+  <span class="legend">
+    <span><i style="background:var(--approved)"></i>Approved</span>
+    <span><i style="background:var(--pending)"></i>Waiting for you</span>
+    <span><i style="background:var(--affected)"></i>Back for approval</span>
+    <span><i style="background:var(--fork)"></i>Your choice</span>
+    <span><i style="background:var(--rejected)"></i>Rejected</span>
+    <span class="b"><svg viewBox="-9 -13 18 25"><path d="M0 10C7 2 6-7 0-12C-6-7-7 2 0 10Z" fill="#f8f5ec"/><path d="M0 10C5 9 8 6 9 2C5 3 2 6 0 10ZM0 10C-5 9-8 6-9 2C-5 3-2 6 0 10Z" fill="#8d8973"/></svg>Bud: you asked for details</span>
+  </span>
+</footer>
+
+<script src="data.js"></script>
+<script src="rounds.js"></script>
+<script>
+const ROUNDS = window.ROUNDS, NS = 'http://www.w3.org/2000/svg';
+const $ = s => document.querySelector(s);
+const stage = $('#stage'), world = $('#world'), labs = $('#labs'), card = $('#card');
+const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const clone = o => JSON.parse(JSON.stringify(o));
+const el = (tag, a = {}, p = world) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pct = v => Math.round(v * 100) + '%';
+
+let cur = ROUNDS[ROUNDS.length - 1];          // the round the human is answering
+let vi = ROUNDS.length - 1, V = cur;          // the round on screen
+let byId, zoneOf, P, Z, ZD, G = {}, edges = [], LAB = [], shown = {};
+let sel = null, tab = null, more = false, hlOn = false, goneOpen = false;
+const hist = [];                              // the human's own steps, for Undo
+const deps = d => d.depends_on.filter(p => byId[p]);
+const kids = id => V.decisions.filter(d => d.depends_on.includes(id)).map(d => d.id);
+const ro = () => V !== cur;
+
+// ---- layout: a zone is a bough; it starts above the tip of every bough it depends on ----
+// shortcut: SLOT and SWAY are tuned by eye for a handful of zones and no zone-to-zone cycles; a real page needs a proper layered layout.
+const SOIL = 1240, ROW0 = 84, STEP = 78, TIP = 30, GAP = 112, OFF = [104, 236, 368, 500], SLOT = [720, 1400, 190, 1900], SWAY = [0, -230, -70, 390];
+const MOON = { x: 185, y: 250, r: 78 };
+function layout(M) {
+  const by = Object.fromEntries(M.decisions.map(d => [d.id, d])), dp = d => d.depends_on.filter(p => by[p]);
+  const zd = {}; M.zones.forEach(z => zd[z.id] = new Map());
+  M.decisions.forEach(d => dp(d).forEach(p => { const a = by[p].zone; if (a !== d.zone) zd[d.zone].set(a, (zd[d.zone].get(a) || 0) + 1); }));
+  const memo = f => { const c = {}; return k => k in c ? c[k] : (c[k] = f(k)); };
+  const zrank = memo(z => Math.max(-1, ...[...zd[z].keys()].map(zrank)) + 1);
+  const lvl = memo(id => Math.max(-1, ...dp(by[id]).filter(p => by[p].zone === by[id].zone).map(lvl)) + 1);
+  const nout = z => M.zones.filter(o => zd[o.id].has(z)).length;
+  const Z = {}, P = {}; let ri = 0;
+  const roots = M.zones.filter(z => !zd[z.id].size).sort((a, b) => nout(b.id) - nout(a.id));
+  [...roots, ...M.zones.filter(z => zd[z.id].size).sort((a, b) => zrank(a.id) - zrank(b.id))].forEach(z => {
+    const ds = M.decisions.filter(d => d.zone === z.id), L = Math.max(1, ...ds.map(d => lvl(d.id) + 1)), src = [...zd[z.id].keys()].map(a => Z[a]);
+    const mean = src.length ? src.reduce((s, a) => s + a.x, 0) / src.length : 0;
+    let x = src.length ? mean + SWAY[zrank(z.id) % 4] : SLOT[ri++ % 4];
+    const hi = src.reduce((a, b) => !a || b.tip < a.tip ? b : a, null);   // never right on top of the bough it mainly stands on
+    if (hi && Math.abs(x - hi.x) < 180) x = hi.x + 260 * (mean >= hi.x ? 1 : -1);
+    const foot = src.length ? Math.min(...src.map(a => a.tip)) - GAP : SOIL;
+    const zz = Z[z.id] = { x, foot, L, tip: foot - ROW0 - (L - 1) * STEP - TIP, root: !src.length, out: nout(z.id), nameLeft: mean >= x, rank: zrank(z.id) };
+    for (let l = 0; l < L; l++) {
+      const ids = ds.filter(d => lvl(d.id) === l).map(d => d.id);
+      const bary = id => { const xs = dp(by[id]).map(p => P[p] && P[p].x).filter(v => v != null); return xs.length ? xs.reduce((a, b) => a + b) / xs.length : x; };
+      ids.sort((a, b) => bary(a) - bary(b));
+      let offs = [];
+      if (ids.length === 1) offs = [(l === 0 ? (zz.nameLeft ? 1 : -1) : bary(ids[0]) >= x ? 1 : -1) * OFF[0]];
+      else { for (let i = 0; i < ids.length; i++) offs.push((i % 2 ? 1 : -1) * OFF[i >> 1]); offs.sort((a, b) => a - b); }
+      ids.forEach((id, i) => { const o = offs[i]; P[id] = { x: x + o, y: foot - ROW0 - l * STEP - (Math.abs(o) > OFF[0] ? 44 : 0), r: by[id].kind === 'pivotal' ? 37 : 20, s: o < 0 ? -1 : 1 }; });
+    }
+  });
+  return { P, Z, zd };
+}
+// one frame for every round, so an early round shows as a smaller plant in the same sky
+const BOX = (() => { const ps = ROUNDS.flatMap(m => Object.values(layout(m).P)); return [Math.min(MOON.x - MOON.r - 50, ...ps.map(p => p.x - 170)), Math.min(MOON.y - 140, ...ps.map(p => p.y - 70)), Math.max(...ps.map(p => p.x + 170)), SOIL + 74]; })();
+
+// ---- drawing helpers ----
+const bz = (c, t, i) => { const u = 1 - t; return u*u*u*c[0][i] + 3*u*u*t*c[1][i] + 3*u*t*t*c[2][i] + t*t*t*c[3][i]; };
+const bd = (c, t, i) => { const u = 1 - t; return 3*u*u*(c[1][i]-c[0][i]) + 6*u*t*(c[2][i]-c[1][i]) + 3*t*t*(c[3][i]-c[2][i]); };
+const curve = (x1, y1, x2, y2) => { const m = (y1 - y2) * .55; return [[x1, y1], [x1, y1 - m], [x2, y2 + m], [x2, y2]]; };
+const dOf = c => `M${c[0]}C${c[1]} ${c[2]} ${c[3]}`;
+function taper(c, w0, w1) { // a limb is thick where it starts and thin where it arrives: the direction is in the shape
+  const A = [], B = [];
+  for (let i = 0; i <= 26; i++) { const t = i / 26, x = bz(c, t, 0), y = bz(c, t, 1), dx = bd(c, t, 0), dy = bd(c, t, 1), n = Math.hypot(dx, dy) || 1, w = (w0 + (w1 - w0) * t) / 2; A.push([x - dy / n * w, y + dx / n * w]); B.push([x + dy / n * w, y - dx / n * w]); }
+  return 'M' + A.concat(B.reverse()).map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z';
+}
+const petal = (L, w) => `M0 0C${w} ${-L * .35} ${w} ${-L * .8} 0 ${-L}C${-w} ${-L * .8} ${-w} ${-L * .35} 0 0Z`;
+function phase(f, r) { // lit part of a moon: f = share approved
+  f = Math.max(0, Math.min(1, f)); const rx = Math.abs(1 - 2 * f) * r;
+  return `M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${rx.toFixed(2)} ${r} 0 0 ${f < .5 ? 0 : 1} 0 ${-r}Z`;
+}
+const stat = m => { const n = m.decisions.length, rm = (m.removed || []).length; return { n, open: n ? m.decisions.filter(d => d.status !== 'approved').length / n : 0, chg: n + rm ? (m.decisions.filter(d => d.from_agents.change).length + rm) / (n + rm) : 0 }; };
+const lab = (cls, html, x, y, ax = 0, ay = 0, dx = 0, dy = 0) => { const e = document.createElement('div'); e.className = 'lab ' + cls; e.innerHTML = html; labs.appendChild(e); LAB.push({ e, x, y, ax, ay, dx, dy }); return e; };
+const CHG = { new: 'new', changed: 'changed', back_for_approval: 'back for approval' };
+
+// ---- build the plant of the round on screen ----
+function build(intro) {
+  world.textContent = ''; labs.textContent = ''; LAB = []; edges = []; G = {};
+  byId = Object.fromEntries(V.decisions.map(d => [d.id, d])); zoneOf = Object.fromEntries(V.zones.map(z => [z.id, z]));
+  ({ P, Z, zd: ZD } = layout(V));
+  const grown = (p, delay) => { if (!intro) return; p.style.setProperty('--len', p.getTotalLength()); p.style.animationDelay = delay + 's'; };
+
+  for (let x = BOX[0] + 10; x < BOX[2]; x += 13) el('line', { class: 'hatch', x1: x, y1: SOIL + 5, x2: x - 6, y2: SOIL + 13 });
+  el('path', { class: 'soil', d: `M${BOX[0]} ${SOIL}H${BOX[2]}` });
+  lab('hintl', 'It grows upward: a bough stands on the boughs it needs.', BOX[0], SOIL, 0, 0, 0, 44);
+
+  // the moon
+  const S = ROUNDS.map(stat), s = S[vi], mg = el('g', { class: 'moon', 'data-moon': 1, transform: `translate(${MOON.x} ${MOON.y})` });
+  el('circle', { class: 'glow', r: MOON.r + 26 }, mg); el('circle', { class: 'glow', r: MOON.r + 12 }, mg);
+  el('circle', { class: 'dark', r: MOON.r }, mg); el('path', { class: 'lit2', id: 'moonlit' }, mg);
+  lab('ml', `Round ${V.round} &middot; ${s.n} decisions<span id="cnt"></span>`, MOON.x, MOON.y + MOON.r, -50, 0, 0, 12).onclick = () => fly(moonView());
+  const gx = i => MOON.x + MOON.r + 96 + i * 300 / Math.max(1, S.length - 1), gy = v => MOON.y + 62 - v * 112, gr = el('g', { class: 'gr' });
+  [0, 1].forEach(v => el('line', { class: 'ax', x1: gx(0) - 14, x2: gx(S.length - 1) + 14, y1: gy(v), y2: gy(v) }, gr));
+  el('polyline', { class: 'chg', points: S.map((r, i) => gx(i) + ',' + gy(r.chg)).join(' ') }, gr);
+  el('polyline', { class: 'open', points: S.map((r, i) => gx(i) + ',' + gy(r.open)).join(' ') }, gr);
+  S.forEach((r, i) => { el('circle', { class: 'c', cx: gx(i), cy: gy(r.chg), r: 2.6 }, gr); el('circle', { cx: gx(i), cy: gy(r.open), r: 3.6 }, gr); lab('mt', (i ? '' : 'round ') + (i + 1), gx(i), gy(0), -50, 0, 0, 7); });
+  el('circle', { class: 'now', cx: gx(vi), cy: gy(s.open), r: 8 }, gr);
+  lab('mt', '100%', gx(0) - 14, gy(1), -100, -50, -6, 0); lab('mt', '0', gx(0) - 14, gy(0), -100, -50, -6, 0);
+  const pv = S[vi - 1], down = pv && s.open < pv.open;
+  lab('mx', `<b>${!pv ? 'First sketch' : down ? 'Converging' : s.open === pv.open ? 'Standing still' : 'Diverging'}</b>` +
+    `<span>${pct(s.open)} of the design is still open${pv ? `, ${down ? 'down' : 'up'} from ${pct(pv.open)} a round ago` : ''}. ` +
+    `${S.length} rounds so far; ${pct(s.chg)} of the design changed in ${vi === S.length - 1 ? 'the last one' : 'this one'}. The moon fills as decisions are approved.</span>`, gx(0) - 14, gy(1), 0, -100, 0, -16);
+  lab('mt', '<u></u>still open<u class="d"></u>changed in the round', gx(0) - 14, gy(0), 0, 0, 0, 30);
+
+  // limbs: one per zone-to-zone dependency, from the tip of the lower bough to the foot of the upper one
+  const lim = []; V.zones.forEach(b => ZD[b.id].forEach((n, a) => lim.push({ a, b: b.id, n })));
+  lim.forEach(l => {
+    const ins = lim.filter(o => o.b === l.b).sort((p, q) => Z[p.a].x - Z[q.a].x), outs = lim.filter(o => o.a === l.a).sort((p, q) => Z[p.b].x - Z[q.b].x);
+    l.x1 = Z[l.a].x + (outs.indexOf(l) - (outs.length - 1) / 2) * 11; l.x2 = Z[l.b].x + (ins.indexOf(l) - (ins.length - 1) / 2) * 26; l.span = Z[l.b].rank - Z[l.a].rank;
+  });
+  lim.sort((p, q) => q.span - p.span).forEach(l => {
+    const A = Z[l.a], B = Z[l.b], dy = A.tip - B.foot;
+    const dx = l.x2 - l.x1, c = [[l.x1, A.tip], [l.x1 + dx * (.06 + .13 * (l.span - 1)), A.tip - Math.max(dy * .55, 70)], [l.x2 - dx * .32, B.foot + Math.max(dy * .45, 60)], [l.x2, B.foot]];
+    el('path', { class: 'limb', d: taper(c, 8 + 2.5 * l.n, 4.5), 'data-a': l.a, 'data-b': l.b });
+    if (!reduce) { const sp = el('circle', { class: 'sap', r: 2.6 }); el('animateMotion', { dur: 4 + l.span * 1.5 + 's', repeatCount: 'indefinite', path: dOf(c), begin: -l.x2 % 5 + 's' }, sp); }
+  });
+  V.zones.forEach(z => {
+    const k = Z[z.id], n = ZD[z.id].size;
+    el('path', { class: 'spine', 'data-z': z.id, d: `M${k.x} ${k.foot}V${k.out ? k.tip : k.foot - 58}` + (n > 1 ? `M${k.x - (n - 1) * 13} ${k.foot}H${k.x + (n - 1) * 13}` : '') });
+  });
+
+  // stems inside a bough, dotted tendrils across boughs
+  const edge = (c, cls, a, b, delay) => { const p = el('path', { class: cls, d: dOf(c), 'data-z': byId[b].zone }); if (cls === 'stem') grown(p, delay); edges.push({ p, a, b }); return p; };
+  let n = 0;
+  const leafOn = (c, z) => { const ang = Math.atan2(bd(c, .5, 1), bd(c, .5, 0)) * 180 / Math.PI + (n++ % 2 ? 42 : -42); el('path', { class: 'leaf', 'data-z': z, d: 'M0 0C6-8 17-8 24 0C17 6 6 6 0 0Z', transform: `translate(${bz(c, .5, 0)} ${bz(c, .5, 1)}) rotate(${ang})` }); };
+  V.decisions.forEach(d => {
+    const q = P[d.id], zk = Z[d.zone], own = deps(d).filter(p => byId[p].zone === d.zone);
+    if (!own.length) { const c = [[zk.x, q.y + 46], [zk.x + (q.x - zk.x) * .55, q.y + 46], [q.x, q.y + 38], [q.x, q.y]]; edge(c, 'stem', null, d.id, .2); leafOn(c, d.zone); }
+    deps(d).forEach(p => { const same = byId[p].zone === d.zone, c = curve(P[p].x, P[p].y, q.x, q.y); edge(c, same ? 'stem' : 'tendril', p, d.id, .4); if (same) leafOn(c, d.zone); });
+  });
+
+  // flowers
+  V.decisions.forEach((d, i) => {
+    const q = P[d.id], piv = d.kind === 'pivotal', ch = d.from_agents.change, r = q.r;
+    const g = el('g', { class: 'dec' + (piv ? ' piv' : '') + (ch ? ' ch' : ''), transform: `translate(${q.x} ${q.y})`, 'data-d': d.id, 'data-z': d.zone, tabindex: 0, role: 'button', 'aria-label': d.title });
+    const sway = el('g', { class: 'sway' }, el('g', { class: 'droop' }, g)), pop = el('g', { class: 'pop' }, sway);
+    sway.style.animationDuration = 5 + (i * 7 % 5) + 's'; sway.style.animationDelay = -i * .9 + 's'; pop.style.animationDelay = .5 + i * .04 + 's';
+    el('circle', { r: r + 8, fill: 'transparent' }, pop); el('circle', { class: 'halo', r: r + 9 }, pop);
+    const open = el('g', { class: 'open' }, pop);
+    const ring = (k, L, w, off, cls) => { for (let j = 0; j < k; j++) el('path', { class: cls, d: petal(L, w), transform: `rotate(${j * 360 / k + off})` }, open); };
+    if (piv) { ring(11, 38, 12.5, 0, 'pet'); ring(8, 24, 9.5, 22, 'pet in'); el('circle', { class: 'eye', r: 8.5 }, open); for (let j = 0; j < 6; j++) el('circle', { class: 'seed', r: 1.1, cx: 4.2 * Math.cos(j), cy: 4.2 * Math.sin(j) }, open); }
+    else { ring(6, 21, 9.5, 30, 'pet'); el('circle', { class: 'eye', r: 4.8 }, open); el('circle', { class: 'seed', r: 1.3 }, open); }
+    // needs details: the flower closes to a bud; the colour stays, the shape says "tell me more"
+    const bud = el('g', { class: 'bud', transform: `translate(0 ${r * .8})` }, pop);
+    [-30, 30].forEach(a => el('path', { class: 'pet in', d: petal(r * 1.3, r * .5), transform: `rotate(${a})` }, bud));
+    el('path', { class: 'pet', d: petal(r * 1.75, r * .62) }, bud);
+    [-62, 62].forEach(a => el('path', { class: 'sepal', d: petal(r * .85, r * .3), transform: `rotate(${a})` }, bud));
+    // a free comment: one paper tag
+    const tg = el('g', { class: 'tag', transform: `translate(${r * .72} ${-r * .95}) rotate(12)` }, pop);
+    el('rect', { x: -5.5, y: -7, width: 11, height: 14, rx: 1 }, tg); el('path', { d: 'M-3-3H3M-3 0H3M-3 3H1' }, tg);
+    G[d.id] = g;
+    lab('dl' + (q.s < 0 ? ' r' : '') + (piv ? ' piv' : '') + (ch ? ' ch' : ''), `<b class="w">${ch ? CHG[ch] : ''}</b><span class="t">${esc(d.title)}</span><span class="s">${esc(d.statement)}</span>`, q.x + q.s * r, q.y, q.s < 0 ? -100 : 0, 0, q.s * 9, -9).dataset.d = d.id;
+  });
+
+  // zone names
+  V.zones.forEach(z => {
+    const k = Z[z.id], html = `${esc(z.title)}<small>${esc(z.summary)}</small>`;
+    const e = k.root ? lab('zn c', html, k.x, SOIL, -50, 0, 0, 16) : k.nameLeft ? lab('zn r', html, k.x - 24, k.foot, -100, 0, 0, -22) : lab('zn', html, k.x + 24, k.foot, 0, 0, 0, -22);
+    e.style.textAlign = k.root ? 'center' : k.nameLeft ? 'right' : 'left';
+    e.dataset.zn = z.id; e.tabIndex = 0; e.setAttribute('role', 'button');
+    e.onclick = () => { openCard(null); fly(zoneView(z.id)); };
+    e.onkeydown = ev => { if (ev.key === 'Enter') e.onclick(); };
+    e.onmouseenter = e.onfocus = () => hoverZone(z.id); e.onmouseleave = e.onblur = () => hoverZone(null);
+  });
+}
+
+// pointing at a zone strengthens its limbs: what it stands on, and what stands on it
+function hoverZone(z) {
+  if (z && !Z[z]) z = null;
+  world.querySelectorAll('.limb').forEach(l => l.classList.toggle('on', !!z && (l.dataset.a === z || l.dataset.b === z)));
+  stage.classList.toggle('zh', !!z); labs.classList.toggle('zh', !!z);
+  labs.querySelectorAll('.zn').forEach(e => { const o = e.dataset.zn; e.classList.toggle('on', !!z && (o === z || ZD[z].has(o) || ZD[o].has(z))); });
+}
+
+// ---- state to picture ----
+const rejected = d => d.from_human.mark === 'reject' || d.status === 'rejected';
+function wilting() { // everything that depends, through any chain, on a rejected decision
+  const out = new Set(); let again = true;
+  while (again) { again = false; V.decisions.forEach(d => { if (!out.has(d.id) && !rejected(d) && deps(d).some(p => rejected(byId[p]) || out.has(p))) { out.add(d.id); again = true; } }); }
+  return out;
+}
+function above(id) { const out = new Set(), go = i => kids(i).forEach(k => { if (!out.has(k)) { out.add(k); go(k); } }); go(id); return out.size; }
+const WORD = { approved: 'Approved', pending: 'Waiting for you', affected: 'Back for approval', fork: 'Your choice', rejected: 'Rejected', wilt: 'Will be removed' };
+const SHORT = { approved: 'approved', pending: 'waiting', affected: 'back for approval', fork: 'your choice', rejected: 'rejected', wilt: 'will go' };
+function tally() {
+  const h = cur.decisions.map(d => d.from_human), n = f => h.filter(f).length;
+  return [[n(x => x.mark === 'approve' && !x.choice), 'approved'], [n(x => x.choice), 'chosen'], [n(x => x.mark === 'reject'), 'rejected'], [n(x => x.mark === 'needs_details'), 'asked for details'], [n(x => x.comment.trim()), 'comment']]
+    .filter(x => x[0]).map(x => x[0] + ' ' + x[1] + (x[1] === 'comment' && x[0] > 1 ? 's' : '')).join(' · ');
+}
+function paint() {
+  const w = wilting(), count = {};
+  V.decisions.forEach(d => {
+    const h = d.from_human, s = shown[d.id] = rejected(d) ? 'rejected' : w.has(d.id) ? 'wilt' : h.mark === 'approve' ? 'approved' : d.status, g = G[d.id];
+    count[s] = (count[s] || 0) + 1;
+    g.dataset.s = s; g.dataset.m = h.mark === 'needs_details' ? 'bud' : ''; g.classList.toggle('note', !!h.comment.trim()); g.classList.toggle('sel', d.id === sel);
+  });
+  labs.querySelectorAll('.dl').forEach(e => e.classList.toggle('dimmed', shown[e.dataset.d] === 'wilt'));
+  edges.forEach(e => { e.p.classList.toggle('gone', shown[e.b] === 'wilt' || shown[e.b] === 'rejected'); e.p.classList.toggle('lit', !!sel && (e.a === sel || e.b === sel)); });
+  $('#moonlit').setAttribute('d', phase((count.approved || 0) / Math.max(1, V.decisions.length), MOON.r));
+  $('#cnt').innerHTML = ['approved', 'pending', 'affected', 'fork', 'rejected', 'wilt'].filter(s => s !== 'wilt' || count.wilt)
+    .map(s => `<span class="${count[s] ? '' : 'zero'}"><i style="background:var(--${s})"></i>${count[s] || 0}<em> ${SHORT[s]}</em></span>`).join('');
+  const t = tally();
+  $('#save span').textContent = t ? '· ' + t : ''; $('#save').disabled = ro();
+  $('#undo b').textContent = hist.length ? '· ' + hist.length : ''; $('#undo').disabled = ro() || !hist.length;
+  $('#hl b').textContent = '· ' + V.decisions.filter(d => d.from_agents.change).length;
+}
+
+// ---- camera: one continuous zoom ----
+let cam = { x: 0, y: 0, k: 1 }, raf;
+function fit(x0, y0, x1, y1, maxK) {
+  const vw = innerWidth, vh = innerHeight, pt = 66, pb = 78, px = 30;
+  const k = Math.min((vw - 2 * px) / (x1 - x0), (vh - pt - pb) / (y1 - y0), maxK || 9);
+  return { k, x: px + (vw - 2 * px - (x1 - x0) * k) / 2 - x0 * k, y: pt + (vh - pt - pb - (y1 - y0) * k) / 2 - y0 * k };
+}
+const home = () => fit(...BOX);
+function zoneView(z) {
+  const k = Z[z], ps = V.decisions.filter(d => d.zone === z).map(d => P[d.id]);
+  const xs = [k.x, ...ps.map(p => p.x)], ys = [k.foot, ...ps.map(p => p.y)];
+  return fit(Math.min(...xs) - 190, Math.min(...ys) - 70, Math.max(...xs) + 190, Math.max(...ys) + 40, home().k * 3.2);
+}
+const moonView = () => fit(MOON.x - MOON.r - 60, MOON.y - 175, MOON.x + MOON.r + 450, MOON.y + MOON.r + 80, home().k * 4);
+const decView = (id, mul) => { const q = P[id], k = mul ? home().k * mul : Math.max(cam.k, home().k * 1.7); return { k, x: innerWidth * .42 - q.x * k, y: innerHeight * .5 - q.y * k }; };
+function apply() {
+  world.setAttribute('transform', `translate(${cam.x} ${cam.y}) scale(${cam.k})`);
+  const z = cam.k / home().k;                       // far: names and colours; nearer: titles; near: the full sentence
+  document.body.classList.toggle('z1', z >= 1.3); document.body.classList.toggle('z2', z >= 2.15);
+  $('#out').hidden = z < 1.12;
+  labs.style.setProperty('--lw', Math.max(112, Math.min(215, 128 * cam.k - 30)) + 'px');
+  for (const l of LAB) l.e.style.transform = `translate(${(cam.x + l.x * cam.k + l.dx).toFixed(1)}px,${(cam.y + l.y * cam.k + l.dy).toFixed(1)}px) translate(${l.ax}%,${l.ay}%)`;
+  placeCard();
+}
+function fly(to, instant) {
+  cancelAnimationFrame(raf);
+  if (instant || reduce) { cam = to; return apply(); }
+  const vw = innerWidth / 2, vh = innerHeight / 2, from = cam, t0 = performance.now();
+  const c = v => [(vw - v.x) / v.k, (vh - v.y) / v.k], a = c(from), b = c(to);
+  const step = t => {
+    let u = Math.min(1, (t - t0) / 950); u = u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    const k = from.k * Math.pow(to.k / from.k, u), cx = a[0] + (b[0] - a[0]) * u, cy = a[1] + (b[1] - a[1]) * u;
+    cam = { k, x: vw - cx * k, y: vh - cy * k }; apply();
+    if (u < 1) raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+
+// ---- the card ----
+// It goes where it hides neither the chosen flower nor the flowers and stems directly linked to it.
+function placeCard() {
+  if (!sel || card.hidden) return;
+  const q = P[sel], k = cam.k, sx = cam.x + q.x * k, sy = cam.y + q.y * k, r = q.r * k + 16, cw = card.offsetWidth, ch = card.offsetHeight, vw = innerWidth, vh = innerHeight;
+  const nb = [...deps(byId[sel]), ...kids(sel)].map(id => [cam.x + P[id].x * k, cam.y + P[id].y * k, P[id].r * k]);
+  const cx = x => Math.max(18, Math.min(vw - cw - 18, x)), cy = y => Math.max(70, Math.min(vh - ch - 74, y));
+  let best, bs = 1e9;
+  const tryAt = (x, y) => {
+    x = cx(x); y = cy(y);
+    const hit = (px, py, pad) => px > x - pad && px < x + cw + pad && py > y - pad && py < y + ch + pad;
+    let s = (hit(sx, sy, r) ? 1000 : 0) + (hit(sx + q.s * (r + 70), sy + 10, 20) ? 80 : 0);
+    nb.forEach(([nx, ny, nr]) => { if (hit(nx, ny, nr + 6)) s += 60; for (let i = 1; i < 8; i++) if (hit(sx + (nx - sx) * i / 8, sy + (ny - sy) * i / 8, 4)) s += 5; });
+    for (const id in P) if (id !== sel && hit(cam.x + P[id].x * k, cam.y + P[id].y * k, P[id].r * k)) s += 8;   // and as few other flowers as it can
+    s += Math.hypot(x + cw / 2 - sx, y + ch / 2 - sy) / 400;
+    if (s < bs) { bs = s; best = [x, y]; }
+  };
+  for (const x of [sx + r + 150, sx - r - 150 - cw, sx + r, sx - r - cw]) for (const y of [sy - ch / 2, sy - 70, sy - ch + 70, sy + 10, sy - ch - 10]) tryAt(x, y);
+  for (const y of [sy + r, sy - r - ch]) for (const x of [sx - cw / 2, sx - 50, sx - cw + 50]) tryAt(x, y);
+  card.style.transform = `translate(${best[0].toFixed(0)}px,${best[1].toFixed(0)}px)`;
+}
+const chip = id => { const d = byId[id]; return `<button class="chip" data-go="${id}"><i style="background:var(--${shown[id]})"></i><span><small>${esc(zoneOf[d.zone].title)}</small>${esc(d.title)}</span></button>`; };
+const col = (name, ids) => `<div><h4>${name}</h4>${ids.length ? (more ? ids : ids.slice(0, 4)).map(chip).join('') + (!more && ids.length > 4 ? `<button class="morel" data-more="1">+${ids.length - 4} more</button>` : '') : '<span class="none">Nothing.</span>'}</div>`;
+function openCard(id, keepTab) {
+  if (id !== sel && !keepTab) { tab = null; more = false; }
+  sel = id; paint();
+  if (!id) { card.hidden = true; return; }
+  const d = byId[id], h = d.from_human, s = shown[id], a = d.from_agents, up = h.mark === 'reject' ? above(id) : 0, nd = deps(d), nk = kids(id);
+  const body = tab === 'why' ? `<p>${esc(d.details)}</p>`
+    : tab === 'round' ? ((a.change ? `<h4>${CHG[a.change]}</h4><p>${esc(a.change_note || 'No note.')}</p>` : '') + (a.reply ? `<h4>Answer to your comment</h4><p>${esc(a.reply)}</p>` : '') + (d._prev && d._prev.statement ? `<h4>Earlier wording</h4><p><s>${esc(d._prev.statement)}</s></p>` : '') || '<span class="none">This round did not touch it.</span>')
+    : tab === 'links' ? `<div class="cols">${col('Depends on', nd)}${col('Needed by', nk)}</div>` : '';
+  card.innerHTML =
+    `<div class="top"><i style="background:var(--${s})"></i>${esc(zoneOf[d.zone].title)} &middot; ${WORD[s]}</div>` +
+    `<p class="st">${esc(d.statement)}</p>` +
+    (up ? `<p class="warn">Rejecting this also removes the ${up} decision${up > 1 ? 's' : ''} that grow${up > 1 ? '' : 's'} from it.</p>` : '') +
+    (ro() ? `<p class="rox">Round ${V.round} is shown as the agents sent it. Nothing can be marked here.</p>` :
+      d.options.map(o => `<button class="opt" data-o="${esc(o.id)}" aria-pressed="${h.choice === o.id}">${esc(o.text)}${o.id === d.recommended ? '<em>recommended</em>' : ''}</button>`).join('') +
+      `<div class="acts">` + [['approve', 'Approve'], ['needs_details', 'Needs details'], ['reject', 'Reject']].map(([m, t]) => `<button data-m="${m}" aria-pressed="${h.mark === m}">${t}</button>`).join('') + `</div>` +
+      `<textarea aria-label="Comment for the agents" placeholder="Say anything to the agents…">${esc(h.comment)}</textarea>`) +
+    `<div class="tabs">` + [['why', 'Why', 0], ['round', 'This round', a.change || a.reply], ['links', `Links &middot; ${nd.length + nk.length}`, 0]].map(([t, n, dot]) => `<button data-t="${t}" aria-expanded="${tab === t}">${n}${dot ? '<sup></sup>' : ''}</button>`).join('') + `</div>` +
+    (body ? `<div class="tb">${body}</div>` : '');
+  card.hidden = false; placeCard();
+}
+const step = id => hist.push({ id, h: { ...byId[id].from_human } });
+function setMark(id, m) { const h = byId[id].from_human; step(id); h.mark = h.mark === m ? null : m; }
+function setChoice(id, o) { const h = byId[id].from_human; step(id); h.choice = h.choice === o ? null : o; h.mark = h.choice ? 'approve' : null; }
+function undo() {
+  if (ro() || !hist.length) return;
+  const u = hist.pop(); Object.assign(byId[u.id].from_human, u.h); typing = null;
+  if (sel) openCard(sel, true); else paint();
+}
+let typing = null;
+card.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.go) { const id = b.dataset.go; fly(decView(id)); openCard(id); return; }
+  if (b.dataset.more) more = true;
+  else if (b.dataset.t) tab = tab === b.dataset.t ? null : b.dataset.t;
+  else if (b.dataset.o) setChoice(sel, b.dataset.o);
+  else if (b.dataset.m) setMark(sel, b.dataset.m);
+  openCard(sel, true);
+});
+card.addEventListener('input', e => {
+  if (e.target.tagName !== 'TEXTAREA') return;
+  if (typing !== sel) { step(sel); typing = sel; }      // one undo step per stretch of typing
+  byId[sel].from_human.comment = e.target.value; paint();
+});
+card.addEventListener('focusout', e => { if (e.target.tagName === 'TEXTAREA') typing = null; });
+
+// ---- pointer: drag to move, wheel to zoom, click to open or fly ----
+let down = null;
+stage.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, t: e.target, moved: false }; stage.setPointerCapture(e.pointerId); });
+stage.addEventListener('pointermove', e => {
+  if (!down) { const z = e.target.closest && e.target.closest('[data-z]'); hoverZone(z ? z.dataset.z : null); return; }
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  if (!down.moved && Math.hypot(dx, dy) < 5) return;
+  down.moved = true; stage.classList.add('drag'); cancelAnimationFrame(raf);
+  cam = { k: cam.k, x: down.cx + dx, y: down.cy + dy }; apply();
+});
+stage.addEventListener('pointerleave', () => hoverZone(null));
+const act = t => { const g = t.closest('[data-d]'); if (g) openCard(g.dataset.d); else if (t.closest('[data-moon]')) { openCard(null); fly(moonView()); } else openCard(null); };
+stage.addEventListener('pointerup', e => { stage.classList.remove('drag'); if (down && !down.moved) act(down.t); down = null; });
+stage.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(e.target); } });
+function wheel(e) {
+  if (e.target.closest('#card,#saved,#hlbox,nav,#robar')) return;
+  e.preventDefault(); cancelAnimationFrame(raf);
+  const h = home().k, k = Math.max(h * .8, Math.min(h * 7, cam.k * Math.exp(-e.deltaY * .0016))), f = k / cam.k;
+  cam = { k, x: e.clientX - (e.clientX - cam.x) * f, y: e.clientY - (e.clientY - cam.y) * f }; apply();
+}
+addEventListener('wheel', wheel, { passive: false });
+addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !/TEXTAREA|INPUT/.test(e.target.tagName)) { e.preventDefault(); undo(); }
+  if (e.key === 'Escape') { if (!$('#saved').hidden) $('#saved').hidden = true; else if (sel) openCard(null); else fly(home()); }
+});
+addEventListener('resize', () => { if (cam.k < home().k * 1.12) fly(home(), true); else apply(); });
+$('#out').onclick = () => fly(home());
+$('#undo').onclick = undo;
+
+// ---- this round: one switch ----
+function setHl(on) {
+  hlOn = on; $('#hl').setAttribute('aria-checked', on); stage.classList.toggle('hl', on); labs.classList.toggle('hl', on);
+  const rm = V.removed || [], n = V.decisions.filter(d => d.from_agents.change).length, box = $('#hlbox');
+  box.hidden = !on;
+  box.innerHTML = `Round ${V.round} touched ${n} of ${V.decisions.length}; the rest is greyed.` + (rm.length ? ` <button class="lnk" id="rm">${goneOpen ? 'hide' : 'show'} ${rm.length} removed</button>` : '') +
+    (goneOpen && rm.length ? `<div id="gone">${rm.map(r => `<p>${esc(r.statement)}<small>${esc(r.why)}</small></p>`).join('')}</div>` : '');
+  if ($('#rm')) $('#rm').onclick = () => { goneOpen = !goneOpen; setHl(true); };
+}
+$('#hl').onclick = () => setHl(!hlOn);
+
+// ---- rounds: a strip of moons, one per round ----
+function strip() {
+  const last = ROUNDS.length - 1;
+  $('#strip').innerHTML = '<span>Rounds</span>' + ROUNDS.map((m, i) =>
+    `<button class="stop${i === vi ? ' on' : ''}" data-r="${i}" aria-label="Round ${m.round}" aria-current="${i === vi}"><svg viewBox="-10 -10 20 20"><circle r="9" fill="#27221b" stroke="rgba(241,232,212,.5)" stroke-width=".8"/><path d="${phase(1 - stat(m).open, 9)}" fill="#f1e8d4"/></svg>${m.round}${i === last ? '<em>now</em>' : ''}</button>`).join('');
+  document.body.classList.toggle('ro', ro());
+  $('#round').textContent = ro() ? `Round ${V.round} of ${cur.round} · read-only` : `Design map · round ${V.round}` + (V.restored_from ? ` · brought back from round ${V.restored_from.round}` : '');
+  $('#title').textContent = V.title;
+  const bar = $('#robar'); bar.hidden = !ro();
+  bar.innerHTML = `<span><b>Round ${V.round}</b> as the agents sent it. Read-only.</span><button id="bring">Bring this round back</button><button id="tonow">Back to round ${cur.round}</button>`;
+  if (ro()) { $('#tonow').onclick = () => setRound(last); $('#bring').onclick = askBring; }
+}
+function askBring(val) {
+  $('#robar').innerHTML = `<input id="why" aria-label="Why go back" placeholder="One line: why go back to round ${V.round}?"><button class="go" id="bring2">Bring it back</button><button id="cancel">Cancel</button>`;
+  const inp = $('#why'); if (typeof val === 'string') inp.value = val; inp.focus();
+  $('#cancel').onclick = strip;
+  $('#bring2').onclick = () => { if (!inp.value.trim()) return inp.focus(); bring(inp.value.trim()); };
+  inp.onkeydown = e => { if (e.key === 'Enter') $('#bring2').click(); };
+}
+function bring(note) { // the old round becomes the human's reply; the agents continue from it
+  const from = V.round, base = clone(V);
+  base.round = cur.round + 1; base.restored_from = { round: from, note }; base.report = { summary: `Brought back from round ${from}: ${note}`, zones: [] }; base.removed = [];
+  base.decisions.forEach(d => { d.from_agents = { change: null, change_note: '', reply: '' }; });
+  const file = `rounds/round-${cur.round}-reply.json`;
+  ROUNDS.push(base); cur = base; hist.length = 0; setRound(ROUNDS.length - 1);
+  showSaved(`Round ${from} is back`, `It is saved as <code>${file}</code> with your reason. The agents start round ${base.round} from it, and you can mark it here.`);
+}
+function setRound(i) {
+  vi = i; V = ROUNDS[i]; sel = null; card.hidden = true; goneOpen = false;
+  build(); paint(); strip(); setHl(hlOn); apply();
+}
+$('#strip').onclick = e => { const b = e.target.closest('[data-r]'); if (b) setRound(+b.dataset.r); };
+
+// ---- save my reply ----
+const strp = v => Array.isArray(v) ? v.map(strp) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => k[0] !== '_').map(([k, x]) => [k, strp(x)])) : v;
+function reply() {
+  const out = strp(cur); out.sent_by = 'human'; delete out.removed;
+  out.decisions.forEach(d => { delete d.title; if (d.from_human.mark === 'reject') d.status = 'rejected'; });
+  return out;
+}
+function showSaved(head, text, json) {
+  const box = $('#saved'); box.classList.toggle('wide', !!json);
+  box.innerHTML = `<b>${head}</b><p>${text}</p>` + (json ? `<pre>${esc(JSON.stringify(reply(), null, 2))}</pre>` : '') +
+    `<div class="row"><button class="lnk" id="sj">${json ? 'hide JSON' : 'show JSON'}</button><button class="x" id="sx">Done</button></div>`;
+  box.hidden = false;
+  $('#sx').onclick = () => box.hidden = true; $('#sj').onclick = () => showSaved(head, text, !json);
+}
+const save = json => { const t = tally(), r = V.round - (V.restored_from ? 1 : 0); showSaved('Your reply is saved', `${t ? t + '.' : 'Nothing marked yet; the map goes back as it is.'}<br>It is written to <code>rounds/round-${r}-reply.json</code>. The agents read that file and answer with round ${r + 1}.`, json); };
+$('#save').onclick = () => save(false);
+
+// ---- start. The hash opens any state:
+// #cam=home|moon|<zone>|<decision>&z=2.4&sel=<decision>&tab=why|round|links&hl=1&removed=1&round=2&hz=<zone>
+// &mark=api-create:reject,db-cleanup:needs_details&choice=api-bulk:fifty&comment=sec-token:any%20text&undo=1&save=1&json=1&back=reason
+const hash = Object.fromEntries(location.hash.slice(1).split('&').filter(Boolean).map(s => { const i = s.indexOf('='); return [s.slice(0, i), decodeURIComponent(s.slice(i + 1))]; }));
+const intro = !location.hash && !reduce;
+if (intro) { document.body.classList.add('intro'); setTimeout(() => document.body.classList.remove('intro'), 2600); }
+build(intro);
+const each = (k, f) => (hash[k] || '').split(',').filter(Boolean).forEach(m => { const i = m.indexOf(':'), id = m.slice(0, i); if (byId[id]) f(id, m.slice(i + 1)); });
+each('mark', setMark); each('choice', setChoice); each('comment', (id, t) => { step(id); byId[id].from_human.comment = t; });
+for (let i = 0; i < (+hash.undo || 0); i++) undo();
+paint(); strip(); fly(home(), true);
+if (hash.round && ROUNDS[hash.round - 1]) setRound(hash.round - 1);
+if (hash.removed) goneOpen = true;
+if (hash.hl) setHl(true);
+const c = hash.cam;
+if (c === 'moon') fly(moonView(), true); else if (Z[c]) fly(zoneView(c), true); else if (byId[c]) fly(decView(c, +hash.z || 2.4), true);
+if (hash.hz) hoverZone(hash.hz);
+if (byId[hash.sel]) { tab = hash.tab || null; openCard(hash.sel, true); }
+if (hash.save) save(!!hash.json);
+if (hash.back && ro()) { if (hash.back === 'ask') askBring(); else bring(hash.back); }
+
+// self-check: the layout keeps the one promise the picture makes (a thing sits above what it needs)
+ROUNDS.forEach(m => { const L = layout(m), by = Object.fromEntries(m.decisions.map(d => [d.id, d])); m.decisions.forEach(d => d.depends_on.forEach(p => by[p] && console.assert(L.P[p].y > L.P[d.id].y, 'not above what it needs', m.round, d.id, p))); });
+</script>
+</body>
+</html>
