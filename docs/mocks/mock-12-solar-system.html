@@ -374,13 +374,13 @@ const HASH = new URLSearchParams(location.hash.slice(1));
 const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const LARGE = HASH.get("data") === "large", SRC = LARGE ? ROUNDS_LARGE : ROUNDS;
 
-const COL = { approved: "#2fd97a", pending: "#ffffff", affected: "#c9f59b", fork: "#a984ff", rejected: "#ff5d5d" };
-const WORD = { approved: "approved", pending: "waiting for you", affected: "back for approval", fork: "your choice", rejected: "rejected" };
-const SHORT = { approved: "approved", pending: "waiting", affected: "back", fork: "choice", rejected: "rejected" };
+const COL = { approved: "#2fd97a", pending: "#ffffff", back_for_approval: "#c9f59b", fork: "#a984ff", rejected: "#ff5d5d" };
+const WORD = { approved: "approved", pending: "waiting for you", back_for_approval: "back for approval", fork: "your choice", rejected: "rejected" };
+const SHORT = { approved: "approved", pending: "waiting", back_for_approval: "back", fork: "choice", rejected: "rejected" };
 const CHANGE = { new: "new", changed: "changed", back_for_approval: "back for approval" };
 const MARKED = { approve: "approved by you", reject: "rejected", needs_details: "you asked for details", keep: "kept by you", prototype_worked: "prototype worked", prototype_failed: "prototype failed" };
 const PROBE = 2.3, isP = d => d.kind === "prototype", PCOL = { prototype_worked: "#5aa9ff", prototype_failed: "#ff3b3b" };   // a prototype is drawn as a probe; its panels reach PROBE radii to each side
-const ORDER = ["approved", "affected", "pending", "fork", "rejected"];
+const ORDER = ["approved", "back_for_approval", "pending", "fork", "rejected"];
 const SANS = '"Avenir Next","Avenir","Segoe UI","Helvetica Neue",sans-serif', SERIF = '"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif', MONO = 'ui-monospace,"SF Mono",Menlo,Consolas,monospace';
 const ORBC = "142,162,255", WARM = "255,176,104", NOTE = "111,224,255";
 const TILT = [.16, -.14, .12, -.1, .16, .1, -.1];
@@ -503,7 +503,7 @@ function ground(i, zid) {
     const p = pb[d.id], st = d.status; if (d.from_agents.change) g.ch[d.from_agents.change]++;
     if (st === "approved") g.ok++; if (st === "rejected") g.rejNow++; if (st === "gone") g.goneNow++;
     if (prev && !p) { g.nw++; g.cls[d.id] = "new"; }
-    else if (p && p.status === "approved" && st !== "approved") { g.lost++; g.cls[d.id] = "lost"; g[st === "affected" ? "back" : st === "rejected" ? "rj" : st === "gone" ? "gn" : "re"]++; }
+    else if (p && p.status === "approved" && st !== "approved") { g.lost++; g.cls[d.id] = "lost"; g[st === "back_for_approval" ? "back" : st === "rejected" ? "rj" : st === "gone" ? "gn" : "re"]++; }
     else if (p && p.status !== "approved" && st === "approved") g.gained++;
   });
   if (prev) prev.decisions.forEach(d => { if (d.status === "approved" && !ids.has(d.id) && (!zid || d.zone === zid)) { g.lost++; g.remLost++; g.re++; } });
@@ -549,7 +549,7 @@ function bars(zid, view, w, h) {
 const kchip = (n, word, col, attr) => (n ? `<button class="kind" ${attr}><b style="color:${col}">${n}</b> ${word}</button>` : "");
 function agentsRow(i, zid) {
   const g = ground(i, zid), kz = `data-kz="${zid || ""}"`;
-  return kchip(g.ch.new, "new", "#fff", `data-kind="new" ${kz}`) + kchip(g.ch.changed, "changed", "#f2c877", `data-kind="changed" ${kz}`) + kchip(g.ch.back_for_approval, "back for approval", COL.affected, `data-kind="back_for_approval" ${kz}`) + kchip(g.rem, "removed", "#c9a9a9", `data-act="removed"`) || `<span class="none">nothing changed</span>`;
+  return kchip(g.ch.new, "new", "#fff", `data-kind="new" ${kz}`) + kchip(g.ch.changed, "changed", "#f2c877", `data-kind="changed" ${kz}`) + kchip(g.ch.back_for_approval, "back for approval", COL.back_for_approval, `data-kind="back_for_approval" ${kz}`) + kchip(g.rem, "removed", "#c9a9a9", `data-act="removed"`) || `<span class="none">nothing changed</span>`;
 }
 function replyRow(zid) {
   const m = map(), ds = m.decisions.filter(d => !zid || d.zone === zid), zs = m.zones.filter(z => !zid || z.id === zid), t = trimSet();
@@ -1010,7 +1010,7 @@ function resize() { DPR = devicePixelRatio || 1; W = innerWidth; H = innerHeight
 // ---------- the chrome around the sky ----------
 const now = () => S.rounds[S.cur];
 const nMarks = () => now().decisions.filter(d => d.from_human.mark || d.from_human.choice || d.from_human.comment.trim()).length + now().zones.filter(z => z.from_human.comment.trim() || z.from_human.rename).length;
-const DEF = { max_new_per_round: 8, ask_every_pivotal: false };
+const DEF = { max_new_per_round: 8 };
 // the draft: your marks, comments, renames and settings of the current round, kept in this browser so a reload does not lose them
 // shortcut: a round brought back from an old one lives only in this session, so it keeps no draft; store brought-back rounds first to upgrade
 let DRAFT = false;
@@ -1030,9 +1030,8 @@ function loadDraft() {
   for (const [id, h] of Object.entries(d.decisions || {})) { const x = cur(id); if (!x || !h) continue; x.from_human = { mark: ["approve", "reject", "needs_details", "keep", "prototype_worked", "prototype_failed"].includes(h.mark) ? h.mark : null, choice: x.options.some(o => o.id === h.choice) ? h.choice : null, comment: str(h.comment) }; }
   for (const [id, h] of Object.entries(d.zones || {})) { const z = curZ(id); if (!z || !h) continue; z.from_human.comment = str(h.comment); z.from_human.rename = str(h.rename).slice(0, 40) || null; }
   const st = d.settings || {}, m = now().settings;
-  if ([1, 2, 3, 4, 5].includes(st.slackness)) m.slackness = st.slackness;
+  if ([1, 2, 3, 4, 5].includes(st.agent_runway)) m.agent_runway = st.agent_runway;
   if (Number.isInteger(st.max_new_per_round)) m.max_new_per_round = clamp(st.max_new_per_round, 1, 30);
-  if (typeof st.ask_every_pivotal === "boolean") m.ask_every_pivotal = st.ask_every_pivotal;
   if (Array.isArray(st.expand_zones)) m.expand_zones = st.expand_zones.filter(id => curZ(id));
 }
 function send() { S.sent = true; S.sel = null; S.zw = null; try { localStorage.removeItem(dkey()); } catch (_) {} S.drafted = false; S.pop = "save"; S.json = false; chrome(); }
@@ -1080,17 +1079,16 @@ function chrome() {
   }
   const oc = $("#ocap"); oc.hidden = S.orbit == null;
   if (S.orbit != null) oc.innerHTML = `<span><b>Orbit ${S.orbit + 1}</b> · ${orbitSays(S.orbit)} · ${SC.zs.filter(x => x.depth === S.orbit).map(x => esc(x.title)).join(", ")}</span><button class="x2" data-act="orbitoff" aria-label="Show all orbits">×</button>`;
-  // slackness and the other settings for the agents
-  const st = now().settings, pips = `<span class="pips" role="group" aria-label="Slackness, 1 to 5">${[1, 2, 3, 4, 5].map(n => `<button data-slack="${n}" class="${n <= st.slackness ? "on" : ""}" ${ro ? "disabled" : ""} aria-pressed="${n === st.slackness}" title="${n === 1 ? "1: the agents ask you about everything" : n === 5 ? "5: the agents decide alone" : n}">${n}</button>`).join("")}</span>`;
-  $("#slack").innerHTML = `<span title="How much the agents decide alone"><span class="cap2">Slackness</span></span>${pips}<button class="link${S.set ? " on" : ""}" data-act="set" aria-expanded="${S.set}">settings</button>`;
+  // agent_runway and the other settings for the agents
+  const st = now().settings, pips = `<span class="pips" role="group" aria-label="Agent runway, 1 to 5">${[1, 2, 3, 4, 5].map(n => `<button data-slack="${n}" class="${n <= st.agent_runway ? "on" : ""}" ${ro ? "disabled" : ""} aria-pressed="${n === st.agent_runway}" title="${n === 1 ? "1: the agents ask you about everything" : n === 5 ? "5: the agents decide alone" : n}">${n}</button>`).join("")}</span>`;
+  $("#slack").innerHTML = `<span title="How much the agents decide alone"><span class="cap2">Agent runway</span></span>${pips}<button class="link${S.set ? " on" : ""}" data-act="set" aria-expanded="${S.set}">settings</button>`;
   const set = $("#set"); set.hidden = !S.set;
   if (S.set) {
-    const mx = st.max_new_per_round ?? DEF.max_new_per_round, ex = st.expand_zones || now().zones.map(x => x.id), ask = st.ask_every_pivotal ?? DEF.ask_every_pivotal;
+    const mx = st.max_new_per_round ?? DEF.max_new_per_round, ex = st.expand_zones || now().zones.map(x => x.id);
     set.innerHTML = `<h3>Settings for the agents</h3><small>They travel with your saved reply.</small>
-      <div class="row">Slackness<small>1: they ask you about everything · 5: they decide alone</small><div>${pips}</div></div>
+      <div class="row">Agent runway<small>how much freedom the agents have to build the map · 1: least · 5: most</small><div>${pips}</div></div>
       <div class="row"><span class="prop">proposal</span>Most new decisions per round<div class="numb"><button data-num="-1" ${ro ? "disabled" : ""} aria-label="Fewer">−</button><b>${mx}</b><button data-num="1" ${ro ? "disabled" : ""} aria-label="More">+</button></div></div>
-      <div class="row"><span class="prop">proposal</span>Zones the agents may expand next<div>${now().zones.map(x => `<button class="tog${ex.includes(x.id) ? " on" : ""}" data-zx="${x.id}" ${ro ? "disabled" : ""} aria-pressed="${ex.includes(x.id)}">${esc(zt(x))}</button>`).join("")}</div></div>
-      <div class="row"><span class="prop">proposal</span>Ask me about every pivotal decision<div><button class="tog${ask ? " on" : ""}" data-askp="1" ${ro ? "disabled" : ""} aria-pressed="${ask}">yes</button><button class="tog${ask ? "" : " on"}" data-askp="0" ${ro ? "disabled" : ""} aria-pressed="${!ask}">no</button></div></div>`;
+      <div class="row"><span class="prop">proposal</span>Zones the agents may expand next<div><button class="tog${ex.length === now().zones.length ? " on" : ""}" data-zx="*" ${ro ? "disabled" : ""} aria-pressed="${ex.length === now().zones.length}">All</button>${now().zones.map(x => `<button class="tog${ex.includes(x.id) ? " on" : ""}" data-zx="${x.id}" ${ro ? "disabled" : ""} aria-pressed="${ex.includes(x.id)}">${esc(zt(x))}</button>`).join("")}</div></div>`;
   }
   $("#key").hidden = !S.key; $("#keyb").classList.toggle("on", S.key); $("#keyb").setAttribute("aria-expanded", S.key);
   $("#help").hidden = !S.help; $("#helpb").classList.toggle("on", S.help); $("#helpb").setAttribute("aria-expanded", S.help);
@@ -1249,7 +1247,7 @@ function go(r, snap, open) {
   else { S.sel = null; S.fix = { kind: "dec", id: r.d.id }; fly(r.d.zone, snap); }
 }
 function search(snap) {
-  const q = $("#q").value, was = S.q; S.q = q; $("#qx").hidden = !q;
+  const q = $("#q").value, was = S.q; S.q = q; S.hi = 0; $("#qx").hidden = !q;
   if (!was.trim() && q.trim()) S.back = { g: { ...cam.g }, focus: S.focus, core: S.core, sel: S.sel, tab: S.tab, orbit: S.orbit };   // where the camera was before the search began
   if (!q.trim()) {
     S.hits = false; S.fix = null;
@@ -1257,11 +1255,13 @@ function search(snap) {
   } else { const r = results(q); S.hits = r.length !== 1; if (r.length === 1) go(r[0], snap); }
   renderHits();
 }
+// a result was picked: the search line is empty for next time, and the page stays where the pick took it
+function clearQ() { $("#q").value = S.q = ""; $("#qx").hidden = true; S.back = null; S.hits = false; renderHits(); }
 function renderHits() {
-  const el = $("#hits"), r = results(S.q); el.hidden = !S.hits || !S.q.trim(); if (el.hidden) return;
+  const el = $("#hits"), r = results(S.q), hi = S.hi = clamp(S.hi || 0, 0, Math.max(0, Math.min(r.length, 8) - 1)); el.hidden = !S.hits || !S.q.trim(); if (el.hidden) return;
   el.innerHTML = r.length ? r.slice(0, 8).map((x, j) => x.z
-    ? `<button class="hit${j ? "" : " first"}" data-find="z:${x.z.id}"><i class="pl${zDone(S.view, x.z.id) ? " done" : ""}" style="background:${SKIN[SC.zby[x.z.id].i % SKIN.length][0]}"></i><span class="zc">zone</span><span>${esc(zt(x.z))}</span>${zDone(S.view, x.z.id) ? "<small>DONE</small>" : ""}</button>`
-    : `<button class="hit${j ? "" : " first"}" data-find="d:${x.d.id}">${dot(x.d)}<span class="zc">${esc(SC.zby[x.d.zone].title)}</span><span>${esc(x.d.title)}</span></button>`).join("") + (r.length > 8 ? `<p>+${r.length - 8} more · keep typing</p>` : "") : `<p>Nothing in round ${map().round} matches.</p>`;
+    ? `<button class="hit${j === hi ? " first" : ""}" data-find="z:${x.z.id}"><i class="pl${zDone(S.view, x.z.id) ? " done" : ""}" style="background:${SKIN[SC.zby[x.z.id].i % SKIN.length][0]}"></i><span class="zc">zone</span><span>${esc(zt(x.z))}</span>${zDone(S.view, x.z.id) ? "<small>DONE</small>" : ""}</button>`
+    : `<button class="hit${j === hi ? " first" : ""}" data-find="d:${x.d.id}">${dot(x.d)}<span class="zc">${esc(SC.zby[x.d.zone].title)}</span><span>${esc(x.d.title)}</span></button>`).join("") + (r.length > 8 ? `<p>+${r.length - 8} more · keep typing</p>` : "") : `<p>Nothing in round ${map().round} matches.</p>`;
 }
 $("#q").addEventListener("input", () => search());
 $("#q").addEventListener("focus", () => { if (S.q.trim() && results(S.q).length > 1) { S.hits = true; renderHits(); } });
@@ -1274,16 +1274,15 @@ document.addEventListener("click", e => {
   else if (d.tab) { S.tab = S.tab === d.tab ? null : d.tab; S.more = false; renderCard(); }
   else if (d.go) { S.link = null; select(d.go); }
   else if (d.zone) { S.sel = null; fly(d.zone); }
-  else if (d.find) { const [k, id] = d.find.split(":"); go(k === "z" ? { z: SC.zby[id].raw } : { d: SC.by[id] }, false, true); renderHits(); }
+  else if (d.find) { const [k, id] = d.find.split(":"); go(k === "z" ? { z: SC.zby[id].raw } : { d: SC.by[id] }, false, true); clearQ(); }
   else if (d.round) showRound(+d.round);
   else if (d.kind) {   // from the strip a kind toggles; from the sun or a planet it starts the walk through what the round came with, at that planet's first one
     const on = "kz" in d || S.walk.kind !== d.kind; S.tr = true; S.zw = null; S.walk = { kind: on ? d.kind : null, i: -1 };
     if (on) { S.walk.zone = d.kz || null; step(1); } else chrome();
   }
-  else if (d.slack) setting("slackness", +d.slack);
+  else if (d.slack) setting("agent_runway", +d.slack);
   else if (d.num) setting("max_new_per_round", clamp((st.max_new_per_round ?? DEF.max_new_per_round) + +d.num, 1, 30));
-  else if (d.zx) { const ex = st.expand_zones || now().zones.map(x => x.id); setting("expand_zones", ex.includes(d.zx) ? ex.filter(x => x !== d.zx) : [...ex, d.zx]); }
-  else if (d.askp) setting("ask_every_pivotal", d.askp === "1");
+  else if (d.zx) { const all = now().zones.map(x => x.id), ex = st.expand_zones || all, nx = d.zx === "*" ? all : ex.includes(d.zx) ? ex.filter(x => x !== d.zx) : [...ex, d.zx]; if (nx.length) setting("expand_zones", nx); }   // "All" picks every zone; the last picked zone cannot be switched off
   else if (d.sample) { location.hash = d.sample === "large" ? "data=large" : ""; location.reload(); }
   else if (a === "prev") step(-1);
   else if (a === "next") step(1);
@@ -1342,7 +1341,8 @@ addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && (tid === "note" || tid === "znote")) { e.preventDefault(); return done(); }
   if (e.key === "Enter" && tid === "zname") return e.target.blur();
   if (e.key === "Enter" && !typing && !e.target.closest("button, a, label") && (S.sel || S.core)) { e.preventDefault(); return done(); }
-  if (e.key === "Enter" && inQ) { const r = results(S.q); if (r.length) { go(r[0], false, true); renderHits(); } return; }
+  if (inQ && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); S.hi = (S.hi || 0) + (e.key === "ArrowDown" ? 1 : -1); return renderHits(); }   // the arrows move through the results; Enter picks the lit one
+  if (e.key === "Enter" && inQ) { const r = results(S.q); if (r.length) { go(r[S.hi || 0] || r[0], false, true); clearQ(); } return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); return undo(); }
   if (e.key === "Escape") {
     if (inQ) { e.target.value = ""; search(); return e.target.blur(); }
@@ -1424,7 +1424,7 @@ addEventListener("hashchange", () => {
   DRAFT = !["zc", "rename", "slack", "sent", "pop"].some(k => HASH.has(k)); if (DRAFT) loadDraft();
   for (const part of (HASH.get("zc") || "").split(",").filter(Boolean)) { const [id, what] = part.split(":"), z = curZ(id); if (z) z.from_human.comment = what || "A note about the zone"; }
   for (const part of (HASH.get("rename") || "").split(",").filter(Boolean)) { const [id, what] = part.split(":"), z = curZ(id); if (z && what) z.from_human.rename = what; }
-  if (HASH.has("slack")) now().settings.slackness = clamp(+HASH.get("slack"), 1, 5);
+  if (HASH.has("slack")) now().settings.agent_runway = clamp(+HASH.get("slack"), 1, 5);
   S.tr = HASH.get("tr") === "1"; S.edges = HASH.get("edges") !== "0"; S.pct = HASH.get("pct") === "1"; build(); resize(); cam.g = home();
   if (HASH.has("orbit") && SC.levels.includes(+HASH.get("orbit") - 1)) S.orbit = +HASH.get("orbit") - 1;
   if (HASH.has("t")) { T = CLK = +HASH.get("t"); FROZEN = true; }

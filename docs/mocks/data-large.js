@@ -70,13 +70,13 @@
     ["inv-lines", "P", 2, 3, "Lines from hourly totals", "Overage lines are computed from the hourly totals, one line per call type.", "A customer can check each line against the usage page.", ["inv-monthly", "meter-hourly|Bills read the hourly totals, not raw events."]],
     ["inv-number", "O", 3, 4, "Bill numbers never repeat", "Bills are numbered in one unbroken sequence.", "Tax offices ask for exactly this.", ["inv-monthly"]],
     ["inv-close", "P", 3, 4, "Bill waits for late events", "A month's bill is finished once the late-event window has passed.", "Finishing earlier would leave late calls unbilled or force a correction.", ["inv-lines", "meter-late|The bill waits for late events to stop."],
-      { status: "affected", change: "back_for_approval", note: "The sentence did not change. The window above it did, from 48 to 72 hours, so bills are now finished on the 4th instead of the 3rd. We believe the decision still holds." }],
+      { status: "back_for_approval", change: "back_for_approval", note: "The sentence did not change. The window above it did, from 48 to 72 hours, so bills are now finished on the 4th instead of the 3rd. We believe the decision still holds." }],
     ["inv-tax", "P", 4, 5, "Tax from a tax service", "Sales tax and VAT are worked out by an outside tax service from the customer's address.", "Tax rules change monthly in some places; we do not want to follow them ourselves.", ["inv-lines", "db-money|Tax is rounded to whole cents."]],
     ["inv-rounding", "O", 5, 0, "Where do fractions go?", "Where do fractions of a cent go?", "Overage per 1,000 calls rarely comes out in whole cents.", ["inv-lines", "db-money|Whole cents force a rounding rule."],
       { status: "fork", options: [{ id: "line", text: "Round each line." }, { id: "total", text: "Round the total only; lines show fractions." }, { id: "carry", text: "Carry fractions to the next month." }], recommended: "total" }],
     ["inv-credit-note", "O", 5, 6, "Fix a bill with a credit note", "A wrong bill is never edited: a credit note cancels it and a new bill follows.", "The paper trail stays whole.", ["inv-number", "db-invoice-table|Stored bills cannot be changed, so a fix is a new record."]],
     ["inv-charge", "O", 3, 4, "Charge when the bill is finished", "A finished bill is charged the same day.", "No gap between bill and charge means no second reminder.", ["inv-close", "pay-charge|Finishing a bill triggers the monthly charge."],
-      { status: "affected", change: "back_for_approval", note: "The sentence did not change. Because bills are finished a day later, the charge also moves from the 3rd to the 4th." }],
+      { status: "back_for_approval", change: "back_for_approval", note: "The sentence did not change. Because bills are finished a day later, the charge also moves from the 3rd to the 4th." }],
 
     ["api-usage-post", "P", 1, 2, "Report-usage route", "POST /usage accepts up to 1,000 events per request.", "Batches keep customer servers from calling us once per call.", ["meter-event|The route takes events in the metering shape.", "sec-key-scope|It accepts the write-only usage key."]],
     ["api-usage-get", "O", 2, 3, "Usage-so-far route", "GET /billing/usage returns this month's totals per call type.", "The usage page and customers' own dashboards both read it.", ["db-usage-table|It reads the hourly totals."]],
@@ -94,7 +94,7 @@
     ["site-card", "O", 5, 6, "Card form from the provider", "The card form is the payment provider's embedded form.", "We never touch the card number.", ["site-overview", "pay-provider|The provider's form keeps card numbers away from us."]],
     ["site-estimate", "O", 6, 0, "Cost so far: with tax?", "Does the Billing page show the cost so far with tax or without?", "Tax is known exactly only when the bill is finished; before that it is a guess.", ["site-overview", "api-estimate|The number comes from the estimate route."],
       { status: "fork", options: [{ id: "net", text: "Without tax, marked as an estimate." }, { id: "gross", text: "With estimated tax." }, { id: "both", text: "Both numbers." }], recommended: "net",
-        note: "New, follows the cost-so-far route. We could not settle it at slackness 3: it is what customers will quote back to support." }],
+        note: "New, follows the cost-so-far route. We could not settle it at agent runway 3: it is what customers will quote back to support." }],
     ["site-budget", "O", 6, 0, "Spending alert", "A billing admin can set a monthly amount on the Billing page; reaching it sends an alert.", "The 80% alert is about calls. This one is about money.", ["site-overview", "api-estimate|The alert compares the estimate with the amount."],
       { note: "New, made possible by the cost-so-far route." }],
     ["site-unpaid", "O", 5, 0, "Unpaid banner", "A read-only workspace shows every admin a banner with a Pay now button.", "The person who can fix it must see it at once.", ["site-card", "inv-charge|The banner appears when a bill's charge has failed for good."],
@@ -146,14 +146,14 @@
   };
   const ALL = X.map(base).concat(GONE.map(r => ({ ...base([r[0], r[1], r[2], 0, r[3], r[4], r[5], r[6]]), until: r[7], why: r[8] })));
 
-  round.peek = (d, n) => (d.x.turn === n ? "pending" : d.x.dip === n ? "affected" : d.ok && d.ok <= n ? (n === LAST && d.x.status ? d.x.status : "approved") : "open");
+  round.peek = (d, n) => (d.x.turn === n ? "pending" : d.x.dip === n ? "back_for_approval" : d.ok && d.ok <= n ? (n === LAST && d.x.status ? d.x.status : "approved") : "open");
   function round(n) {
     const here = ALL.filter(d => d.born <= n && !(d.until <= n)), ids = new Set(here.map(d => d.id));
     const decisions = here.map(d => {
       const x = d.x, last = n === LAST, fork = x.status === "fork" || (x.wasFork && !(d.ok && d.ok <= n)), old = !last && x.prev ? x.prev : {};
       const dip = x.dip === n, turn = x.turn === n, past = PAST[n] || {};
       if (x.turn > n) Object.assign(old, x.turnPrev);
-      const status = turn ? "pending" : dip ? "affected" : d.ok && d.ok <= n ? (last && x.status ? x.status : "approved") : fork ? "fork" : last && x.status ? x.status : "pending";
+      const status = turn ? "pending" : dip ? "back_for_approval" : d.ok && d.ok <= n ? (last && x.status ? x.status : "approved") : fork ? "fork" : last && x.status ? x.status : "pending";
       const change = d.born === n ? "new" : turn ? "changed" : dip ? "back_for_approval" : last ? x.change || null : null;
       const depends_on = d.depends_on.filter(p => ids.has(p)), depends_why = {};
       depends_on.forEach(p => { if (d.depends_why[p]) depends_why[p] = d.depends_why[p]; });
@@ -174,7 +174,7 @@
     const removed = ALL.filter(d => d.until === n).map(d => ({ id: d.id, statement: d.statement, why: d.why }));
     const pick = (z, c) => decisions.filter(d => d.zone === z && d.from_agents.change === c).map(d => d.id);
     return {
-      map_id: "usage-billing", title: "Usage-based billing", phase: "design", round: n, sent_by: "agents", settings: { slackness: 3 }, restored_from: null,
+      map_id: "usage-billing", title: "Usage-based billing", phase: "design", round: n, sent_by: "agents", settings: { agent_runway: 3 }, restored_from: null,
       report: { summary: SUMMARY[n - 1], zones: zones.map(([id]) => {
         const added = pick(id, "new"), changed = pick(id, "changed"), back = pick(id, "back_for_approval"), rem = removed.filter(r => zoneOf(r.id) === id);
         const bits = [added.length && added.length + " new", changed.length && changed.length + " changed", back.length && back.length + " back for approval", rem.length && rem.length + " removed"].filter(Boolean);

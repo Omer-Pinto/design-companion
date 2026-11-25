@@ -29,7 +29,7 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 - **Fork**: a decision the agents hand to the human, with options and a recommendation.
 - **Round**: a map as it arrived from the agents. It is numbered and frozen; it never holds the human's marks.
 - **Current changes**: the human's scratchpad on the latest round: his marks and comments, live. It is not a round and has no number. When he sends it, what comes back is the next round.
-- **Slackness**: 1 to 5. The higher, the more the agents decide alone and the fewer forks appear.
+- **Agent runway**: 1 to 5. A continuum of how much freedom the agents have to create the map of decisions: the higher, the more they decide alone. The levels have no fixed meaning each. In the JSON: `agent_runway`.
 - **Done** (of a zone): the agents say they have nothing more to add to it, and every decision in it is approved.
 
 ## A. The process
@@ -43,14 +43,11 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | A5 | No history in the map. A rejected decision is removed in the next round. What depends on it is not removed automatically: it becomes a candidate for removal, the agents decide, and the human can tell them to keep it. | ruled |
 | A6 | Every round's file is kept. The human can look at any round. The agents never read old rounds. | ruled |
 | A7 | The human can bring an old round back: his current changes then start from that round, with one note saying why. | ruled |
-| A8 | Two phases. `zones`: the agents propose zones and the human reviews them; no decisions yet. `design`: the work is on decisions. The mock shows only the `design` phase. | ruled |
-| A9 | Breaking the approved map into tasks and waves is a separate, later step. It reads the map and never writes back to it. | ruled |
-| A10 | Slackness is shown on the page and the human can change it every round; the change goes back with the reply. | ruled |
-| A11 | More settings for the agents, next to slackness. Candidates are listed under "Still open". | open |
+| A8 | Two phases. `zones`: the agents propose zones and the human reviews them; no decisions yet. `design`: the work is on decisions. The `zones` phase is flat (names and reasons) and is not part of the map page: it belongs to the operating application around the map. So the mock shows only the `design` phase, and that is not a gap. | ruled |
+| A10 | Agent runway is shown on the page and the human can change it every round; the change goes back with the reply. | ruled |
+| A11 | Settings for the agents, changeable every round and sent with the reply: the 1 to 5 scale, the most new decisions per round, and which zones the agents may work on next (all of them, or some; never none). There is no "ask me about every pivotal decision" setting: the agents choose pivotal or ordinary themselves, so it could be dodged. | ruled |
 | A12 | The website, the JSON and the app are built first and do not depend on Dragonpit. Dragonpit quorums are the intended debate engine behind the agents' side. | ruled |
-| A13 | What drives the app: a devflow-like skill, or a Dragonpit graph (a script node, or a new node kind). | open |
 | A14 | The human's marks and comments are kept on his side, in current changes, while he works. Nothing reaches the agents until he sends them, as one clear, separate step that asks once. After sending, nothing can be marked until the next round arrives. | ruled |
-| A15 | Where the sent reply is put and how the agents are told to read it (a simple folder or database). | open |
 
 ## B. The map
 
@@ -60,26 +57,26 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | B2 | One kind of link: a decision depends on other decisions (`depends_on`, stored on the dependent decision). | ruled |
 | B3 | The page works the layout out from the links, in topological order. Nothing about drawing is stored. | ruled |
 | B4 | A link may cross zones. It is stored decision to decision. Far away the page shows one link between the two zones; on a decision it shows which zone it leans on. | ruled |
-| B5 | A link may carry a short reason: `depends_why: { "<id>": "reason" }` on the dependent decision. | proposed |
-| B6 | Five statuses: `approved` green, `pending` white, `affected` light green, `fork` purple, `rejected` red. | ruled |
+| B5 | A link may carry a short reason: `depends_why: { "<id>": "reason" }` on the dependent decision. The mock shows it when a link between zones is clicked. | ruled |
+| B6 | Five statuses: `approved` green, `pending` white, `back_for_approval` light green, `fork` purple, `rejected` red. | ruled |
 | B7 | White means new: the human never approved it. Light green means the human approved it before, something it depends on changed, and it comes back for a second look. | ruled |
 | B8 | When a decision changes, the agents re-check only the decisions really linked to it, in any zone. Those that need a second look become light green. | ruled |
 | B9 | Rejection crosses zones: everything that depends on a rejected decision, in any zone, becomes a candidate for removal. The page shows this at once ("may be removed"), before the reply is sent. | ruled |
 | B10 | The human's marks on a decision: approve, needs details, reject; on a fork, choosing an option; on a candidate for removal, keep it. Clicking an active mark again clears it. | ruled |
-| B11 | A free-text comment is always possible on a decision, with or without a mark. | ruled |
+| B11 | A free-text comment is always possible on a decision, with or without a mark. A comment with no mark is talk on top of the map: it changes no state. | ruled |
 | B12 | A free-text comment is possible on a zone, for anything that is not about one decision. | ruled |
 | B13 | Every comment lives for one round: it goes back with the changes and does not carry on. It is not shown when looking back: a round is only what the agents made, and the human's comments were changes on top of it, not part of it. | ruled |
 | B14 | A zone is done when the agents say they have nothing to add and every decision in it is approved. All-approved alone is not done. | ruled |
 | B15 | A comment on a done zone sends it back as open. A comment on one decision of a done zone does not reopen the zone; the agents decide. | ruled |
 | B16 | A done zone stops being done when one of its decisions goes back for approval or is removed, also when the cause is in another zone. | ruled |
-| B17 | Who may declare a zone done: the agents; the human can only reopen. | proposed |
-| B20 | The human can rename a zone. The new name goes back in the reply and the agents apply it. Zone titles first come from the `zones` phase. | proposed |
-| B21 | Keeping a candidate for removal also keeps what hangs only under it. | proposed |
+| B17 | The map's agents declare a zone done, when they find no more decisions are needed in it. The human can overrule that with a comment on the zone (B15). There is no button that declares the whole map done. | ruled |
+| B20 | The human can rename a zone. The new name goes back in the reply and the agents apply it. Zone titles first come from the `zones` phase. | ruled |
+| B21 | Keeping a candidate for removal also keeps what hangs only under it. Of little weight: a long chain under a rejected decision is a sign of a bad process. | ruled |
 | B22 | A third kind of decision: `prototype`. The agents add it when decisions are unknown or vague until something is built (a UI mock, a trial), or the human asks for one in a zone comment. The prototype itself is made outside the map, by another agent; the map only holds the node. | ruled |
 | B23 | Nothing may depend on a prototype. When it ends, the agents replace the node with the decisions that came out of it, or with nothing. | ruled |
 | B24 | The human's marks on a prototype: **worked**, **failed**, **don't prototype**, plus the regular comment. No approve and no needs details. Worked and failed say where the prototype is and what it showed; don't prototype is the ordinary reject, before any work, and says why. | ruled |
-| B18 | Two zones can depend on each other through their decisions (A needs something of B, B needs something of A). Then the zones have no order. What the page and the agents do then. | open |
-| B19 | Whether `affected` (status) and `back_for_approval` (change) are one thing said twice. | open |
+| B18 | Two zones can depend on each other through their decisions. This is allowed: decisions never form a circle, zones may. The page puts such zones on the same orbit (not shown in the mock). | ruled |
+| B19 | One name only: "back for approval", in the mock, in this document and in the JSON (`back_for_approval`). It is the status of a decision the human approved that comes back because something it needs was changed; it is also the name of that change in the round it happens. The word "affected" is not used. A rejection makes what hangs under it red; a change makes what hangs under it light green. | ruled |
 
 ## C. Progress
 
@@ -87,11 +84,9 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 |---|---|---|
 | C1 | Whether the design is converging is a main number of the page. | ruled |
 | C2 | It is not measured by the share of open decisions: the map grows every round, so a later round has more open decisions and is still further along. | ruled |
-| C3 | It should be measured in settled ground, round against round, in counts: **kept**, **lost**, **gained**, **new** (growth, never counted against the design). The mock does not show these four; it shows what a round came with: new, changed, back for approval, removed. | proposed |
-| C4 | The verdict is one word, judged on a round as it arrived, with its shortest reason beside it as counts ("Reopened · 2 back for approval"). Words in the mock: First sketch, Converging, Growing, Holding, Reopened, Diverging. | proposed |
+| C4 | How the design is progressing is said by the agents, not worked out by the page: one short line each round, with its reason (`report.progress`). Example: "Settling: Security and Email are closed, the open work is all in API." The mock still shows the page's own word (First sketch, Converging, Growing, Holding, Reopened, Diverging) and is not changed for now. | ruled |
 | C7 | The picture per round is kept simple: one bar per round, its height the number of decisions, its filled part the approved ones, and dots for zones done. In current changes a last bar, "current", is live. No stacked slices, no sentences. | ruled |
 | C5 | Zones done, out of all zones, is part of progress. A done zone that stops being done is lost ground. | ruled |
-| C6 | Whether a reworded approved decision counts as lost. | open |
 
 ## D. The page, whatever it looks like
 
@@ -100,14 +95,14 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | D1 | Gradual exposure: little at first, more as the human comes closer or clicks. Nothing is deleted; it is one step deeper. | ruled |
 | D2 | No side panel full of text. Few marks, each with one meaning that is easy to remember. | ruled |
 | D3 | A zone, by distance: far, its title and how many wait for the human; in focus, plus its one-line summary and counts per status; opened, its numbers, what waits (with a walk), the zones it needs and that need it, and the zone comment. In a frozen round the opened zone has no waiting list and no comment field. | proposed |
-| D4 | A decision, by distance: far, colour and shape only; nearer, its title; near, its statement; clicked, the card. | proposed |
+| D4 | A decision, by distance: far, colour and shape only; nearer, its title; near, its statement; clicked, the card. | ruled |
 | D5 | The card: one line of zone, status and kind; the statement; Approve, Needs details, Reject; the comment field; three tabs, closed at first: Why (`details`), What changed (what changed, the agents' answer to the last comment, the earlier wording), Links. Its structure is settled. | ruled |
 | D6 | Links in the card are two short columns of chips, Depends on and Needed by; a chip is status, zone and title, and clicking it goes there. Never a paragraph. | ruled |
 | D7 | The feature as a whole has a place for its numbers: counts per status, zones done, bars per round; more when opened. The verdict shows in a frozen round only. | ruled |
 | D8 | All rounds are on one strip; any can be opened, shown exactly as it arrived, and brought back (A7). Current changes is not on the strip: it sits beside it, marked with a pencil. | ruled |
 | D9 | "New in round N": one switch. It opens the frozen round N; decisions that did not change lose their colour and go dark; the changed ones say new, changed, or back for approval; the human can step through them one by one; removed ones are listed on demand. | ruled |
 | D10 | Undo steps back through the human's own marks and comments of the round. | ruled |
-| D11 | A search line: it searches zones and decisions of the round on screen, shows a short clickable list, goes straight there when one result is left, and returns to the earlier view when the text is cleared. | ruled |
+| D11 | A search line: it searches zones and decisions of the round on screen, shows a short clickable list, goes straight there when one result is left, and returns to the earlier view when the text is cleared. The up and down arrows move through the list and Enter picks the lit one. Picking a result empties the search line for next time and stays where the pick went. | ruled |
 | D12 | A link between zones shows a short text and, when clicked, exactly which decision needs which and why. Links between zones can be switched off and on (key E). | ruled |
 | D13 | Pivotal and ordinary must be told apart at any distance, by shape, not by size alone. | ruled |
 | D14 | The page must stay readable with about 10 zones and 70 decisions. | ruled |
@@ -185,11 +180,12 @@ Two files per round: the map, written by the agents, and the reply, written by t
   "phase": "design",
   "round": 4,
   "sent_by": "agents",
-  "settings": { "slackness": 3 },
+  "settings": { "agent_runway": 3, "max_new_per_round": 8, "expand_zones": ["db", "api"] },
   "restored_from": null,
 
   "report": {
     "summary": "The round in a few sentences.",
+    "progress": "Settling: Security and Email are closed, the open work is all in API.",
     "zones": [
       {
         "zone": "db",
@@ -232,7 +228,7 @@ Two files per round: the map, written by the agents, and the reply, written by t
 Rules for the map:
 
 - It is the full state. Every decision is in it every round, approved ones included.
-- `report` is written fresh each round and covers only the last round. In the `zones` phase it is the summary alone.
+- `report` is written fresh each round and covers only the last round. `progress` is the agents' one line on how the design is progressing, with the reason (C4). In the `zones` phase it is the summary alone.
 - `from_agents.change`: `new`, `changed`, `back_for_approval`, or null. `reply` is the agents' answer to the human's last comment on this decision.
 - A zone's `state`: `in_process` or `complete` (done).
 - `options` and `recommended` are filled only on a fork. An option is `{ "id": "fifty", "text": "Up to 50 addresses per request." }`; `recommended` is an option id.
@@ -248,7 +244,7 @@ Rules for the map:
   "map_id": "feature-x",
   "round": 4,
   "sent_by": "human",
-  "settings": { "slackness": 3 },
+  "settings": { "agent_runway": 3 },
   "restored_from": null,
   "zones": [
     { "id": "mail", "mark": "reopen", "comment": "The queue is not thought through.", "rename": null }
@@ -263,31 +259,30 @@ Rules for the map:
 Rules for the reply:
 
 - Only the zones and decisions the human touched are listed.
-- `settings` carries slackness and any other agent settings that are adopted (A11).
-- The mock names the file `rounds/round-4-reply.json`; where it really goes is open (A15).
+- `settings` carries the agent settings (A11).
+- The mock names the file `rounds/round-4-reply.json`; where it really goes belongs to the operating application.
 - A decision's `mark`: `approve`, `reject`, `needs_details`, `keep` (on a candidate for removal), or null. On a prototype: `prototype_worked`, `prototype_failed`, `reject` (don't prototype), `keep`, or null. `choice` picks an option on a fork and needs no mark. `comment` is allowed with any mark or with none.
 - A zone's `comment` is the zone comment; on a done zone the page also sets `mark` to `reopen`. `rename` is a new title for the zone, or null. In the `zones` phase the same entry carries the review of the zone itself.
 - The agents read only the latest round's map and the changes sent on it.
 
 ## For the next session
 
-1. **Gaps between the mock and this document**, found by a line-by-line check on 2026-11-25:
-   - The mock has no `zones` phase (A8).
-   - Kept / lost / gained are not shown anywhere (C3).
-   - `card-explained.html` does not know the prototype kind yet.
-2. **The open and proposed lines** above, and the list below.
+1. D3, the last line tagged proposed.
+2. The mock still shows the page's own verdict word; C4 replaces it with the agents' line.
 
-## Still open, for the grill
+## Not part of the map
 
-Besides the lines tagged **open** above:
+The work now is the map: its content and its look. The operating application that runs a design from start to end is designed later. These belong to it:
 
-- The `zones` phase in detail: what the human can do to a zone, and how a zone's presence or absence is argued.
-- What a comment with no mark asks of the agents.
-- What each slackness level means in practice.
-- Candidate settings next to slackness (A11): most new decisions per round; which zones to work on next, and which to leave alone; how many orbits ahead the agents may design; ask the human about every pivotal decision; how finely decisions are split; how much debate a fork gets before it reaches the human; whether the agents may reword an approved decision without sending it back.
-- Approving the whole map, or a part of it, before the task breakdown.
-- The technology of the website.
-- Where rounds are kept and how they are named.
+| Was | What |
+|---|---|
+| A9 | Breaking the approved map into tasks and waves is a separate, later step. It reads the map and never writes back to it. |
+| A13 | What drives the app: a devflow-like skill, or a Dragonpit graph (a script node, or a new node kind). |
+| A15 | Where the sent reply is put and how the agents are told to read it (a simple folder or database). |
+| | The `zones` phase in detail (A8); the owner will give the details. |
+| | Anything after the map is done. The task breakdown is out of scope altogether. |
+
+The technology is not decided and not for now. The mock runs as one HTML page with plain JavaScript. What the real page needs depends on how the JSON moves back and forth; it may need more (for example React, if Claude talks to the website directly).
 
 ## The mock
 
