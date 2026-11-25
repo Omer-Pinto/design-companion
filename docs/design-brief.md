@@ -67,7 +67,7 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | B10 | The human's marks on a decision: approve, needs details, reject; on a fork, choosing an option; on a candidate for removal, keep it. Clicking an active mark again clears it. | ruled |
 | B11 | A free-text comment is always possible on a decision, with or without a mark. | ruled |
 | B12 | A free-text comment is possible on a zone, for anything that is not about one decision. | ruled |
-| B13 | Every comment lives for one round: it goes back with that round's changes and does not carry on. It should stay visible when looking back at that round. The mock does not show this yet: its old rounds carry no marks. | ruled |
+| B13 | Every comment lives for one round: it goes back with the changes and does not carry on. It is not shown when looking back: a round is only what the agents made, and the human's comments were changes on top of it, not part of it. | ruled |
 | B14 | A zone is done when the agents say they have nothing to add and every decision in it is approved. All-approved alone is not done. | ruled |
 | B15 | A comment on a done zone sends it back as open. A comment on one decision of a done zone does not reopen the zone; the agents decide. | ruled |
 | B16 | A done zone stops being done when one of its decisions goes back for approval or is removed, also when the cause is in another zone. | ruled |
@@ -97,7 +97,7 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | D2 | No side panel full of text. Few marks, each with one meaning that is easy to remember. | ruled |
 | D3 | A zone, by distance: far, its title and how many wait for the human; in focus, plus its one-line summary and counts per status; opened, its numbers, what waits (with a walk), the zones it needs and that need it, and the zone comment. In a frozen round the opened zone has no waiting list and no comment field. | proposed |
 | D4 | A decision, by distance: far, colour and shape only; nearer, its title; near, its statement; clicked, the card. | proposed |
-| D5 | The card: one line of zone, status and kind; the statement; Approve, Needs details, Reject; the comment field; three tabs, closed at first: Why (`details`), This round (what changed, the agents' answer to the last comment, the earlier wording), Links. Its structure is settled. | ruled |
+| D5 | The card: one line of zone, status and kind; the statement; Approve, Needs details, Reject; the comment field; three tabs, closed at first: Why (`details`), What changed (what changed, the agents' answer to the last comment, the earlier wording), Links. Its structure is settled. | ruled |
 | D6 | Links in the card are two short columns of chips, Depends on and Needed by; a chip is status, zone and title, and clicking it goes there. Never a paragraph. | ruled |
 | D7 | The feature as a whole has a place for its numbers: counts per status, zones done, bars per round; more when opened. The verdict shows in a frozen round only. | ruled |
 | D8 | All rounds are on one strip; any can be opened, shown exactly as it arrived, and brought back (A7). Current changes is not on the strip: it sits beside it, marked with a pencil. | ruled |
@@ -143,7 +143,7 @@ Each link opens the lead mock in the state that shows the line. Checked by looki
 | D4 | A decision: its sentence | [open](mocks/mock-12-solar-system.html#focus=api&hover=dec:api-accept&key=0) |
 | D5 | The card | [open](mocks/mock-12-solar-system.html#sel=api-accept&key=0) |
 | D5 | Card tab: Why | [open](mocks/mock-12-solar-system.html#sel=api-accept&tab=why&key=0) |
-| D5 | Card tab: This round | [open](mocks/mock-12-solar-system.html#sel=api-accept&tab=round&key=0) |
+| D5 | Card tab: What changed | [open](mocks/mock-12-solar-system.html#sel=api-accept&tab=round&key=0) |
 | D6 | Card tab: Links, as chips | [open](mocks/mock-12-solar-system.html#sel=api-accept&tab=links&key=0) |
 | D7, D18 | The opened sun in current changes | [open](mocks/mock-12-solar-system.html#focus=sun&key=0) |
 | C4, C7, D18 | The opened sun in frozen round 4: came with, verdict, bars | [open](mocks/mock-12-solar-system.html#round=4&focus=sun&key=0) |
@@ -259,17 +259,14 @@ Rules for the reply:
 - The mock names the file `rounds/round-4-reply.json`; where it really goes is open (A15).
 - A decision's `mark`: `approve`, `reject`, `needs_details`, `keep` (on a candidate for removal), or null. `choice` picks an option on a fork and needs no mark. `comment` is allowed with any mark or with none.
 - A zone's `comment` is the zone comment; on a done zone the page also sets `mark` to `reopen`. `rename` is a new title for the zone, or null. In the `zones` phase the same entry carries the review of the zone itself.
-- The reply is kept with its round, so the human can look back at what was said. The agents read only the latest round's map and reply.
+- The agents read only the latest round's map and the changes sent on it.
 
 ## For the next session
 
 1. **A new decision type: prototype.** The owner wants it added next to the existing kinds. He will give the details; nothing is designed yet.
 2. **Gaps between the mock and this document**, found by a line-by-line check on 2026-11-25:
    - The mock has no `zones` phase (A8).
-   - Old rounds do not show the comments the human gave then (B13).
    - Kept / lost / gained are not shown anywhere (C3).
-   - `card-explained.html` is behind the mock: it still says dependents of a rejected decision are removed (now "may be removed", with "Keep it"), draws the bars as stacked slices, shows a sentence in the opened sun, and lacks the Done row, the zone rename, and current changes.
-   - The card's tab is still called "This round".
 3. **The open and proposed lines** above, and the list below.
 
 ## Still open, for the grill

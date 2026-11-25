@@ -1163,7 +1163,7 @@ function renderCard() {
     ${ro ? `<p class="ro">${past() ? `Round ${map().round}, as it arrived.${cur(d.id) && !S.sent ? ` <button class="link" data-act="markit">✎ Mark it in current changes ›</button>` : ""}` : "Changes sent. Nothing can be marked now."}</p>${said ? `<div class="acts">${first}${btn("needs_details", "Needs details")}${btn("reject", "Reject")}</div>${h.comment.trim() ? `<textarea rows="1" readonly aria-label="Your comment in that round">${esc(h.comment)}</textarea>` : ""}` : ""}` : `<div class="acts">${first}${btn("needs_details", "Needs details")}${btn("reject", "Reject")}</div>
     <textarea id="note" rows="1" aria-label="Comment" placeholder="Write a comment, with or without a button">${esc(h.comment)}</textarea>`}
     <div class="fin"><span>${wi < 0 ? "" : `${wi + 1} of ${wl.length}`}</span><button class="donebtn" data-act="done" title="Enter">${wi < 0 || wi === wl.length - 1 ? "Done" : "Done, next"} ↵</button></div>
-    <nav class="tabs">${tab("why", "Why")}${tab("round", "This round", fa.change || fa.reply ? "<em>•</em>" : "")}${tab("links", "Links", ` <em>${ups.length + downs.length}</em>`)}</nav>
+    <nav class="tabs">${tab("why", "Why")}${tab("round", "What changed", fa.change || fa.reply ? "<em>•</em>" : "")}${tab("links", "Links", ` <em>${ups.length + downs.length}</em>`)}</nav>
     ${pane ? `<div class="pane">${pane}</div>` : ""}`;
 }
 

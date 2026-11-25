@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The card, explained</title>
 <style>
-  /* Explainer for the decision card of mock-11-solar-system.html. Static: nothing here is clickable.
+  /* Explainer for the decision card of mock-12-solar-system.html. Static: nothing here is clickable.
      The card styles are copied from that mock (its #card became .card). Texts come from data.js. */
   :root {
     --sans: "Avenir Next", "Avenir", "Segoe UI", "Helvetica Neue", sans-serif;
@@ -56,6 +56,8 @@
   .zc { font: 600 11px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
   .meta { margin: 0 26px 6px 0; font-size: 12px; color: var(--soft); display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
   .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+  .dot.gone { background: #5a2f38 !important; box-shadow: 0 0 0 1px #7a4450; }
+  .pen { color: var(--gold); font-style: normal; }
   .dot.rejected { background: #000 !important; box-shadow: 0 0 0 2px var(--rej); }
   .st { margin: 0 0 12px; font: 400 17.5px/1.35 var(--serif); }
   .acts { display: flex; gap: 6px; margin-bottom: 8px; }
@@ -65,6 +67,11 @@
   .opt small { font: 600 11px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--fork); margin-left: 6px; }
   .card textarea { width: 100%; min-height: 38px; height: 38px; resize: none; background: rgba(0, 0, 0, .32); border: 1px solid rgba(255, 255, 255, .14); border-radius: 9px; padding: 8px 10px; font-size: 13px; display: block; }
   .card textarea::placeholder { color: var(--muted); }
+  .fin { display: flex; justify-content: flex-end; margin-top: 7px; }
+  .donebtn { border: 1px solid var(--line); background: rgba(255, 255, 255, .05); border-radius: 999px; padding: 4px 14px; font-size: 12.5px; }
+  .pulled { margin: -4px 0 10px; font-size: 13px; color: #d9a3a3; line-height: 1.9; }
+  .pulled .chip { display: inline-block; width: auto; margin: 0 2px; padding: 2px 8px; vertical-align: baseline; line-height: 1.3; color: var(--ink); }
+  .pulled .chip .zc { display: inline-flex; margin-right: 6px; }
   .tabs { display: flex; gap: 16px; margin-top: 10px; border-top: 1px solid rgba(255, 255, 255, .1); padding-top: 8px; }
   .tabs button { border: 0; background: none; padding: 2px 0; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid transparent; }
   .tabs button.on { color: var(--gold); border-color: var(--gold); }
@@ -78,7 +85,7 @@
   .chip .zc { display: flex; align-items: center; gap: 5px; font-size: 11px; letter-spacing: .08em; color: var(--muted); }
   .chip .dot { width: 7px; height: 7px; }
 
-  /* ---------- part 1: the big card and its five callouts ----------
+  /* ---------- part 1: the big card and its six callouts ----------
      Each caption lives inside the piece it explains, so its line always starts at that piece.
      Sizes inside the enlarged card are divided by --z to come out at their real size. */
   .stage { display: flex; justify-content: center; padding: 96px 0 96px; }
@@ -101,8 +108,10 @@
   .cap.mid::before { top: 50%; }
   .cap.up { bottom: calc(50% - 14px / var(--z)); }
   .cap.up::before { bottom: calc(14px / var(--z)); }
-  .cap.up.low { bottom: calc(50% - 31px / var(--z)); }
-  .cap.up.low::before { bottom: calc(31px / var(--z)); }
+  .cap.down.c3 { top: calc(50% - 70px / var(--z)); }
+  .cap.down.c3::before { top: calc(70px / var(--z)); }
+  .pc.done5 { margin-top: 9px; }
+  .pc.done5 .fin { margin: 0; }
   .cap.down { top: calc(50% - 14px / var(--z)); }
   .cap.down::before { top: calc(14px / var(--z)); }
   .w-ok { color: var(--ok); } .w-gold { color: var(--gold); } .w-rej { color: #ff8f8f; }
@@ -110,6 +119,7 @@
   /* the four smaller cards */
   .four { display: grid; grid-template-columns: repeat(2, 378px); justify-content: center; gap: 44px 72px; margin-top: 8px; }
   .four figure { margin: 0; }
+  .four figure:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: 378px; }
   .four figcaption { margin: 0 0 12px; min-height: 92px; color: var(--soft); font-size: 14px; display: flex; flex-direction: column; justify-content: flex-end; }
   .four figcaption p { margin: 0; }
   .four .card { zoom: 1.1; }
@@ -124,8 +134,20 @@
   .strip { list-style: none; margin: 0; padding: 0; display: grid; gap: 30px; }
   .strip { --arrow: 120px; }
   .strip.zone { grid-template-columns: 1.1fr 1.25fr 1.6fr; }
-  .strip.sun { grid-template-columns: 1fr 1.5fr; max-width: 700px; }
+  .strip.sun { grid-template-columns: 1fr 1.9fr; }
+  .strip.rnd { grid-template-columns: repeat(3, 1fr); --arrow: 84px; }
   .strip.zone, .strip.sun { align-items: start; }
+  .mini { height: 64px; display: flex; align-items: center; justify-content: center; margin: 4px 0 6px; }
+  .rb { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; background: rgba(9, 12, 28, .6); font-size: 12px; white-space: nowrap; }
+  .rb .c { letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-right: 9px; }
+  .rb b { position: relative; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font-weight: 500; color: var(--soft); }
+  .rb b + b { margin-left: 12px; }
+  .rb b + b::before { content: ""; position: absolute; right: 100%; margin-right: 1px; top: 50%; width: 12px; height: 1px; background: var(--line); }
+  .rb b.view { background: var(--gold); color: #1c1403; border-color: var(--gold); font-weight: 700; }
+  .rb small { font-size: 12px; color: var(--gold); margin-left: 7px; }
+  .padb { border-radius: 10px; background: var(--gold); color: #1c1403; font-weight: 600; padding: 7px 13px 7px 10px; font-size: 13px; white-space: nowrap; text-align: left; }
+  .padb small { margin-left: 7px; font-size: 12px; opacity: .8; font-weight: 500; }
+  .padb.send small { display: block; margin: 0; }
   .strip.dec { --arrow: 116px; }
   .strip.dec .dist { min-height: 59px; }
   .strip.dec { grid-template-columns: repeat(5, 1fr); }
@@ -151,6 +173,17 @@
   .see .walk { color: var(--gold); border-bottom: 1px solid var(--gold); white-space: nowrap; }
   .see .t-field { display: block; max-width: 300px; margin: 9px auto 0; text-align: left; background: rgba(0, 0, 0, .4); border: 1px solid rgba(255, 255, 255, .18); border-radius: 9px; padding: 6px 10px; font-size: 13px; color: var(--muted); }
   .see.pair { display: grid; grid-template-columns: 1fr 1fr; }
+  .see .tag { display: block; font: italic 13.5px var(--serif); color: var(--muted); margin-bottom: 4px; }
+  .see .t-hh { display: block; font: 600 12px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-top: 9px; }
+  .see .t-hh + .t-counts, .see .t-hh + .t-row { margin-top: 4px; }
+  .see .t-link { display: inline-block; margin-top: 8px; font-size: 12.5px; color: var(--gold); border-bottom: 1px solid var(--gold); }
+  .see .sq { width: 9px; height: 9px; border-radius: 2px; background: rgba(255, 255, 255, .22); }
+  .see .sq.ok { background: var(--ok); }
+  .see .prop { font: 600 12px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: #1c1403; background: #8ea2ff; border-radius: 4px; padding: 0 5px; }
+  .see.states { display: grid; grid-template-columns: 1fr 1fr; }
+  .see.states > div + div { border-left: 1px solid rgba(255, 255, 255, .1); padding-left: 16px; margin-left: 16px; }
+  .see.stack > div + div { border-top: 1px solid rgba(255, 255, 255, .1); margin-top: 10px; padding-top: 8px; }
+  .see .donebtn { white-space: nowrap; }
   .see .t-none { display: block; font: italic 14px var(--serif); color: var(--muted); }
   .note { margin: 9px 0 0; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .08); font-size: 13px; line-height: 1.4; color: var(--muted); }
   .note b { color: var(--soft); font-weight: 600; }
@@ -174,7 +207,8 @@
     .pc { margin-bottom: 10px; }
     .cap, .pc.l .cap, .pc.r .cap { position: static; transform: none; width: auto; text-align: left; border: 0; padding: 6px 0 0; }
     .cap::before { display: none; }
-    .four, .strip.zone, .strip.sun, .strip.dec, .key { grid-template-columns: 1fr; }
+    .four, .strip.zone, .strip.sun, .strip.rnd, .strip.dec, .key, .see.states { grid-template-columns: 1fr; }
+    .see.states > div + div { border-left: 0; padding-left: 0; margin-left: 0; border-top: 1px solid rgba(255, 255, 255, .1); margin-top: 10px; padding-top: 8px; }
     .strip.dec .dist { min-height: 0; }
     .four { justify-items: center; }
     .four figcaption { min-height: 0; }
@@ -208,25 +242,27 @@
       <span><i class="dot" style="background:var(--aff)"></i>back</span>
       <span><i class="dot" style="background:var(--fork)"></i>choice</span>
       <span><i class="dot rejected"></i>rejected</span>
+      <span><i class="dot gone"></i>may be removed</span>
     </div>
     <div class="five">
       <h3>Shapes</h3>
       <span><svg viewBox="0 0 26 18" aria-hidden="true"><circle cx="13" cy="9" r="4.6" fill="#dfe3f2"/><ellipse cx="13" cy="9" rx="10.5" ry="3.2" fill="none" stroke="#dfe3f2" stroke-width="1.4" transform="rotate(-20 13 9)"/></svg>pivotal</span>
       <span><svg viewBox="0 0 26 18" aria-hidden="true"><circle cx="9.500" cy="9.500" r="4.600" fill="#a984ff"/><circle cx="16.500" cy="8.500" r="4.400" fill="#c3a8ff"/></svg>choice</span>
       <span><svg viewBox="0 0 26 18" aria-hidden="true"><circle cx="13" cy="9" r="8.500" fill="#2fd97a" opacity=".3"/><circle cx="13" cy="9" r="5.200" fill="#d9bd92" stroke="#7dffb4" stroke-width="1.200"/></svg>done</span>
+      <span><i class="pen" style="width:13px;text-align:center;font-size:15px;line-height:1">✎</i>your changes</span>
     </div>
     <div class="two">
       <h3>White or light green?</h3>
       <p><i class="dot" style="background:var(--pend)"></i><span><b>White</b> = new, you never approved it.</span></p>
       <p><i class="dot" style="background:var(--aff)"></i><span><b>Light green</b> = you approved it before; something it depends on changed, so it comes back for a second look.</span></p>
       <p class="ex"><span>Example: you approved “Expiry on the row”. Then the lifetime it depends on changed from 7 days to 72 hours. Its own sentence is unchanged, so it comes back light green for a second look.</span></p>
-      <p><i class="dot rejected"></i><span>What depends on a rejected decision is removed, not turned light green.</span></p>
+      <p><i class="dot gone"></i><span>What depends on a rejected decision <b>may be removed</b>, not turned light green: its moon turns dark, and its card says what it depends on and offers <b>Keep it</b>.</span></p>
     </div>
   </section>
 
   <!-- ================= PART 1 ================= -->
   <div class="part"><b>Part 1</b><h2>The card, piece by piece</h2></div>
-  <p class="intro">Click a moon and this card opens next to it. It has five pieces.</p>
+  <p class="intro">Click a moon and this card opens next to it. It has six pieces.</p>
 
   <div class="stage">
     <div class="card big">
@@ -254,28 +290,35 @@
       <div class="pc l">
         <div class="acts"><button tabindex="-1">Approve</button><button tabindex="-1">Needs details</button><button tabindex="-1">Reject</button></div>
         <b class="n">3</b>
-        <aside class="cap down">
+        <aside class="cap down c3">
           <h3>The three buttons</h3>
           <p><b class="w-ok">Approve</b>: you agree. The moon turns green.</p>
           <p><b class="w-gold">Needs details</b>: you want more before deciding. The decision stays.</p>
-          <p><b class="w-rej">Reject</b>: it, and everything that depends on it, is removed next round.</p>
-          <p>Done closes the card.</p>
+          <p><b class="w-rej">Reject</b>: you say no. What depends on it <b>may be removed</b>.</p>
         </aside>
       </div>
 
       <div class="pc r">
         <textarea rows="1" readonly tabindex="-1" aria-label="Comment" placeholder="Write a comment, with or without a button"></textarea>
         <b class="n">4</b>
-        <aside class="cap up low">
+        <aside class="cap up">
           <h3>The comment</h3>
           <p>Always there. Write anything, with or without a button. It goes back to the agents.</p>
-          <p>Press Enter to finish; the card closes.</p>
         </aside>
       </div>
 
-      <div class="pc r">
-        <nav class="tabs"><button tabindex="-1">Why</button><button tabindex="-1">This round<em>•</em></button><button tabindex="-1">Links <em>3</em></button></nav>
+      <div class="pc r done5">
+        <div class="fin"><button class="donebtn" tabindex="-1">Done ↵</button></div>
         <b class="n">5</b>
+        <aside class="cap down">
+          <h3>Done</h3>
+          <p>Closes the card. Enter does the same; Shift + Enter makes a new line.</p>
+        </aside>
+      </div>
+
+      <div class="pc l">
+        <nav class="tabs"><button tabindex="-1">Why</button><button tabindex="-1">What changed<em>•</em></button><button tabindex="-1">Links <em>3</em></button></nav>
+        <b class="n">6</b>
         <aside class="cap down">
           <h3>The three tabs</h3>
           <p>Closed until you click one. Each opens more reading, shown below.</p>
@@ -294,20 +337,22 @@
         <p class="st">POST /invitations/accept takes the token in the body, not in the address.</p>
         <div class="acts"><button tabindex="-1">Approve</button><button tabindex="-1">Needs details</button><button tabindex="-1">Reject</button></div>
         <textarea rows="1" readonly tabindex="-1" aria-label="Comment" placeholder="Write a comment, with or without a button"></textarea>
-        <nav class="tabs"><button class="on" tabindex="-1">Why</button><button tabindex="-1">This round<em>•</em></button><button tabindex="-1">Links <em>3</em></button></nav>
+        <div class="fin"><button class="donebtn" tabindex="-1">Done ↵</button></div>
+        <nav class="tabs"><button class="on" tabindex="-1">Why</button><button tabindex="-1">What changed<em>•</em></button><button tabindex="-1">Links <em>3</em></button></nav>
         <div class="pane"><p>The link in the email opens a page of the site; the page then sends the token in the body. The token never appears in server logs or browser history of our API.</p></div>
       </div>
     </figure>
 
     <figure>
-      <figcaption><h3>Tab “This round”</h3><p>What the agents changed, their answer to your last comment, and the earlier wording, crossed out.</p></figcaption>
+      <figcaption><h3>Tab “What changed”</h3><p>What the agents changed, their answer to your last comment, and the earlier wording, crossed out.</p></figcaption>
       <div class="card">
         <button class="x" tabindex="-1" aria-hidden="true">×</button>
         <p class="meta"><span class="zc">API</span><i class="dot" style="background:#fff"></i>waiting for you · pivotal</p>
         <p class="st">POST /invitations/accept takes the token in the body, not in the address.</p>
         <div class="acts"><button tabindex="-1">Approve</button><button tabindex="-1">Needs details</button><button tabindex="-1">Reject</button></div>
         <textarea rows="1" readonly tabindex="-1" aria-label="Comment" placeholder="Write a comment, with or without a button"></textarea>
-        <nav class="tabs"><button tabindex="-1">Why</button><button class="on" tabindex="-1">This round<em>•</em></button><button tabindex="-1">Links <em>3</em></button></nav>
+        <div class="fin"><button class="donebtn" tabindex="-1">Done ↵</button></div>
+        <nav class="tabs"><button tabindex="-1">Why</button><button class="on" tabindex="-1">What changed<em>•</em></button><button tabindex="-1">Links <em>3</em></button></nav>
         <div class="pane">
           <p><span class="k">changed</span>The route changed from a GET with the token in the address to a POST with the token in the body.</p>
           <p><span class="k">Answer to your comment</span>You asked why the token was in the address. It should not have been: addresses are written to logs. It is now in the body.</p>
@@ -324,7 +369,8 @@
         <p class="st">POST /invitations/accept takes the token in the body, not in the address.</p>
         <div class="acts"><button tabindex="-1">Approve</button><button tabindex="-1">Needs details</button><button tabindex="-1">Reject</button></div>
         <textarea rows="1" readonly tabindex="-1" aria-label="Comment" placeholder="Write a comment, with or without a button"></textarea>
-        <nav class="tabs"><button tabindex="-1">Why</button><button tabindex="-1">This round<em>•</em></button><button class="on" tabindex="-1">Links <em>3</em></button></nav>
+        <div class="fin"><button class="donebtn" tabindex="-1">Done ↵</button></div>
+        <nav class="tabs"><button tabindex="-1">Why</button><button tabindex="-1">What changed<em>•</em></button><button class="on" tabindex="-1">Links <em>3</em></button></nav>
         <div class="pane"><div class="cols">
           <div><span class="k">Depends on</span>
             <button class="chip" tabindex="-1"><span class="zc"><i class="dot" style="background:#2fd97a"></i>API</span>Create route</button>
@@ -350,7 +396,22 @@
         </div>
         <div class="acts"><button tabindex="-1">Needs details</button><button tabindex="-1">Reject</button></div>
         <textarea rows="1" readonly tabindex="-1" aria-label="Comment" placeholder="Write a comment, with or without a button"></textarea>
-        <nav class="tabs"><button tabindex="-1">Why</button><button tabindex="-1">This round<em>•</em></button><button tabindex="-1">Links <em>1</em></button></nav>
+        <div class="fin"><button class="donebtn" tabindex="-1">Done ↵</button></div>
+        <nav class="tabs"><button tabindex="-1">Why</button><button tabindex="-1">What changed<em>•</em></button><button tabindex="-1">Links <em>1</em></button></nav>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption><h3>May be removed</h3><p>Say you rejected “One-time token”. “Accept route” depends on it, so its moon turns dark and its card says why. <b>Keep it</b> replaces Approve: it asks the agents to keep the decision anyway.</p></figcaption>
+      <div class="card">
+        <button class="x" tabindex="-1" aria-hidden="true">×</button>
+        <p class="meta"><span class="zc">API</span><i class="dot gone"></i>may be removed · pivotal</p>
+        <p class="st">POST /invitations/accept takes the token in the body, not in the address.</p>
+        <p class="pulled">It depends on <span class="chip"><span class="zc"><i class="dot rejected"></i>Security</span>One-time token</span>, which you rejected. The agents will likely remove it.</p>
+        <div class="acts"><button tabindex="-1">Keep it</button><button tabindex="-1">Needs details</button><button tabindex="-1">Reject</button></div>
+        <textarea rows="1" readonly tabindex="-1" aria-label="Comment" placeholder="Write a comment, with or without a button"></textarea>
+        <div class="fin"><button class="donebtn" tabindex="-1">Done ↵</button></div>
+        <nav class="tabs"><button tabindex="-1">Why</button><button tabindex="-1">What changed<em>•</em></button><button tabindex="-1">Links <em>3</em></button></nav>
       </div>
     </figure>
   </div>
@@ -360,36 +421,75 @@
   <p class="intro">The closer you come, the more words you get. Under each drawing: the exact words on screen.</p>
 
   <section class="row">
+    <h3>Rounds, and your changes</h3>
+    <p class="eg">Example: the design is at round 4.</p>
+    <ol class="strip rnd">
+      <li class="step">
+        <span class="dist"><b class="no">1</b>Click a round</span>
+        <div class="mini"><span class="rb"><span class="c">Rounds</span><b>1</b><b>2</b><b>3</b><b class="view">4</b><small>latest</small></span></div>
+        <div class="see"><span class="t-title">Round 4, as it arrived · frozen</span></div>
+        <p class="note">Rounds 1 to 4 are frozen: each is shown as it arrived. Nothing can be marked there.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">2</b>Work in current changes</span>
+        <div class="mini"><span class="padb"><i class="pen" style="color:inherit">✎</i> Current changes<small>2 marks</small></span></div>
+        <div class="see"><span class="t-title"><i class="pen">✎</i> Current changes on round 4</span></div>
+        <p class="note">Your scratchpad on the latest round, marked with a pencil. It is not a round. You approve, reject, choose and comment here; nothing reaches the agents yet.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">3</b>Send changes</span>
+        <div class="mini"><span class="padb send"><i class="pen" style="color:inherit">✎</i> Send changes →<small>1 approved · 1 comment</small></span></div>
+        <div class="see"><span class="t-title"><i class="pen">✎</i> Changes sent ✓</span><span class="t-st">waiting for round 5</span></div>
+        <p class="note">Now the agents get your marks. Round 5 is what comes back.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="row">
     <h3>The feature is the sun</h3>
-    <p class="eg">Example: “Team invitations by email”, round 4.</p>
+    <p class="eg">Example: “Team invitations by email”. In current changes you approved one decision and wrote one comment.</p>
     <ol class="strip sun">
       <li class="step">
         <span class="dist"><b class="no">1</b>From far away</span>
         <svg width="150" height="140" viewBox="0 -20 150 140" aria-hidden="true">
           <circle cx="75" cy="50" r="42" fill="#ff9d2e" filter="url(#glow)" opacity=".55"/><circle cx="75" cy="50" r="40" fill="url(#sun)"/>
-          <circle cx="75" cy="50" r="51" fill="none" stroke="rgba(3,4,12,.55)" stroke-width="5"/><circle cx="75" cy="50" r="51" fill="none" stroke="#2fd97a" stroke-width="5" pathLength="18" stroke-dasharray="9.7 18" stroke-dashoffset="-0.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#c9f59b" stroke-width="5" pathLength="18" stroke-dasharray="1.7 18" stroke-dashoffset="-10.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#fff" stroke-width="5" pathLength="18" stroke-dasharray="4.7 18" stroke-dashoffset="-12.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#a984ff" stroke-width="5" pathLength="18" stroke-dasharray="0.7 18" stroke-dashoffset="-17.15" transform="rotate(-90 75 50)"/>
+          <circle cx="75" cy="50" r="51" fill="none" stroke="rgba(3,4,12,.55)" stroke-width="5"/><circle cx="75" cy="50" r="51" fill="none" stroke="#2fd97a" stroke-width="5" pathLength="18" stroke-dasharray="10.7 18" stroke-dashoffset="-0.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#c9f59b" stroke-width="5" pathLength="18" stroke-dasharray="0.7 18" stroke-dashoffset="-11.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#fff" stroke-width="5" pathLength="18" stroke-dasharray="4.7 18" stroke-dashoffset="-12.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#a984ff" stroke-width="5" pathLength="18" stroke-dasharray="0.7 18" stroke-dashoffset="-17.15" transform="rotate(-90 75 50)"/>
           <text x="76" y="38" text-anchor="middle" font-size="12" font-weight="600" letter-spacing="2" fill="#3d1c02" font-family="Avenir Next, Avenir, Segoe UI, sans-serif">ROUND</text>
           <text x="75" y="70" text-anchor="middle" font-size="32" fill="#3d1c02" font-family="Iowan Old Style, Palatino, Georgia, serif">4</text>
         </svg>
-        <div class="see"><span class="t-zone" style="color:#ffc27a;font-size:13px">Reopened</span><span class="t-wait">1 of 5 zones done</span></div>
-        <p class="note">The round number, a ring of status colours, one verdict word, and how many zones are done.</p>
+        <div class="see stack">
+          <div><span class="tag">in current changes</span><span class="t-zone" style="color:var(--gold);font-size:12.5px;letter-spacing:.2em">✎ Current changes</span><span class="t-wait">1 of 5 zones done</span><span class="t-wait" style="color:var(--soft)">2 marks of yours</span></div>
+          <div><span class="tag">in a frozen round</span><span class="t-zone" style="color:#ffc27a;font-size:12.5px;letter-spacing:.2em">Reopened</span><span class="t-wait" style="color:#ffc27a">2 back for approval</span><span class="t-wait" style="color:var(--soft)">1 of 5 zones done</span></div>
+        </div>
+        <p class="note">The round number and a ring of status colours. In current changes: the pencil, the zones done and how many marks you made. In a frozen round: one verdict word, the count behind it, and the zones done.</p>
       </li>
       <li class="step">
         <span class="dist"><b class="no">2</b>Click the sun</span>
         <svg width="220" height="140" viewBox="0 -20 220 140" aria-hidden="true">
           <circle cx="110" cy="50" r="57" fill="#2a1003" stroke="#ff8a2a" stroke-width="4"/>
-          <circle cx="110" cy="50" r="66" fill="none" stroke="rgba(3,4,12,.55)" stroke-width="5"/><circle cx="110" cy="50" r="66" fill="none" stroke="#2fd97a" stroke-width="5" pathLength="18" stroke-dasharray="9.7 18" stroke-dashoffset="-0.15" transform="rotate(-90 110 50)"/><circle cx="110" cy="50" r="66" fill="none" stroke="#c9f59b" stroke-width="5" pathLength="18" stroke-dasharray="1.7 18" stroke-dashoffset="-10.15" transform="rotate(-90 110 50)"/><circle cx="110" cy="50" r="66" fill="none" stroke="#fff" stroke-width="5" pathLength="18" stroke-dasharray="4.7 18" stroke-dashoffset="-12.15" transform="rotate(-90 110 50)"/><circle cx="110" cy="50" r="66" fill="none" stroke="#a984ff" stroke-width="5" pathLength="18" stroke-dasharray="0.7 18" stroke-dashoffset="-17.15" transform="rotate(-90 110 50)"/>
-          <rect x="80" y="5" width="60" height="3" rx="1.500" fill="#f2c877"/>
-          <text y="27" text-anchor="middle" font-size="13" font-weight="700" font-family="Avenir Next, Avenir, Segoe UI, sans-serif"><tspan x="82" fill="#2fd97a">10</tspan><tspan x="99" fill="#c9f59b">2</tspan><tspan x="112" fill="#fff">5</tspan><tspan x="125" fill="#a984ff">1</tspan><tspan x="138" fill="#ff5d5d">0</tspan></text>
-          <rect x="88" y="34" width="44" height="6" rx="3" fill="#ffc27a"/><rect x="70" y="45" width="80" height="3" rx="1.500" fill="#e6d9bb" opacity=".6"/>
-          <rect x="82" y="71.0" width="10" height="20.4" fill="#cfcac6"/><rect x="98" y="85.7" width="10" height="5.7" fill="#2fd97a"/><rect x="98" y="73.1" width="10" height="12.0" fill="#cfcac6"/><rect x="98" y="64.7" width="10" height="7.8" fill="#8d857f"/><rect x="114" y="68.9" width="10" height="22.5" fill="#2fd97a"/><rect x="114" y="64.7" width="10" height="3.6" fill="#cfcac6"/><rect x="114" y="58.4" width="10" height="5.7" fill="#8d857f"/><rect x="130" y="71.0" width="10" height="20.4" fill="#2fd97a"/><rect x="130" y="66.8" width="10" height="3.6" fill="#fff"/><rect x="130" y="62.6" width="10" height="3.6" fill="#c9f59b"/><rect x="130" y="56.3" width="10" height="5.7" fill="#8d857f"/><rect x="130" y="54.2" width="10" height="1.5" fill="#a984ff"/><circle cx="83.0" cy="97" r="1" fill="#7a6a55"/><circle cx="85.6" cy="97" r="1" fill="#7a6a55"/><circle cx="88.2" cy="97" r="1" fill="#7a6a55"/><circle cx="90.8" cy="97" r="1" fill="#7a6a55"/><circle cx="99.0" cy="97" r="1" fill="#7a6a55"/><circle cx="101.6" cy="97" r="1" fill="#7a6a55"/><circle cx="104.2" cy="97" r="1" fill="#7a6a55"/><circle cx="106.8" cy="97" r="1" fill="#7a6a55"/><circle cx="115.0" cy="97" r="1" fill="#7a6a55"/><circle cx="117.6" cy="97" r="1" fill="#2fd97a"/><circle cx="120.2" cy="97" r="1" fill="#7a6a55"/><circle cx="122.8" cy="97" r="1" fill="#7a6a55"/><circle cx="131.0" cy="97" r="1" fill="#7a6a55"/><circle cx="133.6" cy="97" r="1" fill="#2fd97a"/><circle cx="136.2" cy="97" r="1" fill="#7a6a55"/><circle cx="138.8" cy="97" r="1" fill="#7a6a55"/>
+          <circle cx="110" cy="50" r="66" fill="none" stroke="rgba(3,4,12,.55)" stroke-width="5"/><circle cx="110" cy="50" r="66" fill="none" stroke="#2fd97a" stroke-width="5" pathLength="18" stroke-dasharray="10.7 18" stroke-dashoffset="-0.15" transform="rotate(-90 110 50)"/><circle cx="110" cy="50" r="66" fill="none" stroke="#c9f59b" stroke-width="5" pathLength="18" stroke-dasharray="0.7 18" stroke-dashoffset="-11.15" transform="rotate(-90 110 50)"/><circle cx="110" cy="50" r="66" fill="none" stroke="#fff" stroke-width="5" pathLength="18" stroke-dasharray="4.7 18" stroke-dashoffset="-12.15" transform="rotate(-90 110 50)"/><circle cx="110" cy="50" r="66" fill="none" stroke="#a984ff" stroke-width="5" pathLength="18" stroke-dasharray="0.7 18" stroke-dashoffset="-17.15" transform="rotate(-90 110 50)"/>
+          <rect x="80" y="4" width="60" height="3" rx="1.500" fill="#f2c877"/>
+          <text y="24" text-anchor="middle" font-size="13" font-weight="700" font-family="Avenir Next, Avenir, Segoe UI, sans-serif"><tspan x="82" fill="#2fd97a">11</tspan><tspan x="99" fill="#c9f59b">1</tspan><tspan x="112" fill="#fff">5</tspan><tspan x="125" fill="#a984ff">1</tspan><tspan x="138" fill="#ff5d5d">0</tspan></text>
+          <rect x="84" y="31" width="24" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/><rect x="112" y="31" width="24" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/>
+          <rect x="88" y="42" width="44" height="1.500" fill="#f2c877"/>
+          <rect x="79" y="72.6" width="9" height="18.4" rx="1" fill="#5a4636"/><rect x="93" y="65.7" width="9" height="25.3" rx="1" fill="#5a4636"/><rect x="93" y="84.1" width="9" height="6.9" rx="1" fill="#2fd97a" opacity=".75"/><rect x="107" y="54.2" width="9" height="36.8" rx="1" fill="#5a4636"/><rect x="107" y="63.4" width="9" height="27.6" rx="1" fill="#2fd97a" opacity=".75"/><rect x="121" y="49.6" width="9" height="41.4" rx="1" fill="#5a4636"/><rect x="121" y="68.0" width="9" height="23.0" rx="1" fill="#2fd97a" opacity=".75"/><rect x="135" y="49.6" width="9" height="41.4" rx="1" fill="#5a4636"/><rect x="135" y="65.7" width="9" height="25.3" rx="1" fill="#2fd97a"/><rect x="133" y="92.5" width="13" height="1.500" fill="#f2c877"/><circle cx="78.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="81.2" cy="96" r=".9" fill="#7a6a55"/><circle cx="83.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="85.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="88.1" cy="96" r=".9" fill="#7a6a55"/><circle cx="92.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="95.2" cy="96" r=".9" fill="#7a6a55"/><circle cx="97.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="99.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="102.1" cy="96" r=".9" fill="#7a6a55"/><circle cx="106.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="109.2" cy="96" r=".9" fill="#2fd97a"/><circle cx="111.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="113.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="116.1" cy="96" r=".9" fill="#7a6a55"/><circle cx="120.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="123.2" cy="96" r=".9" fill="#2fd97a"/><circle cx="125.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="127.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="130.1" cy="96" r=".9" fill="#7a6a55"/><circle cx="134.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="137.2" cy="96" r=".9" fill="#2fd97a"/><circle cx="139.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="141.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="144.1" cy="96" r=".9" fill="#7a6a55"/>
         </svg>
-        <div class="see">
-          <span class="t-k">Round 4 of 4 · 1 of 5 zones done</span>
-          <span class="t-counts"><span><i class="dot" style="background:var(--ok)"></i>10 approved</span><span><i class="dot" style="background:var(--aff)"></i>2 back</span><span><i class="dot" style="background:var(--pend)"></i>5 waiting</span><span><i class="dot" style="background:var(--fork)"></i>1 choice</span><span><i class="dot rejected"></i>0 rejected</span></span>
-          <span class="t-verdict" style="color:#ffc27a">Reopened</span><span class="t-st">2 approved decisions went back for approval; 4 new decisions extend the design.</span>
+        <div class="see states">
+          <div><span class="tag">in current changes</span>
+            <span class="t-k"><i class="pen">✎</i> Current changes on round 4</span>
+            <span class="t-hh">Right now</span><span class="t-counts"><span><i class="dot" style="background:var(--ok)"></i>11 approved</span><span><i class="dot" style="background:var(--aff)"></i>1 back</span><span><i class="dot" style="background:var(--pend)"></i>5 waiting</span><span><i class="dot" style="background:var(--fork)"></i>1 choice</span><span><i class="dot rejected"></i>0 rejected</span></span>
+            <span class="t-hh">Your marks so far</span><span class="t-row"><span class="pill"><b style="color:#2fd97a">1</b>approved</span><span class="pill"><b style="color:#6fe0ff">1</b>comment</span></span>
+            <span class="t-link">Round 4 came with 8 changes ›</span>
+            <span class="t-hh">Round by round</span><span class="t-wait" style="color:var(--soft)">round 1 · 2 · 3 · 4 · <b class="pen">✎ current</b></span><span class="t-counts" style="margin-top:4px"><span><i class="sq ok"></i>approved</span><span><i class="sq"></i>not approved yet</span></span>
+          </div>
+          <div><span class="tag">in a frozen round</span>
+            <span class="t-k">Round 4, as it arrived</span>
+            <span class="t-hh">As it arrived</span><span class="t-counts"><span><i class="dot" style="background:var(--ok)"></i>10 approved</span><span><i class="dot" style="background:var(--aff)"></i>2 back</span><span><i class="dot" style="background:var(--pend)"></i>5 waiting</span><span><i class="dot" style="background:var(--fork)"></i>1 choice</span><span><i class="dot rejected"></i>0 rejected</span></span>
+            <span class="t-hh">Round 4 came with</span><span class="t-verdict" style="color:#ffc27a;margin-top:2px">Reopened</span><span class="t-row"><span class="pill"><b style="color:#fff">4</b>new</span><span class="pill"><b style="color:#f2c877">2</b>changed</span><span class="pill"><b style="color:#c9f59b">2</b>back for approval</span><span class="pill"><b style="color:#c9a9a9">2</b>removed</span></span>
+            <span class="t-hh">Round by round</span><span class="t-wait" style="color:var(--soft)">round 1 · 2 · 3 · <b class="pen">4</b></span><span class="t-counts" style="margin-top:4px"><span><i class="sq ok"></i>approved</span><span><i class="sq"></i>not approved yet</span></span>
+          </div>
         </div>
-        <p class="note">It opens. Counts per status, the verdict with its reason in one sentence, one bar per round, and dots for the zones done.</p>
+        <p class="note">It opens. No sentences, only counts, chips and bars. One bar per round: its full height is all the decisions, the green part is what is approved; the dots under it are the zones done. Current changes add one last bar, “✎ current”.</p>
       </li>
     </ol>
   </section>
@@ -410,7 +510,7 @@
           <circle cx="126" cy="54" r="2.600" fill="#2fd97a"/><circle cx="172" cy="43" r="2" fill="#2fd97a"/><circle cx="160" cy="65" r="2" fill="#2fd97a"/>
         </svg>
         <div class="see pair"><span><span class="t-zone">API</span><span class="t-wait">3 waiting for you</span></span><span><span class="t-zone">Email</span><span class="t-wait" style="color:#5fe69c;font-weight:600">done</span></span></div>
-        <p class="note">Its name, and how many decisions wait for you. A done zone says <b>done</b> and has a green glow.</p>
+        <p class="note">Its name, and how many decisions wait for you. A done zone says <b>done</b> and has a green glow. In a frozen round it says how many decisions it has: “5 decisions”.</p>
       </li>
       <li class="step">
         <span class="dist"><b class="no">2</b>Fly to the planet</span>
@@ -434,26 +534,26 @@
         <span class="dist"><b class="no">3</b>Click the planet</span>
         <svg width="220" height="140" viewBox="0 -20 220 140" aria-hidden="true">
           <circle cx="110" cy="50" r="65" fill="#080b1a" stroke="#3f7fa8" stroke-width="5"/>
-          <rect x="92" y="-3" width="36" height="3" rx="1.500" fill="#f2c877"/><rect x="98" y="4" width="24" height="5" rx="2.500" fill="#f4efe2"/>
-          <text y="25" text-anchor="middle" font-size="13" font-weight="700" font-family="Avenir Next, Avenir, Segoe UI, sans-serif"><tspan x="96" fill="#2fd97a">2</tspan><tspan x="110" fill="#fff">2</tspan><tspan x="124" fill="#a984ff">1</tspan></text>
-          <rect x="90" y="30" width="40" height="5" rx="2.500" fill="#fff1d2"/><rect x="72" y="39" width="76" height="3" rx="1.500" fill="#c9cde0" opacity=".6"/>
-          <rect x="85" y="53.6" width="9" height="13.8" fill="#cfcac6"/><rect x="99" y="53.6" width="9" height="13.8" fill="#cfcac6"/><rect x="113" y="60.8" width="9" height="6.6" fill="#2fd97a"/><rect x="113" y="53.6" width="9" height="6.6" fill="#cfcac6"/><rect x="127" y="60.8" width="9" height="6.6" fill="#2fd97a"/><rect x="127" y="57.2" width="9" height="3.0" fill="#fff"/><rect x="127" y="53.6" width="9" height="3.0" fill="#8d857f"/><rect x="127" y="50.0" width="9" height="3.0" fill="#a984ff"/>
-          <rect x="62" y="73" width="24" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/><rect x="89" y="73" width="24" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/><rect x="116" y="73" width="24" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/><rect x="145" y="77" width="15" height="1.500" fill="#f2c877"/>
-          <rect x="77" y="83" width="20" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/><rect x="100" y="83" width="20" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/><rect x="123" y="83" width="20" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/>
-          <rect x="100" y="93" width="20" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/>
-          <rect x="88" y="102" width="44" height="7" rx="3" fill="rgba(0,0,0,.5)" stroke="rgba(255,255,255,.3)"/>
+          <rect x="92" y="-5" width="36" height="3" rx="1.500" fill="#f2c877"/><rect x="96" y="2" width="24" height="5" rx="2.500" fill="#f4efe2"/><rect x="124" y="2" width="13" height="5" rx="1.500" fill="#8ea2ff"/>
+          <text y="23" text-anchor="middle" font-size="13" font-weight="700" font-family="Avenir Next, Avenir, Segoe UI, sans-serif"><tspan x="96" fill="#2fd97a">2</tspan><tspan x="110" fill="#fff">2</tspan><tspan x="124" fill="#a984ff">1</tspan></text>
+          <rect x="88" y="29" width="44" height="1.500" fill="#f2c877"/>
+          <rect x="80" y="53.2" width="8" height="10.8" rx="1" fill="#3a3f52"/><rect x="93" y="53.2" width="8" height="10.8" rx="1" fill="#3a3f52"/><rect x="106" y="47.8" width="8" height="16.2" rx="1" fill="#3a3f52"/><rect x="106" y="53.2" width="8" height="10.8" rx="1" fill="#2fd97a" opacity=".75"/><rect x="119" y="37.0" width="8" height="27.0" rx="1" fill="#3a3f52"/><rect x="119" y="53.2" width="8" height="10.8" rx="1" fill="#2fd97a" opacity=".75"/><rect x="132" y="37.0" width="8" height="27.0" rx="1" fill="#3a3f52"/><rect x="132" y="53.2" width="8" height="10.8" rx="1" fill="#2fd97a"/><rect x="130" y="65.5" width="12" height="1.500" fill="#f2c877"/><circle cx="84" cy="68.500" r=".9" fill="#5d6480"/><circle cx="97" cy="68.500" r=".9" fill="#5d6480"/><circle cx="110" cy="68.500" r=".9" fill="#5d6480"/><circle cx="123" cy="68.500" r=".9" fill="#5d6480"/><circle cx="136" cy="68.500" r=".9" fill="#5d6480"/>
+          <rect x="64" y="73" width="22" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/><rect x="89" y="73" width="22" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/><rect x="114" y="73" width="22" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/><rect x="141" y="77" width="15" height="1.500" fill="#f2c877"/>
+          <rect x="66" y="84" width="18" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/><rect x="87" y="84" width="18" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/><rect x="76" y="92" width="18" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/><rect x="130" y="84" width="18" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/>
+          <rect x="84" y="102" width="36" height="7" rx="3" fill="rgba(0,0,0,.5)" stroke="rgba(255,255,255,.3)"/><rect x="123" y="102" width="13" height="7" rx="3.500" fill="none" stroke="rgba(242,200,119,.6)"/>
         </svg>
         <div class="see">
           <span class="t-k">In process</span>
-          <span class="t-zone">API</span>
-          <span class="t-counts"><span><i class="dot" style="background:var(--ok)"></i>2 approved</span><span><i class="dot" style="background:var(--pend)"></i>2 waiting</span><span><i class="dot" style="background:var(--fork)"></i>1 choice</span></span>
-          <span class="t-verdict">Growing</span><span class="t-st">Nothing newly approved, nothing reopened; 2 new decisions extend the zone.</span>
-          <span class="t-row"><i>Waiting for you</i><span class="pill"><i class="dot" style="background:#fff"></i>Accept route</span><span class="pill"><i class="dot" style="background:#a984ff"></i>How many per call?</span><span class="pill"><i class="dot" style="background:#fff"></i>Resend route</span><span class="walk">walk them ›</span></span>
+          <span class="t-row" style="margin-top:2px"><span class="t-zone">API</span><span class="prop">proposed</span><span style="color:var(--muted)">rename</span></span>
+          <span class="t-hh">Right now</span><span class="t-counts"><span><i class="dot" style="background:var(--ok)"></i>2 approved</span><span><i class="dot" style="background:var(--pend)"></i>2 waiting</span><span><i class="dot" style="background:var(--fork)"></i>1 choice</span></span>
+          <span class="t-link">Round 4 came with 3 changes ›</span>
+          <span class="t-hh">Round by round</span><span class="t-wait" style="color:var(--soft)">round 1 · 2 · 3 · 4 · <b class="pen">✎ current</b></span>
+          <span class="t-hh">Waiting for you</span><span class="t-row"><span class="pill"><i class="dot" style="background:#fff"></i>Accept route</span><span class="pill"><i class="dot" style="background:#a984ff"></i>How many per call?</span><span class="pill"><i class="dot" style="background:#fff"></i>Resend route</span><span class="walk">walk them ›</span></span>
           <span class="t-row"><i>Needs</i><span class="pill"><i class="dot" style="background:#c9744f"></i>Database</span><span class="pill"><i class="dot" style="background:#5f86c9"></i>Security</span><span class="pill"><i class="dot" style="background:#c9955c"></i>Email</span></span>
           <span class="t-row"><i>Needed by</i><span class="pill"><i class="dot" style="background:#3f9fc0"></i>Site</span></span>
-          <span class="t-field">Say something about this zone…</span>
+          <span class="t-row" style="flex-wrap:nowrap;gap:8px"><span class="t-field" style="flex:1;margin:0">Say something about this zone…</span><span class="donebtn">Done ↵</span></span>
         </div>
-        <p class="note">It opens like the sun: its state, counts, a one-line verdict, one bar per round, what waits for you with <b>walk them</b>, the zones it needs and that need it, and a comment field for the zone.</p>
+        <p class="note">It opens like the sun: its state, its name with a small rename control, counts, <b>Your marks so far</b> when there are any, one bar per round, what waits for you with <b>walk them</b>, the zones it needs and that need it, and a comment for the zone with <b>Done</b>. In a frozen round it shows the verdict word and what the zone came with (“Growing”, “2 new”, “1 changed”) instead of the waiting list and the comment.</p>
       </li>
     </ol>
   </section>
@@ -480,7 +580,7 @@
           <circle cx="75" cy="50" r="13" fill="#fff" filter="url(#glow)" opacity="0.6"/><ellipse cx="75" cy="50" rx="27.3" ry="8.1" fill="none" stroke="#fff" stroke-width="2.6" transform="rotate(-20 75 50)"/><circle cx="75" cy="50" r="13" fill="#fff"/><circle cx="75" cy="50" r="13" fill="url(#shade)"/><path d="M47.7 50A27.3 8.1 0 0 0 102.3 50" fill="none" stroke="#fff" stroke-width="2.6" transform="rotate(-20 75 50)"/>
         </svg>
         <div class="see"><span class="t-title">Accept route</span></div>
-        <p class="note">Its short title.</p>
+        <p class="note">Its short title. A mark never replaces the title: words such as <b>rejected · 4 may go with it</b> or <b>kept by you</b> are added under it.</p>
       </li>
       <li class="step">
         <span class="dist"><b class="no">3</b>Zoom in close</span>
@@ -494,13 +594,13 @@
         <span class="dist"><b class="no">4</b>Click the moon</span>
         <svg width="150" height="100" viewBox="0 0 150 100" aria-hidden="true">
           <ellipse cx="24" cy="50" rx="18.9" ry="5.6" fill="none" stroke="#fff" stroke-width="1.8" transform="rotate(-20 24 50)"/><circle cx="24" cy="50" r="9" fill="#fff"/><circle cx="24" cy="50" r="9" fill="url(#shade)"/><path d="M5.100000000000001 50A18.9 5.6 0 0 0 42.9 50" fill="none" stroke="#fff" stroke-width="1.8" transform="rotate(-20 24 50)"/>
-          <rect x="48" y="14" width="92" height="72" rx="8" fill="rgba(9,12,28,.9)" stroke="rgba(242,200,119,.5)"/>
+          <rect x="48" y="12" width="92" height="78" rx="8" fill="rgba(9,12,28,.9)" stroke="rgba(242,200,119,.5)"/>
           <circle cx="58" cy="25" r="2.500" fill="#fff"/><rect x="64" y="23" width="34" height="4" rx="2" fill="#8f98b6"/>
           <rect x="56" y="33" width="76" height="5" rx="2.500" fill="#f4efe2"/><rect x="56" y="42" width="52" height="5" rx="2.500" fill="#f4efe2"/>
           <rect x="56" y="54" width="23" height="10" rx="3" fill="none" stroke="rgba(255,255,255,.4)"/><rect x="82.500" y="54" width="23" height="10" rx="3" fill="none" stroke="rgba(255,255,255,.4)"/><rect x="109" y="54" width="23" height="10" rx="3" fill="none" stroke="rgba(255,255,255,.4)"/>
-          <rect x="56" y="69" width="76" height="9" rx="3" fill="rgba(0,0,0,.5)" stroke="rgba(255,255,255,.25)"/>
+          <rect x="56" y="68" width="76" height="8" rx="3" fill="rgba(0,0,0,.5)" stroke="rgba(255,255,255,.25)"/><rect x="113" y="79.500" width="19" height="6" rx="3" fill="none" stroke="rgba(242,200,119,.6)"/>
         </svg>
-        <div class="see"><span class="t-title">The card</span><span class="t-st">Top line, sentence, three buttons, comment.</span></div>
+        <div class="see"><span class="t-title">The card</span><span class="t-st">Top line, sentence, three buttons, comment, Done.</span></div>
         <p class="note">Opens next to the moon. Here you answer.</p>
       </li>
       <li class="step">
@@ -514,7 +614,7 @@
           <rect x="60" y="54" width="24" height="4" rx="2" fill="#8f98b6"/><rect x="91" y="54" width="16" height="4" rx="2" fill="#8f98b6"/>
           <rect x="37" y="69" width="76" height="4" rx="2" fill="#c9cde0"/><rect x="37" y="77" width="70" height="4" rx="2" fill="#c9cde0"/><rect x="37" y="85" width="44" height="4" rx="2" fill="#c9cde0"/>
         </svg>
-        <div class="see"><span class="t-title">Why · This round · Links</span></div>
+        <div class="see"><span class="t-title">Why · What changed · Links</span></div>
         <p class="note">The rest: the reason, what changed, and what it connects to.</p>
       </li>
     </ol>
