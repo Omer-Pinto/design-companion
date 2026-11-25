@@ -8,7 +8,7 @@ A website that shows the design of a feature as a map of zones and decisions, so
 
 - `docs/design-brief.md`: the decision document. Every decision is one numbered line, tagged ruled, proposed or open. It is the truth for what cannot be seen: process, JSON, rules across rounds.
 - The lead mock is the truth for what is seen and clicked. The owner judges by looking at it, not by reading. Parts D and E of the document are a checklist of what the mock must show.
-- `docs/mocks/`: the mocks. The lead look is the solar system (`mock-12-solar-system.html`, with `mock-11` and `mock-8` before it); the backup is the night plant (`mock-9-night-plant.html`). Earlier mocks are superseded.
+- `docs/mocks/`: the mock, `mock-12-solar-system.html` (solar system), its sample data, and `card-explained.html`. Earlier mocks are not kept in git.
 - `docs/original_idea/`: the first notes, written with ChatGPT. About 85% right. Do not design from its mock.
 
 ## Keeping it in one place
@@ -16,7 +16,6 @@ A website that shows the design of a feature as a map of zones and decisions, so
 - There is one decision document. Do not write a second one, a spec beside it, or a summary file. A new or changed decision edits its line in `docs/design-brief.md`.
 - When a mock shows something that is not in the document, add the line as proposed and tell the owner.
 - After any change to the lead mock, check it against parts D and E line by line and fix whichever is wrong the same day.
-- Do not edit a mock the owner keeps as a backup; make a new numbered file.
 
 ## Rules of the design
 

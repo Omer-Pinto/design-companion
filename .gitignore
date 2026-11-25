@@ -1,0 +1,5 @@
+# earlier mocks, kept on disk only
+docs/mocks/mock-[1-9]-*.html
+docs/mocks/mock-11-*.html
+docs/mocks/shared.css
+docs/mocks/shared.js

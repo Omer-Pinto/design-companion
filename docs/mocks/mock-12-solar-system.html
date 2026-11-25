@@ -114,7 +114,16 @@
   .stop:hover b { border-color: var(--gold); color: var(--ink); }
   .stop.view b { background: var(--gold); color: #1c1403; border-color: var(--gold); font-weight: 700; }
   .stop.cur b { box-shadow: 0 0 0 3px rgba(242, 200, 119, .25); }
-  .stop small { font-size: 11px; color: var(--gold); margin-left: 6px; letter-spacing: .04em; }
+  .stop small { font-size: 11.5px; color: var(--gold); margin-left: 7px; letter-spacing: .04em; }
+  .mid { display: flex; align-items: center; gap: 12px; }
+  #pad { border: 1px dashed var(--gold); border-radius: 10px; background: rgba(40, 28, 6, .88); padding: 7px 13px 7px 10px; font-size: 13px; white-space: nowrap; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #pad:hover { background: rgba(242, 200, 119, .18); }
+  #pad.on { border-style: solid; background: var(--gold); color: #1c1403; font-weight: 600; }
+  #pad small { margin-left: 7px; font-size: 11.5px; opacity: .8; font-weight: 500; }
+  .pen { color: var(--gold); font-style: normal; font-weight: 400; margin-right: 5px; }
+  #pad.on .pen, .btn.main .pen { color: inherit; }
+  #key .pen { width: 26px; text-align: center; margin: 0; font-size: 15px; }
+  .camew { margin-top: -4px; }
   #slack { justify-self: end; display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--soft); background: rgba(9, 12, 28, .6); border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
   .pips { display: inline-flex; gap: 3px; }
   .pips button { width: 19px; height: 19px; border-radius: 50%; border: 1px solid rgba(242, 200, 119, .5); background: none; padding: 0; font: 600 10.5px var(--mono); color: var(--muted); }
@@ -132,8 +141,7 @@
   #help .wide { grid-column: 1 / -1; margin-top: 5px; padding-top: 7px; border-top: 1px solid rgba(255, 255, 255, .1); }
   #draft { font-size: 12px; color: var(--muted); }
   #pop .row2 { display: flex; gap: 8px; margin-top: 12px; }
-  .yours { margin: -6px 0 0; font-size: 12.5px; color: #b9b3a3; max-width: 420px; }
-  .zs .yours { color: var(--muted); }
+
   #set { right: 22px; width: 340px; font-size: 13px; }
   #set .row { margin: 11px 0 0; }
   #set .row > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 5px; }
@@ -169,10 +177,16 @@
   .meta { margin: 0 26px 6px 0; font-size: 12px; color: var(--soft); display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
   .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
   .dot.rejected { background: #000 !important; box-shadow: 0 0 0 2px var(--rej); }
+  .dot.gone { background: #5a2f38 !important; box-shadow: 0 0 0 1.5px #7a4450; }
+  .acts button:disabled, .opt:disabled { opacity: .35; cursor: default; }
+  .pulled { margin: -4px 0 10px; font-size: 13px; color: #d9a3a3; line-height: 1.9; }
+  .pulled .chip { display: inline-block; width: auto; margin: 0 2px; padding: 2px 8px; vertical-align: baseline; line-height: 1.3; color: var(--ink); }
+  .pulled .chip .zc { display: inline-flex; margin-right: 6px; }
   .st { margin: 0 0 12px; font: 400 17.5px/1.35 var(--serif); }
   .acts { display: flex; gap: 6px; margin-bottom: 8px; }
   .acts button, .opt { flex: 1; border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .05); border-radius: 9px; padding: 7px 4px; font-size: 13px; transition: all .15s; }
   .acts button:hover, .opt:hover { border-color: rgba(255, 255, 255, .45); }
+  .acts .on[data-mark=keep] { background: #dfe3f2; border-color: #dfe3f2; color: #10142a; font-weight: 600; }
   .acts .on[data-mark=approve] { background: var(--ok); border-color: var(--ok); color: #04210f; font-weight: 600; }
   .acts .on[data-mark=needs_details] { background: var(--gold); border-color: var(--gold); color: #1c1403; font-weight: 600; }
   .acts .on[data-mark=reject] { background: var(--rej); border-color: var(--rej); color: #2a0505; font-weight: 600; }
@@ -220,15 +234,20 @@
   .bar .ok { fill: var(--ok); }
   .bar:not(.cur) .all, .bar:not(.cur) .ok { opacity: .72; }
   .ss .bar .n { opacity: 0; transition: opacity .15s; }
-  .ss .bar.cur .n, .ss .bar:hover .n { opacity: 1; }
+  .ss .bar:hover .n { opacity: 1; }
+  .hh2 { margin: -3px 0 6px; font-size: 11.5px; color: #a9a294; }
+  .zs .hh2 { color: var(--muted); }
+  .krow { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; pointer-events: auto; }
+  .krow .kind b { font-weight: 700; }
+  #pop .sub2 { margin: -3px 0 6px; font-size: 12px; color: var(--muted); }
+  .hh { margin: 0 0 5px; font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: #a9a294; }
+  .zs .hh { color: var(--muted); }
   .ss .bar .n b { fill: var(--ok); }
-  .ss .bar .lost { fill: var(--rej); font-weight: 700; }
   .lg { display: flex; justify-content: center; gap: 14px; margin: 7px 0 0; font-size: 11px; color: #b9b3a3; }
   .lg span { display: inline-flex; align-items: center; gap: 5px; }
   .lg i { width: 9px; height: 9px; border-radius: 2px; background: rgba(255, 255, 255, .22); }
   .lg i.ok { background: var(--ok); }
-  .lg i.lost { width: 0; height: 0; border-radius: 0; background: none; border: 4.5px solid transparent; border-top: 7px solid var(--rej); border-bottom: 0; }
-  .zs { color: #eef0ff; gap: 13px; }
+  .zs { color: #eef0ff; gap: 11px; }
   .zs .k.done { color: var(--ok); }
   .zs .nums { gap: 14px; }
   .zs .nums b { font-size: 26px; }
@@ -273,10 +292,10 @@
     <button id="home" class="btn" data-act="home" hidden></button>
   </div>
   <div class="tools">
-    <label class="sw"><input type="checkbox" id="tr"><i></i>This round</label>
+    <label class="sw"><input type="checkbox" id="tr"><i></i><span id="trl">New in this round</span></label>
     <button id="undo" class="btn" data-act="undo" title="Ctrl/Cmd + Z">Undo</button>
     <span id="draft" hidden>draft saved</span>
-    <button id="save" class="btn main" data-act="save"><span id="savet">Send reply to agents →</span><small id="cnt"></small></button>
+    <button id="save" class="btn main" data-act="save"><span id="savet">✎ Send changes →</span><small id="cnt"></small></button>
   </div>
 </header>
 <div id="find" role="search">
@@ -300,6 +319,7 @@
   <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="5" fill="#c9f59b"/></svg>back for approval</span>
   <span><svg viewBox="0 0 26 18"><circle cx="9.5" cy="9.5" r="4.6" fill="#a984ff"/><circle cx="16.5" cy="8.5" r="4.4" fill="#c3a8ff"/></svg>your choice</span>
   <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="8.5" fill="none" stroke="#ff5d5d" stroke-width="2.4" stroke-dasharray="7 3" opacity=".8"/><circle cx="13" cy="9" r="5.4" fill="#000" stroke="#ffe2b8" stroke-width="1.3"/></svg>rejected</span>
+  <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="5" fill="#5a2f38" stroke="#7a4450" stroke-width="1.2"/></svg>may be removed</span>
   <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="8.5" fill="#2fd97a" opacity=".3"/><circle cx="13" cy="9" r="5.2" fill="#d9bd92" stroke="#7dffb4" stroke-width="1.2"/></svg>done</span>
   <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="4.6" fill="#dfe3f2"/><ellipse cx="13" cy="9" rx="10.5" ry="3.2" fill="none" stroke="#dfe3f2" stroke-width="1.4" transform="rotate(-20 13 9)"/></svg>pivotal</span>
   <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="4" fill="#dfe3f2"/></svg>ordinary</span>
@@ -307,13 +327,14 @@
   <span><svg viewBox="0 0 26 18"><path d="M3 12Q13 -1 23 12" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".35"/><circle cx="21.5" cy="10.5" r="3.6" fill="#fff"/></svg>new this round</span>
   <span><svg viewBox="0 0 26 18"><path d="M1 9A12 9 0 0 1 25 9" fill="none" stroke="#8ea2ff" stroke-width="1.6"/><circle cx="13" cy="5" r="5" fill="#0b0f26" stroke="#8ea2ff" stroke-width="1.3"/><text x="13" y="8.2" text-anchor="middle" style="font:700 8.5px ui-monospace,Menlo,monospace;fill:#8ea2ff">2</text></svg>orbit number</span>
   <span><svg viewBox="0 0 26 18"><path d="M2 13Q12 2 21 7" fill="none" stroke="#ffb068" stroke-width="1.7"/><path d="M24 8.5l-6.5 1.6 2-5z" fill="#ffb068"/></svg>needs</span>
+  <span><i class="pen">✎</i>your changes</span>
 </div>
 <div id="help" class="sheet" hidden>
   <b>drag</b><span>turn</span><b>shift + drag</b><span>move</span><b>scroll</b><span>zoom</span><b>click</b><span>fly in; click again to open</span>
   <b>Esc</b><span>one step back</span><b>/</b><span>search</span><b>E</b><span>planet links on / off</span><b>P</b><span>percent approved on / off</span><b>Ctrl/Cmd Z</b><span>undo</span>
   <b>Enter</b><span>done; Shift + Enter: new line</span>
   <b>point</b><span>everything stops</span>
-  <span class="wide">Your marks are saved here as a draft. Nothing reaches the agents until you send.</span>
+  <span class="wide" id="hv"></span>
 </div>
 <div id="set" class="sheet" hidden></div>
 
@@ -323,7 +344,7 @@
     <button id="helpb" class="mini" data-act="help" aria-label="Controls" aria-expanded="false">?</button>
     <span class="seg">sample:<button data-sample="small">small</button>/<button data-sample="large">large</button></span>
   </div>
-  <nav id="rounds" aria-label="Rounds"></nav>
+  <div class="mid"><nav id="rounds" aria-label="Rounds"></nav><button id="pad" data-act="now"></button></div>
   <div id="slack"></div>
 </footer>
 
@@ -352,7 +373,7 @@ const COL = { approved: "#2fd97a", pending: "#ffffff", affected: "#c9f59b", fork
 const WORD = { approved: "approved", pending: "waiting for you", affected: "back for approval", fork: "your choice", rejected: "rejected" };
 const SHORT = { approved: "approved", pending: "waiting", affected: "back", fork: "choice", rejected: "rejected" };
 const CHANGE = { new: "new", changed: "changed", back_for_approval: "back for approval" };
-const MARKED = { approve: "you approved", reject: "you rejected", needs_details: "you asked for details" };
+const MARKED = { approve: "approved by you", reject: "rejected", needs_details: "you asked for details", keep: "kept by you" };
 const ORDER = ["approved", "affected", "pending", "fork", "rejected"];
 const SANS = '"Avenir Next","Avenir","Segoe UI","Helvetica Neue",sans-serif', SERIF = '"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif', MONO = 'ui-monospace,"SF Mono",Menlo,Consolas,monospace';
 const ORBC = "142,162,255", WARM = "255,176,104", NOTE = "111,224,255";
@@ -361,7 +382,10 @@ const SKIN = [["#5d7fb8", "#8eabd8", "#3f5f96"], ["#c9a36a", "#e6cb99", "#a07a45
 // far away a planet keeps its moons close (RINGC); when you fly to it they open out to their full rings (RING)
 const SUN = 70, PLANET = 24, ORB = k => 235 + 140 * k, RING = k => 56 + 29 * k, RINGC = k => 33 + 11 * k, FOCAL = 1500, SPIN = TAU / 90, YEAR = k => TAU / (150 * (1 + .5 * k));
 
-const S = { rounds: SRC.slice(), cur: SRC.length - 1, view: SRC.length - 1, focus: null, core: false, sel: null, tab: null, more: false, zmore: false, tr: false, walk: { kind: null, i: -1 }, zw: null,
+// Every round is the map as it arrived, frozen, with no marks of the human in it. What the human does now is not a round:
+// it is the working copy ("current changes"), the last round's map plus the marks, and the last stop of the strip. The next round is what comes back after sending.
+SRC.forEach(m => { m.decisions.forEach(d => (d.from_human = { mark: null, choice: null, comment: "" })); m.zones.forEach(z => (z.from_human = { mark: null, comment: "" })); });
+const S = { rounds: [...SRC, clone(SRC[SRC.length - 1])], cur: SRC.length, view: SRC.length, focus: null, core: false, sel: null, tab: null, more: false, zmore: false, tr: false, walk: { kind: null, i: -1 }, zw: null,
   hover: null, fix: null, pop: null, ask: false, json: false, undo: [], edges: true, pct: false, orbit: null, link: null, q: "", back: null, hits: false, key: false, help: false, set: false };
 const map = () => S.rounds[S.view];
 const past = () => S.view !== S.cur;
@@ -425,7 +449,8 @@ const sysR = (z, ex) => (z.rings ? mix(RINGC(z.rings - 1) + 5, RING(z.rings - 1)
 const zAng = z => T * YEAR(z.depth) + z.slot - A.z[z.id].e;
 const zPos = z => { const a = A.z[z.id], t = zAng(z); return [a.r * cos(t), 0, a.r * sin(t)]; };
 // everything that hangs under a rejected decision, in any zone
-function under(d, out = new Set()) { SC.kids[d.id].forEach(k => { if (!out.has(k.id)) { out.add(k.id); under(k, out); } }); return out; }
+// a decision you asked to keep stands, and so does what hangs only under it
+function under(d, out = new Set()) { SC.kids[d.id].forEach(k => { if (k.from_human.mark !== "keep" && !out.has(k.id)) { out.add(k.id); under(k, out); } }); return out; }
 function trimSet() { const out = new Set(); map().decisions.filter(d => look(d) === "rejected").forEach(d => under(d, out)); return out; }
 // done: the agents say the zone is complete and all of it is approved. A comment on the zone, a rejection in it, or a moon pulled out of it takes the done look away at once.
 function zDone(i, zid, raw) {
@@ -446,86 +471,93 @@ function depOrder(list) {
 const waiting = zid => { const t = trimSet(); return depOrder(SC.zby[zid].ds.filter(d => look(d) !== "approved" && look(d) !== "rejected" && !d.from_human.mark && !t.has(d.id)).sort((a, b) => SC.dec[a.id].ring - SC.dec[b.id].ring)); };
 
 // ---------- numbers for the sun and for a planet ----------
-// counts of the round as the agents sent it: the same ground the bars and the verdict stand on. Your own marks do not move them; they are told apart, in yours()
+// Two things, never blended. What the round came with: fixed (ground, verdict, bars, the far-sun line). Your marks on it: live.
+// "Right now" (stats) counts the round on screen as it looks this second, your marks included, so a count equals the moons of that colour.
+// "gone" = a decision that hangs under one you rejected and may be removed with it. Other rounds are history and are counted as the agents sent them.
+const GONE = "#b87a86";
+// the status of a decision as its moon shows it this second ("gone" = may be removed), and its dot; every list and card prints these, never the status as sent
+const lv = d => eff(d, S.view, trimSet());
+const dot = d => `<i class="dot ${lv(d)}" style="background:${COL[lv(d)] || "#5a2f38"}"></i>`;
+const chipOf = q => `<button class="chip" data-go="${q.id}"><span class="zc">${dot(q)}${esc(SC.zby[q.zone].title)}</span>${esc(q.title)}</button>`;
+const eff = (d, i, trim) => (i !== S.view ? d.status : trim.has(d.id) && look(d) !== "rejected" ? "gone" : look(d));
 function stats(i, zid) {
-  const m = S.rounds[i], ds = m.decisions.filter(d => !zid || d.zone === zid), counts = {};
-  ORDER.forEach(k => (counts[k] = 0)); ds.forEach(d => counts[d.status]++);
-  return { n: ds.length, counts, zones: m.zones.length, done: m.zones.filter(z => zDone(i, z.id, true)).length };
+  const m = S.rounds[i], ds = m.decisions.filter(d => !zid || d.zone === zid), counts = { gone: 0 }, trim = i === S.view ? trimSet() : new Set();
+  ORDER.forEach(k => (counts[k] = 0)); ds.forEach(d => counts[eff(d, i, trim)]++);
+  return { n: ds.length, counts, zones: m.zones.length, done: m.zones.filter(z => zDone(i, z.id, i !== S.view)).length };
 }
-// what you did in the round on screen, in one line; for one zone, or for the whole design
-function yours(zid) {
-  const m = map(), ds = m.decisions.filter(d => !zid || d.zone === zid), n = f => ds.filter(d => f(d.from_human)).length, parts = [];
-  const rj = ds.filter(d => d.from_human.mark === "reject"), tk = new Set(); rj.forEach(d => under(d, tk)); rj.forEach(d => tk.delete(d.id));
-  if (rj.length) parts.push(`${rj.length} rejected${tk.size ? ` (${rj.length === 1 ? "takes" : "take"} ${tk.size} with ${rj.length === 1 ? "it" : "them"})` : ""}`);
-  const ap = n(h => h.mark === "approve"), nd = n(h => h.mark === "needs_details"), ch = n(h => h.choice), cm = n(h => h.comment.trim());
-  if (ap) parts.push(`${ap} approved`); if (ch) parts.push(`${ch} chosen`); if (nd) parts.push(`${nd} asked for details`); if (cm) parts.push(pl(cm, "comment"));
-  const zs = m.zones.filter(z => !zid || z.id === zid), zc = zs.filter(z => z.from_human.comment.trim()), re = zc.filter(z => z.state === "complete").length, rn = zs.filter(z => z.from_human.rename).length;
-  if (zc.length) parts.push(zid ? "a zone comment" + (re ? " (reopens the zone)" : "") : pl(zc.length, "zone comment") + (re ? ` (${re} reopened)` : ""));
-  if (rn) parts.push(zid ? "renamed" : `${pl(rn, "zone")} renamed`);
-  return parts.length ? `${past() ? "Your reply then" : S.sent ? "Your reply" : "Your reply so far"}: ${parts.join(" · ")}` : "";
-}
-// settled ground, as the agents sent it, against the round before: what stayed approved, what was lost, what was gained, what is new
+const numbers = (s, all) => [...ORDER, "gone"].filter(k => (k === "gone" ? s.counts[k] : all || s.counts[k])).map(k => `<div><b style="color:${k === "gone" ? GONE : COL[k]}">${s.counts[k]}</b>${k === "gone" ? "may be removed" : SHORT[k]}</div>`).join("");
+// settled ground against the round before: what stayed approved, what was lost (and how), what was gained, what is new
 function ground(i, zid) {
-  const m = S.rounds[i], prev = i ? S.rounds[i - 1] : null, pb = {}, ds = m.decisions.filter(d => !zid || d.zone === zid), ids = new Set(m.decisions.map(d => d.id));
+  const m = S.rounds[i], prev = i ? S.rounds[i - 1] : null, pb = {}, ds = m.decisions.filter(d => !zid || d.zone === zid), ids = new Set(m.decisions.map(d => d.id)), live = false;   // always as the agents sent it
   if (prev) prev.decisions.forEach(d => (pb[d.id] = d));
-  const g = { n: ds.length, lost: 0, back: 0, gained: 0, nw: 0, cls: {}, ch: { new: 0, changed: 0, back_for_approval: 0 }, rem: (m.removed || []).filter(x => !zid || zoneId(x.id) === zid).length, remLost: 0, zLost: [], zGain: 0 };
+  const g = { n: ds.length, ok: 0, lost: 0, back: 0, rj: 0, gn: 0, re: 0, rejNow: 0, goneNow: 0, gained: 0, nw: 0, cls: {}, ch: { new: 0, changed: 0, back_for_approval: 0 }, rem: (m.removed || []).filter(x => !zid || zoneId(x.id) === zid).length, remLost: 0, zLost: [], zGain: 0 };
   ds.forEach(d => {
-    const p = pb[d.id]; if (d.from_agents.change) g.ch[d.from_agents.change]++;
+    const p = pb[d.id], st = d.status; if (d.from_agents.change) g.ch[d.from_agents.change]++;
+    if (st === "approved") g.ok++; if (st === "rejected") g.rejNow++; if (st === "gone") g.goneNow++;
     if (prev && !p) { g.nw++; g.cls[d.id] = "new"; }
-    else if (p && p.status === "approved" && d.status !== "approved") { g.lost++; g.cls[d.id] = "lost"; if (d.status === "affected") g.back++; }
-    else if (p && p.status !== "approved" && d.status === "approved") g.gained++;
+    else if (p && p.status === "approved" && st !== "approved") { g.lost++; g.cls[d.id] = "lost"; g[st === "affected" ? "back" : st === "rejected" ? "rj" : st === "gone" ? "gn" : "re"]++; }
+    else if (p && p.status !== "approved" && st === "approved") g.gained++;
   });
-  if (prev) prev.decisions.forEach(d => { if (d.status === "approved" && !ids.has(d.id) && (!zid || d.zone === zid)) { g.lost++; g.remLost++; } });
-  m.zones.forEach(z => { if (zid && z.id !== zid) return; const now = zDone(i, z.id, true), was = prev && zDone(i - 1, z.id, true); if (was && !now) g.zLost.push(z); if (now && !was) g.zGain++; });
-  g.zDone = m.zones.filter(z => zDone(i, z.id, true)).length;
+  if (prev) prev.decisions.forEach(d => { if (d.status === "approved" && !ids.has(d.id) && (!zid || d.zone === zid)) { g.lost++; g.remLost++; g.re++; } });
+  m.zones.forEach(z => { if (zid && z.id !== zid) return; const now = zDone(i, z.id, !live), was = prev && zDone(i - 1, z.id, true); if (was && !now) g.zLost.push(z); if (now && !was) g.zGain++; });
+  g.zDone = m.zones.filter(z => zDone(i, z.id, !live)).length;
   return g;
 }
-// why a zone lost its done state, in words
-function whyLost(i, z) {
-  const m = S.rounds[i], by = {}; m.decisions.forEach(d => (by[d.id] = d));
-  for (const d of m.decisions) if (d.zone === z.id && d.status !== "approved") for (const p of d.depends_on) {
-    const q = by[p]; if (q && q.zone !== z.id && q.from_agents.change === "changed") return `a decision it needs in ${zt(m.zones.find(x => x.id === q.zone))} changed`;
-  }
-  const pz = S.rounds[i - 1].zones.find(x => x.id === z.id);
-  return pz && pz.from_human.comment.trim() ? "you reopened it" : "one of its decisions is open again";
-}
+// the verdict judges the round as the agents sent it, against the round before. One word, and the shortest reason in counts. It does not move when you mark.
 function verdict(i, zid) {
-  if (!i) return { word: "First sketch", why: "Nothing to compare with yet.", short: "", tone: 0 };
-  const b = ground(i, zid), a = ground(i - 1, zid);
-  const grow = (b.nw ? `; ${pl(b.nw, "new decision")} extend${b.nw === 1 ? "s" : ""} ${zid ? "the zone" : "the design"}` : "") + (b.rem ? `; ${b.rem} ${b.rem === 1 ? "was" : "were"} removed` : "");
-  const zl = b.zLost.length ? b.zLost.map(z => `${zid ? "It" : zt(z)} lost its done state: ${whyLost(i, z)}`).join(". ") + ". " : "";
-  const zg = b.zGain ? (zid ? "; the zone is done" : `; ${pl(b.zGain, "more zone")} done`) : "";
-  const lostTxt = b.back === b.lost ? `${pl(b.lost, "approved decision")} went back for approval` : `${pl(b.lost, "approved decision")} ${b.lost === 1 ? "was" : "were"} reopened`;
-  // short: the shortest reason, for the line under the sun seen from far
-  if (i > 1 && b.lost > b.gained && a.lost > a.gained) return { word: "Diverging", tone: -2, short: `${b.lost} approved lost, ${b.gained} gained`, why: `More was reopened than approved two rounds running: ${a.lost} against ${a.gained}, then ${b.lost} against ${b.gained}.` };
-  if ((b.lost && b.lost * 6 > b.gained) || b.zLost.length) return { word: "Reopened", tone: -1, short: b.lost ? `${b.lost} approved ${b.back === b.lost ? "went back" : b.lost === 1 ? "was reopened" : "were reopened"}` : `${zt(b.zLost[0])} is open again`, why: `${zl}${b.lost ? lostTxt[0].toUpperCase() + lostTxt.slice(1) : "No approved decision was reopened"}${grow}.` };
-  if (b.gained) return { word: "Converging", tone: 1, short: `${b.gained} more approved`, why: `${b.gained} more approved, ${b.lost ? lostTxt : "nothing approved was reopened"}${grow}${zg}.` };
-  return { word: b.nw ? "Growing" : "Holding", tone: 0, short: b.nw ? `${b.nw} new, none approved yet` : "nothing changed", why: `Nothing newly approved, nothing reopened${grow}.` };
+  if (!i) return { word: "First sketch", short: "", tone: 0 };
+  const b = ground(i, zid), a = ground(i - 1, zid), short = [[b.back, "back for approval"], [b.re, "reopened"], [b.rj, "rejected"]].filter(x => x[0]).map(x => `${x[0]} ${x[1]}`).join(" · ");
+  if (i > 1 && b.lost > b.gained && a.lost > a.gained) return { word: "Diverging", tone: -2, short: `${b.lost} lost · ${b.gained} gained` };
+  if ((b.lost && b.lost * 6 > b.gained) || b.zLost.length) return { word: "Reopened", tone: -1, short: b.lost ? short : `${zt(b.zLost[0])} reopened` };
+  if (b.gained) return { word: "Converging", tone: 1, short: `${b.gained} more approved` };
+  return { word: b.nw ? "Growing" : "Holding", tone: 0, short: b.nw ? `${b.nw} new` : "no change" };
 }
 const TONE = { "-2": "#ff9a8a", "-1": "#ffc27a", 0: "#fff1d2", 1: "#9df0bd" };
 if (!LARGE) console.assert(verdict(3).word === "Reopened" && ground(3).lost === 2 && ground(3).nw === 4, "round numbers are off");
-// one bar per round: its full height is the number of decisions (grey), the filled part is what was approved (green).
-// A round that lost approved ground carries one red mark with the number. Only the bar of the round in view shows its numbers; the others show them when pointed at.
+// one bar per round: its full height is the number of decisions (grey), the filled part is what is approved (green).
+// Every bar is a round as it arrived; the working copy adds one last, live bar. Pointing at a bar shows its numbers.
 function bars(zid, view, w, h) {
-  const n = S.rounds.length, G = S.rounds.map((_, j) => ground(j, zid)), top = Math.max(1, ...G.map(g => g.n)), bw = Math.min(40, (w - 110) / n - 8), gap = Math.min(22, (w - 110 - bw * n) / Math.max(1, n - 1));
-  const X = j => (w - 90 - (bw * n + gap * (n - 1))) / 2 + j * (bw + gap), unit = (h - 36) / top, zones = S.rounds[view].zones;
+  const RS = S.rounds.slice(0, view + 1), n = RS.length, G = RS.map((_, j) => ground(j, zid)), top = Math.max(1, ...G.map(g => g.n)), bw = Math.min(40, (w - 110) / n - 8), gap = Math.min(22, (w - 110 - bw * n) / Math.max(1, n - 1));
+  const X = j => (w - 90 - (bw * n + gap * (n - 1))) / 2 + j * (bw + gap), unit = (h - 24) / top, zones = S.rounds[view].zones, mid = (w - 90) / 2;
   let out = "";
-  S.rounds.forEach((m, j) => {
-    const g = G[j], x = X(j), cx = x + bw / 2, cur = j === view, ok = m.decisions.filter(d => (!zid || d.zone === zid) && d.status === "approved").length, y = h - Math.max(1.5, g.n * unit);
-    out += `<g class="bar${cur ? " cur" : ""}"><title>Round ${m.round}: ${ok} of ${g.n} approved${g.lost ? `; ${g.lost} approved before ${g.lost === 1 ? "was" : "were"} lost` : ""}</title><rect x="${x - gap / 2}" y="0" width="${bw + gap}" height="${h + 16}" fill="transparent"/>`
-      + `<rect class="all" x="${x}" y="${y.toFixed(1)}" width="${bw}" height="${(h - y).toFixed(1)}" rx="2"/>` + (ok ? `<rect class="ok" x="${x}" y="${(h - ok * unit).toFixed(1)}" width="${bw}" height="${(ok * unit).toFixed(1)}" rx="2"/>` : "")
-      + (g.lost ? `<path d="M${cx - 9} ${(y - 13).toFixed(1)}h8l-4 7z" fill="#ff5d5d"/><text class="lost" x="${cx + 2}" y="${(y - 5.5).toFixed(1)}">${g.lost}</text>` : "")
-      + `<text class="n" x="${cx}" y="${(y - (g.lost ? 23 : 6)).toFixed(1)}" text-anchor="middle"><tspan style="fill:#2fd97a;font-weight:700">${ok}</tspan> of ${g.n}</text>`
-      + `<text x="${cx}" y="${h + 14}" text-anchor="middle" ${cur ? 'style="fill:#f2c877;font-weight:700"' : ""}>${j ? "" : "round "}${m.round}</text>` + (cur ? `<rect x="${x - 4}" y="${h + 2}" width="${bw + 8}" height="1.5" fill="#f2c877"/>` : "");
+  RS.forEach((m, j) => {
+    const g = G[j], x = X(j), cx = x + bw / 2, cur = j === view, last = j === S.cur, y = h - Math.max(1.5, g.n * unit);
+    if (last) g.ok = stats(j, zid).counts.approved;   // the working copy: counted as it looks now
+    out += `<g class="bar${cur ? " cur" : ""}"><rect x="${x - gap / 2}" y="18" width="${bw + gap}" height="${h}" fill="transparent"/>`
+      + `<rect class="all" x="${x}" y="${y.toFixed(1)}" width="${bw}" height="${(h - y).toFixed(1)}" rx="2"/>` + (g.ok ? `<rect class="ok" x="${x}" y="${(h - g.ok * unit).toFixed(1)}" width="${bw}" height="${(g.ok * unit).toFixed(1)}" rx="2"/>` : "")
+      + `<text class="n" x="${cx}" y="13" text-anchor="middle"><tspan style="fill:#2fd97a;font-weight:700">${g.ok}</tspan> of ${g.n} approved</text>`
+      + `<text x="${cx}" y="${h + 14}" text-anchor="middle" ${cur ? 'style="fill:#f2c877;font-weight:700"' : ""}>${last ? "✎ current" : (j ? "" : "round ") + m.round}</text>` + (cur ? `<rect x="${x - 4}" y="${h + 2}" width="${bw + 8}" height="1.5" fill="#f2c877"/>` : "");
     // zones done in that round: one dot per zone, filled = done
     const zl = zid ? m.zones.filter(z => z.id === zid) : m.zones, per = Math.min(5, zl.length), d0 = cx - (per - 1) * 3;
-    zl.forEach((z, q) => (out += `<circle cx="${d0 + (q % per) * 6}" cy="${h + 23 + Math.floor(q / per) * 6}" r="2" ${zDone(j, z.id, true) ? 'fill="#2fd97a"' : 'fill="none" stroke="rgba(255,241,210,.45)" stroke-width=".8"'}/>`));
+    zl.forEach((z, q) => (out += `<circle cx="${d0 + (q % per) * 6}" cy="${h + 23 + Math.floor(q / per) * 6}" r="2" ${zDone(j, z.id, !last) ? 'fill="#2fd97a"' : 'fill="none" stroke="rgba(255,241,210,.45)" stroke-width=".8"'}/>`));
     out += "</g>";
   });
   const rows = Math.ceil((zid ? 1 : zones.length) / 5);
   out += `<text x="${X(0) - 8}" y="${h + 25 + (rows - 1) * 3}" text-anchor="end" style="font-size:10.5px;opacity:.75">${zid ? "done" : "zones done"}</text>`;
-  return `<div><svg width="${w}" height="${h + 22 + rows * 6}" viewBox="-45 0 ${w} ${h + 22 + rows * 6}" role="img" aria-label="Decisions per round: all of them, and how many were approved">${out}</svg>
-    <p class="lg"><span><i class="ok"></i>approved</span><span><i></i>not approved yet</span><span><i class="lost"></i>approved, then lost</span></p></div>`;
+  return `<div><p class="hh">Round by round</p><svg width="${w}" height="${h + 22 + rows * 6}" viewBox="-45 0 ${w} ${h + 22 + rows * 6}" role="img" aria-label="Decisions per round: all of them, and how many are approved">${out}</svg>
+    <p class="lg"><span><i class="ok"></i>approved</span><span><i></i>not approved yet</span></p></div>`;
+}
+// the two rows of small counts. What the round came with; a count starts the walk through that kind. Your row: what you marked; a count flies to the first such decision.
+const kchip = (n, word, col, attr) => (n ? `<button class="kind" ${attr}><b style="color:${col}">${n}</b> ${word}</button>` : "");
+function agentsRow(i, zid) {
+  const g = ground(i, zid), kz = `data-kz="${zid || ""}"`;
+  return kchip(g.ch.new, "new", "#fff", `data-kind="new" ${kz}`) + kchip(g.ch.changed, "changed", "#f2c877", `data-kind="changed" ${kz}`) + kchip(g.ch.back_for_approval, "back for approval", COL.affected, `data-kind="back_for_approval" ${kz}`) + kchip(g.rem, "removed", "#c9a9a9", `data-act="removed"`) || `<span class="none">nothing changed</span>`;
+}
+function replyRow(zid) {
+  const m = map(), ds = m.decisions.filter(d => !zid || d.zone === zid), zs = m.zones.filter(z => !zid || z.id === zid), t = trimSet();
+  const of = (list, word, col, zone) => kchip(list.length, typeof word === "string" ? word : word[list.length === 1 ? 0 : 1], col, list.length ? (zone ? `data-zone="${list[0].id}"` : `data-go="${list[0].id}"`) : ""), mk = k => ds.filter(d => d.from_human.mark === k);
+  return of(mk("reject"), "rejected", COL.rejected) + of(ds.filter(d => t.has(d.id) && look(d) !== "rejected"), "may be removed", GONE) + of(mk("approve"), "approved", COL.approved) + of(mk("keep"), "kept", "#fff") + of(ds.filter(d => d.from_human.choice), "chosen", COL.fork)
+    + of(mk("needs_details"), "asked for details", "#f2c877") + of(ds.filter(d => d.from_human.comment.trim()), ["comment", "comments"], "#6fe0ff") + of(zs.filter(z => z.from_human.comment.trim()), ["zone comment", "zone comments"], "#6fe0ff", true) + of(zs.filter(z => z.from_human.rename), "renamed", "#8ea2ff", true);
+}
+function parts(i, zid, s) {
+  const R = S.rounds[i].round;
+  if (i !== S.cur) { const v = verdict(i, zid);   // a frozen round: what arrived, and what it came with
+    return `<div><p class="hh">As it arrived</p><div class="nums">${numbers(s, !zid)}</div></div>
+    <div><p class="hh">Round ${R} came with</p><p class="verdict" style="color:${TONE[v.tone]}">${v.word}</p><div class="krow">${agentsRow(i, zid)}</div></div>`; }
+  const y = replyRow(zid), b = S.cur - 1, n = S.rounds[b].decisions.filter(d => d.from_agents.change && (!zid || d.zone === zid)).length;   // the working copy: live counts and your marks; what the round came with is one link away, in the frozen round
+  return `<div><p class="hh">Right now</p><div class="nums">${numbers(s, !zid)}</div></div>
+    ${y ? `<div><p class="hh">${S.sent ? "Your marks, as sent" : "Your marks so far"}</p><div class="krow">${y}</div></div>` : ""}
+    <button class="link camew" data-round="${b}">Round ${S.rounds[b].round} came with ${pl(n, "change")} ›</button>`;
 }
 
 // ---------- camera ----------
@@ -656,13 +688,15 @@ function drawSun(p, st) {
   const rr = R * 1.13 + 5, lw = clamp(R * .075, 5, 16); let a = -Math.PI / 2;
   g.lineWidth = lw; g.strokeStyle = "rgba(3,4,12,.55)"; g.beginPath(); g.arc(x, y, rr, 0, TAU); g.stroke();
   g.lineCap = "butt";
-  for (const k of ORDER) { const n = st.counts[k]; if (!n) continue; const span = n / st.n * TAU, gap = Math.min(.035, span * .2); g.strokeStyle = COL[k]; g.beginPath(); g.arc(x, y, rr, a + gap, a + span - gap); g.stroke(); a += span; }
+  for (const k of [...ORDER, "gone"]) { const n = st.counts[k]; if (!n) continue; const span = n / st.n * TAU, gap = Math.min(.035, span * .2); g.strokeStyle = COL[k] || GONE; g.beginPath(); g.arc(x, y, rr, a + gap, a + span - gap); g.stroke(); a += span; }
   if (inside < 1) {
     g.globalAlpha = 1 - inside; g.fillStyle = "#3d1c02"; g.textAlign = "center"; g.textBaseline = "middle";
     g.font = `600 ${Math.max(11, R * .15)}px ${SANS}`; g.letterSpacing = "3px"; g.fillText(S.pct ? "APPROVED" : "ROUND", x + 1.5, y - R * .4);
     g.letterSpacing = "0px"; g.font = `${R * (S.pct ? .56 : .78)}px ${SERIF}`; g.fillText(S.pct ? Math.round(100 * st.counts.approved / Math.max(1, st.n)) + "%" : map().round, x, y + R * .14); g.globalAlpha = 1;
-    const v = verdict(S.view);
-    label({ key: "sun", x, y, r: rr + lw / 2, lines: [[v.word.toUpperCase(), `700 12.5px ${SANS}`, TONE[v.tone], "2.6px"], ...(v.short ? [[v.short, `600 12.5px ${SANS}`, TONE[v.tone]]] : []), [`${st.done} of ${st.zones} zones done`, `12px ${SANS}`, "#d8d2c0"]], pref: ["B", "T"], prio: 9, alpha: 1 - inside });
+    const v = past() ? verdict(S.view) : null, nm = nMarks();
+    // a frozen round carries its verdict; the working copy says where you stand: zones done now, and how much you have marked
+    label({ key: "sun", x, y, r: rr + lw / 2, lines: v ? [[v.word.toUpperCase(), `700 12.5px ${SANS}`, TONE[v.tone], "2.6px"], ...(v.short ? [[v.short, `600 12.5px ${SANS}`, TONE[v.tone]]] : []), [`${ground(S.view).zDone} of ${st.zones} zones done`, `12px ${SANS}`, "#d8d2c0"]]
+      : [["✎ CURRENT CHANGES", `700 12.5px ${SANS}`, "#f2c877", "2.6px"], [`${st.done} of ${st.zones} zones done`, `600 12.5px ${SANS}`, "#d8d2c0"], [nm ? `${pl(nm, "mark")} of yours` : "nothing marked yet", `12px ${SANS}`, "#d8d2c0"]], pref: ["B", "T"], prio: 9, alpha: 1 - inside });
   }
   HIT.push({ kind: "sun", id: "sun", x, y, r: R, zc: p[3] - 1e6 });
   const el = $("#sunstats"); el.style.display = inside > .02 ? "" : "none";
@@ -833,7 +867,7 @@ function draw() {
     if (z.raw.from_human.comment.trim() && !(mine && inCore > .3)) pulse(x, y, pr, 20 + pr * .5, al);
     if (fog > 0) { g.fillStyle = `rgba(3,4,12,${fog})`; g.beginPath(); g.arc(x, y, pr + 1, 0, TAU); g.fill(); }
     if (S.pct && z.ds.length && !(mine && inCore > .3)) {   // key P: the share of this zone that is approved
-      const t = Math.round(100 * z.ds.filter(d => d.status === "approved").length / z.ds.length) + "%";   // as the agents sent it, like the sun's numbers
+      const t = Math.round(100 * stats(S.view, z.id).counts.approved / z.ds.length) + "%";
       g.globalAlpha = al; g.font = `700 ${clamp(pr * .6, 11, 34).toFixed(1)}px ${SANS}`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
       g.lineWidth = 4; g.strokeStyle = "rgba(3,4,12,.8)"; g.strokeText(t, x, y + 1); g.fillStyle = "#fff"; g.fillText(t, x, y + 1);
     }
@@ -851,12 +885,12 @@ function draw() {
     // names. Far: the planet. Flown to: its summary, its counts, each moon's title. Nearer still: the full sentence.
     const wait = z.ds.filter(d => look(d) !== "approved" && look(d) !== "rejected" && !d.from_human.mark && !trim.has(d.id)).length, dim = (S.tr && !z.ds.some(d => d.from_agents.change)) || !s.lit;
     const lines = [[z.title.toUpperCase(), `600 ${ex > .5 ? 15 : 13.5}px ${SANS}`, dim ? "#5d6377" : hotZone === z.id ? "#f2c877" : "#f4efe2", "3.5px"]];
-    const going = z.ds.filter(d => look(d) === "rejected" || trim.has(d.id)).length;
-    if (ex < .5) lines.push(done ? ["done", `600 12px ${SANS}`, dim ? "#3d6b52" : "#5fe69c"] : going ? [`${going} to be removed`, `600 12px ${SANS}`, "#ff8f8f"] : [past() ? pl(z.ds.length, "decision") : wait ? `${wait} waiting for you` : "nothing waiting", `12px ${SANS}`, dim ? "#5d6377" : wait && !past() ? "#fff" : "#8f98b6"]);
+    const zn = stats(S.view, z.id).counts, going = [zn.rejected && `${zn.rejected} rejected`, zn.gone && `${zn.gone} may be removed`].filter(Boolean).join(" · ");
+    if (ex < .5) lines.push(done ? ["done", `600 12px ${SANS}`, dim ? "#3d6b52" : "#5fe69c"] : going ? [going, `600 12px ${SANS}`, "#ff8f8f"] : [past() ? pl(z.ds.length, "decision") : wait ? `${wait} waiting for you` : "nothing waiting", `12px ${SANS}`, dim ? "#5d6377" : wait && !past() ? "#fff" : "#8f98b6"]);
     else {
       lines.push([z.summary, `italic 15px ${SERIF}`, "#dfe2f0"]);
-      const c = {}; z.ds.forEach(d => (c[look(d)] = (c[look(d)] || 0) + 1));
-      const parts = []; if (done) parts.push(["done · ", "#5fe69c"]); ORDER.filter(k => c[k]).forEach((k, i) => parts.push([(i ? " · " : "") + c[k] + " " + SHORT[k], COL[k]]));
+      const c = stats(S.view, z.id).counts;
+      const parts = []; if (done) parts.push(["done · ", "#5fe69c"]); [...ORDER, "gone"].filter(k => c[k]).forEach((k, i) => parts.push([(i ? " · " : "") + c[k] + " " + (k === "gone" ? "may be removed" : SHORT[k]), COL[k] || GONE]));
       lines.push([parts, `600 13.5px ${SANS}`, "#fff"]);
     }
     label({ key: (ex < .5 ? "z" : "zf") + z.id, x, y, r: ex < .5 ? sysR(z, ex) * sc * (.35 + .65 * sp) + 3 : pr, lines, pref: ["B", "T"], prio: ex < .5 ? 8.5 : 8.9, fixed: ex >= .5 && !S.sel, back: ex >= .5, alpha: al * (1 - fog * .5) });
@@ -867,14 +901,15 @@ function draw() {
       if (ex > .5) HIT.push({ kind: "dec", id: d.id, x: q.x, y: q.y, r: Math.max(q.r + 5, 12), zc: q.p[3] + 1e6 });
       const L = [], ink = q.grey ? "#4d5266" : q.gone ? "#d9a3a3" : "#f4efe2";
       if (ch && tA > .4) L.push([CHANGE[d.from_agents.change].toUpperCase(), `700 11px ${SANS}`, "#f2c877", "1.4px"]);
-      if (q.gone && tA > .4) L.push(["WILL BE REMOVED", `700 11px ${SANS}`, "#ff8f8f", "1.2px"]);
-      if (q.lk === "rejected") { const n = under(d).size; L.push([n ? `REJECTED · TAKES ${n} WITH IT` : "REJECTED", `700 11px ${SANS}`, "#ff8f8f", "1.2px"]); }
-      const alt = L.slice();
-      if (tA > .4) { const t = [d.title, `600 ${sA > .5 ? 14 : 13}px ${SANS}`, ink]; L.push(t); alt.push(t); }
+      if (tA > .4) L.push([d.title, `600 ${sA > .5 ? 14 : 13}px ${SANS}`, ink]);
+      const alt = L.slice();   // when it is crowded the title alone stays, exactly as for an unmarked moon
+      if (q.lk === "rejected") { const n = under(d).size; L.push([n ? `REJECTED · ${n} MAY GO WITH IT` : "REJECTED", `700 11px ${SANS}`, "#ff8f8f", "1.2px"]); }
+      else if (q.gone && tA > .4) L.push(["MAY BE REMOVED", `700 11px ${SANS}`, "#ff8f8f", "1.2px"]);
+      else if (d.from_human.mark === "keep" && tA > .4) L.push(["KEPT BY YOU", `700 11px ${SANS}`, "#dfe3f2", "1.2px"]);
       if (tA > .4 && (sA > .5 || hot) && S.sel !== d.id) wrap(d.statement, `14px ${SERIF}`, 215).forEach(t => L.push([t, `14px ${SERIF}`, q.grey ? "#4d5266" : "#c9cde0"]));
       if (!L.length) continue;
       const side = Math.abs(dx) > Math.abs(dy) * .55 ? [dx > 0 ? "R" : "L", dy > 0 ? "B" : "T"] : [dy > 0 ? "B" : "T", dx > 0 ? "R" : "L"];
-      label({ key: "m" + d.id, x: q.x, y: q.y, r: q.r * big + (noted(d) ? 8 : 2), lines: L, pref: side, prio: hot ? 8.7 : q.lk === "rejected" ? 8.2 : ch || q.gone ? 6 : 4 + sc * .01 * q.p[3] / 100, alpha: q.o * al * (tA > .4 ? tA : 1), alt });
+      label({ key: "m" + d.id, x: q.x, y: q.y, r: q.lk === "rejected" ? q.r * 2.6 : q.r * big + (noted(d) ? 8 : 2), lines: L, pref: side, prio: hot ? 8.7 : q.lk === "rejected" ? 8.2 : ch || q.gone ? 6 : 4 + sc * .01 * q.p[3] / 100, alpha: q.o * al * (tA > .4 ? tA : 1), alt });
     }
   }
 
@@ -925,7 +960,7 @@ function draw() {
   const zs = $("#zstats"); zs.style.display = inCore > .02 ? "" : "none";
   if (inCore > .02 && zp[fz.id].p) { const p = zp[fz.id].p; zs.style.opacity = inCore; zs.style.pointerEvents = inCore > .6 ? "auto" : "none"; zs.style.transform = `translate(${p[0]}px,${p[1]}px) scale(${PLANET * p[2] / 330})`; }
   if (sunP) { const R = SUN * sunP[2] * (SUN * sunP[2] > 105 ? .7 : 1.2); obst.push([sunP[0] - R, sunP[1] - R, R * 2, R * 2]); }
-  obst.push([0, 0, W, 58], [W / 2 - 180, H - 60, 360, 60], [0, H - 54, 300, 54], [W - 300, H - 54, 300, 54]);
+  obst.push([0, 0, W, 58], [W / 2 - 290, H - 60, 580, 60], [0, H - 54, 300, 54], [W - 300, H - 54, 300, 54]);
   if (sv > .5) STUBS.forEach(s => obst.push([s.side === "l" ? 8 : W - 20 - s.w, s.y - 20, s.w + 12, 40]));
   const sb = $("#strips"); if (sb.offsetHeight) obst.push([W / 2 - sb.offsetWidth / 2 - 6, 58, sb.offsetWidth + 12, sb.offsetHeight + 10]);
   placeLabels(obst);
@@ -951,6 +986,7 @@ function resize() { DPR = devicePixelRatio || 1; W = innerWidth; H = innerHeight
 
 // ---------- the chrome around the sky ----------
 const now = () => S.rounds[S.cur];
+const nMarks = () => now().decisions.filter(d => d.from_human.mark || d.from_human.choice || d.from_human.comment.trim()).length + now().zones.filter(z => z.from_human.comment.trim() || z.from_human.rename).length;
 const DEF = { max_new_per_round: 8, ask_every_pivotal: false };
 // the draft: your marks, comments, renames and settings of the current round, kept in this browser so a reload does not lose them
 // shortcut: a round brought back from an old one lives only in this session, so it keeps no draft; store brought-back rounds first to upgrade
@@ -968,7 +1004,7 @@ function loadDraft() {
   let d = null; try { d = JSON.parse(localStorage.getItem(dkey()) || "null"); } catch (_) {}
   if (!d || typeof d !== "object") return;
   const str = v => (typeof v === "string" ? v.slice(0, 4000) : "");   // what comes back from storage is checked, field by field
-  for (const [id, h] of Object.entries(d.decisions || {})) { const x = cur(id); if (!x || !h) continue; x.from_human = { mark: ["approve", "reject", "needs_details"].includes(h.mark) ? h.mark : null, choice: x.options.some(o => o.id === h.choice) ? h.choice : null, comment: str(h.comment) }; }
+  for (const [id, h] of Object.entries(d.decisions || {})) { const x = cur(id); if (!x || !h) continue; x.from_human = { mark: ["approve", "reject", "needs_details", "keep"].includes(h.mark) ? h.mark : null, choice: x.options.some(o => o.id === h.choice) ? h.choice : null, comment: str(h.comment) }; }
   for (const [id, h] of Object.entries(d.zones || {})) { const z = curZ(id); if (!z || !h) continue; z.from_human.comment = str(h.comment); z.from_human.rename = str(h.rename).slice(0, 40) || null; }
   const st = d.settings || {}, m = now().settings;
   if ([1, 2, 3, 4, 5].includes(st.slackness)) m.slackness = st.slackness;
@@ -978,8 +1014,8 @@ function loadDraft() {
 }
 function send() { S.sent = true; S.sel = null; S.zw = null; try { localStorage.removeItem(dkey()); } catch (_) {} S.drafted = false; S.pop = "save"; S.json = false; chrome(); }
 function tally() {
-  const m = now(), c = { approved: 0, rejected: 0, "asked for details": 0, chosen: 0, comments: 0 };
-  m.decisions.forEach(d => { const h = d.from_human; if (h.mark === "approve") c.approved++; if (h.mark === "reject") c.rejected++; if (h.mark === "needs_details") c["asked for details"]++; if (h.choice) c.chosen++; if (h.comment.trim()) c.comments++; });
+  const m = now(), c = { approved: 0, rejected: 0, kept: 0, "asked for details": 0, chosen: 0, comments: 0 };
+  m.decisions.forEach(d => { const h = d.from_human; if (h.mark === "approve") c.approved++; if (h.mark === "reject") c.rejected++; if (h.mark === "keep") c.kept++; if (h.mark === "needs_details") c["asked for details"]++; if (h.choice) c.chosen++; if (h.comment.trim()) c.comments++; });
   const parts = Object.entries(c).filter(e => e[1]).map(([k, v]) => `${v} ${k === "comments" && v === 1 ? "comment" : k}`);
   const zc = m.zones.filter(z => z.from_human.comment.trim()), re = zc.filter(z => z.state === "complete").length;
   if (zc.length) parts.push(pl(zc.length, "zone comment")); if (re) parts.push(`${pl(re, "zone")} reopened`);
@@ -988,31 +1024,36 @@ function tally() {
   return parts.length ? parts.join(" · ") : "nothing marked yet";
 }
 const changes = kind => depOrder(map().decisions.filter(d => d.from_agents.change && (!kind || d.from_agents.change === kind)).sort((a, b) => SC.zby[a.zone].depth - SC.zby[b.zone].depth || SC.zby[a.zone].i - SC.zby[b.zone].i || SC.dec[a.id].ring - SC.dec[b.id].ring));
-// the walk in progress, and its list as it stands now: what a rejection has just removed drops out
+// the walk in progress, and its list. The walk through what the round came with is fixed: it follows from_agents.change only, whatever you have marked since.
+// Only the walk through what waits for you in a planet is live: what a rejection has just pulled drops out of it.
 const walking = () => S.zw || (S.tr && S.walk.i >= 0 ? S.walk : null);
-const walkIds = () => { const t = trimSet(); return (S.zw ? S.zw.ids.map(id => SC.by[id]).filter(Boolean) : changes(S.walk.kind)).filter(d => !t.has(d.id)).map(d => d.id); };
+// started from a planet's chip the walk is that planet's only, so the count on the chip is the length of the walk
+const walkIds = () => { if (!S.zw) return changes(S.walk.kind).filter(d => !S.walk.zone || d.zone === S.walk.zone).map(d => d.id); const t = trimSet(); return S.zw.ids.map(id => SC.by[id]).filter(d => d && !t.has(d.id)).map(d => d.id); };
 const stepper = (i, n) => `<span class="step"><button data-act="prev" aria-label="Previous">‹</button><em>${i < 0 ? "–" : Math.min(i, n - 1) + 1} of ${n}</em><button data-act="next" aria-label="Next">›</button></span>`;
 const orbitSays = k => (k ? k === 1 ? "needs only orbit 1" : `needs only orbits 1 to ${k}` : "needs nothing");
 function chrome() {
   const m = map(), rf = m.restored_from, ro = readOnly(), z = S.focus && SC.zby[S.focus];
   $("#ttl").textContent = m.title;
-  $("#sub").textContent = `Round ${m.round}`; $("#sub").title = rf ? `Brought back from round ${rf.round}: “${rf.note}”` : "";
+  $("#sub").textContent = past() ? `Round ${m.round}, as it arrived` : `✎ Current changes on round ${m.round}${rf ? ` · brought back from round ${rf.round}` : ""}`; $("#sub").title = rf ? `Brought back from round ${rf.round}: “${rf.note}”` : "";
   $("#home").textContent = S.core && z ? `← ${z.title}` : "← Whole system";
   saveDraft();
-  $("#cnt").textContent = S.sent ? `waiting for round ${now().round + 1}` : tally(); $("#savet").textContent = S.sent ? "Reply sent ✓" : "Send reply to agents →";
+  const fr = S.rounds[Math.min(S.view, S.cur - 1)].round;   // the frozen round the "New in round" switch speaks of
+  $("#cnt").textContent = S.sent ? `waiting for round ${now().round + 1}` : tally(); $("#savet").textContent = S.sent ? "✎ Changes sent ✓" : "✎ Send changes →"; $("#trl").textContent = `New in round ${fr}`;
+  $("#hv").textContent = `Rounds 1 to ${now().round} are frozen, as they arrived. Your current changes sit on round ${now().round}; nothing reaches the agents until you send. Round ${now().round + 1} is what comes back.`;
   $("#undo").disabled = !S.undo.length || S.sent; $("#save").disabled = past(); $("#tr").checked = S.tr; $("#draft").hidden = !S.drafted || S.sent;
-  $("#rounds").innerHTML = `<span class="cap">Rounds</span>` + S.rounds.map((r, i) => `<button class="stop${i === S.view ? " view" : ""}${i === S.cur ? " cur" : ""}" data-round="${i}" aria-label="Round ${r.round}${i === S.cur ? ", the current round" : ""}" ${i === S.view ? 'aria-current="true"' : ""}><b>${r.round}</b>${i === S.cur ? "<small>now</small>" : ""}</button>`).join("");
+  $("#rounds").innerHTML = `<span class="cap">Rounds</span>` + S.rounds.slice(0, S.cur).map((r, i) => `<button class="stop${i === S.view ? " view" : ""}" data-round="${i}" aria-label="Round ${r.round}, as it arrived${i === S.cur - 1 ? ", the latest" : ""}" ${i === S.view ? 'aria-current="true"' : ""}><b>${r.round}</b>${i === S.cur - 1 ? "<small>latest</small>" : ""}</button>`).join("");
+  const nm = nMarks(), pad = $("#pad"); pad.className = past() ? "" : "on"; pad.setAttribute("aria-label", "Current changes: your scratchpad on the latest round"); pad.innerHTML = `<i class="pen">✎</i>Current changes<small>${S.sent ? "sent" : nm ? pl(nm, "mark") : "nothing marked yet"}</small>`;
   const old = $("#old"); old.hidden = !ro;
-  if (!past() && S.sent) old.innerHTML = `<span><b>Reply sent</b> · waiting for round ${m.round + 1} · round ${m.round} is closed, nothing can be marked</span>`;
+  if (!past() && S.sent) old.innerHTML = `<span><b>Changes sent.</b> Waiting for round ${m.round + 1}. Nothing can be marked now.</span>`;
   else if (ro) old.innerHTML = S.ask
     ? `<span>Why bring round ${m.round} back?</span><input id="why" maxlength="120" placeholder="One line, for the agents" aria-label="Reason"><button class="btn main" data-act="restore">Bring it back</button><button class="btn" data-act="ask">Cancel</button>`
-    : `<span><b>Round ${m.round}</b> · read-only, with your answers then</span><button class="btn" data-act="ask">Bring it back</button><button class="btn main" data-act="now">Back to round ${now().round}</button>`;
+    : `<span><b>Round ${m.round}</b>, as it arrived · frozen</span><button class="btn" data-act="ask">Bring it back</button><button class="btn main" data-act="now"><i class="pen">✎</i>Back to current changes</button>`;
   // the walk: through what a round changed, or through what waits for you in one zone
   const w = $("#walk"); w.hidden = !(S.tr || S.zw);
   if (S.zw) w.innerHTML = `<span><b>${esc(SC.zby[S.zw.zone].title)}</b> · waiting for you</span>${stepper(S.zw.i, walkIds().length)}<button class="x2" data-act="zwoff" aria-label="Stop the walk">×</button>`;
   else if (S.tr) {
     const gr = ground(S.view), n = changes().length, kb = (k, t) => (gr.ch[k] ? ` <button class="kind${S.walk.kind === k ? " on" : ""}" data-kind="${k}">${gr.ch[k]} ${t}</button>` : "");
-    w.innerHTML = `<span><b>Round ${m.round}</b> ${n ? `changed ${n} of ${m.decisions.length}:` : "changed nothing"}</span>${kb("new", "new")}${kb("changed", "changed")}${kb("back_for_approval", "back for approval")}${gr.rem ? ` <button class="kind${S.pop === "removed" ? " on" : ""}" data-act="removed">${gr.rem} removed</button>` : ""}${n ? stepper(S.walk.i, walkIds().length) : ""}`;
+    w.innerHTML = `<span><b>Round ${m.round}</b> came with ${n ? `${pl(n, "change")} of ${m.decisions.length}:` : "no changes"}</span>${kb("new", "new")}${kb("changed", "changed")}${kb("back_for_approval", "back for approval")}${gr.rem ? ` <button class="kind${S.pop === "removed" ? " on" : ""}" data-act="removed">${gr.rem} removed</button>` : ""}${n ? stepper(S.walk.i, walkIds().length) : ""}`;
   }
   const oc = $("#ocap"); oc.hidden = S.orbit == null;
   if (S.orbit != null) oc.innerHTML = `<span><b>Orbit ${S.orbit + 1}</b> · ${orbitSays(S.orbit)} · ${SC.zs.filter(x => x.depth === S.orbit).map(x => esc(x.title)).join(", ")}</span><button class="x2" data-act="orbitoff" aria-label="Show all orbits">×</button>`;
@@ -1034,8 +1075,8 @@ function chrome() {
   // the list behind one planet link: which decision needs which, and why
   const lp = $("#linkpop"), pr = S.link && SC.pairs.find(p => p.key === S.link); lp.hidden = !pr;
   if (pr) { const t = trimSet(); lp.innerHTML = `<button class="x" data-act="linkoff" aria-label="Close">×</button><p class="meta"><span class="zc">${esc(SC.zby[pr.to].title)}</span>needs<span class="zc">${esc(SC.zby[pr.from].title)}</span>· ${pl(pr.items.length, "link")}</p><div class="list">${pr.items.map(it => {
-    const f = look(it.p) === "rejected" || t.has(it.p.id) ? `<span class="zc" style="color:var(--rej)"> · rejected</span>` : it.p.from_agents.change === "changed" ? `<span class="zc" style="color:var(--aff)"> · changed this round</span>` : "";
-    return `<button class="chip" data-go="${it.d.id}"><i class="dot ${look(it.d)}" style="background:${COL[look(it.d)]}"></i> <b>${esc(it.d.title)}</b> <i>needs</i> <b>${esc(it.p.title)}</b>${f}<small>${esc(it.why || "No reason given.")}</small></button>`; }).join("")}</div>`; }
+    const f = look(it.p) === "rejected" ? `<span class="zc" style="color:var(--rej)"> · rejected</span>` : t.has(it.p.id) ? `<span class="zc" style="color:${GONE}"> · may be removed</span>` : it.p.from_agents.change === "changed" ? `<span class="zc" style="color:var(--aff)"> · changed this round</span>` : "";
+    return `<button class="chip" data-go="${it.d.id}">${dot(it.d)} <b>${esc(it.d.title)}</b> <i>needs</i> <b>${esc(it.p.title)}</b>${f}<small>${esc(it.why || "No reason given.")}</small></button>`; }).join("")}</div>`; }
   stubs(); sunStats(); zoneStats(); popup(); renderCard();
 }
 let STUBS = [], stubKey = null;
@@ -1058,29 +1099,27 @@ function stubs() {
 function sunStats() {
   const i = S.view, s = stats(i), v = verdict(i);
   $("#sunstats").innerHTML = `<div class="ss">
-    <div><p class="k">Round ${map().round} of ${S.rounds[S.rounds.length - 1].round} · ${s.done} of ${s.zones} zones done</p><h2>${esc(map().title)}</h2></div>
-    <div class="nums">${ORDER.map(k => `<div><b style="color:${COL[k]}">${s.counts[k]}</b>${SHORT[k]}</div>`).join("")}</div>
-    <p class="yours" ${yours() ? "" : "hidden"}>${esc(yours())}</p>
-    <p class="verdict" style="color:${TONE[v.tone]}">${v.word}<small>${esc(v.why)}</small></p>
-    ${bars(null, i, 440, 150)}</div>`;
+    <div><p class="k">${past() ? `Round ${map().round}, as it arrived` : `✎ Current changes on round ${map().round}`}</p><h2>${esc(map().title)}</h2></div>
+    ${parts(i, null, s)}
+    ${bars(null, i, 440, 132)}</div>`;
 }
-const zchips = (list, more) => { const show = more ? list : list.slice(0, 5); return show.map(q => `<button class="chip" data-go="${q.id}"><i class="dot" style="background:${COL[look(q)]}"></i>${esc(q.title)}</button>`).join("") + (list.length > show.length ? `<button class="link" data-act="zmore">+${list.length - show.length} more</button>` : ""); };
+const zchips = (list, more) => { const show = more ? list : list.slice(0, 5); return show.map(q => `<button class="chip" data-go="${q.id}">${dot(q)}${esc(q.title)}</button>`).join("") + (list.length > show.length ? `<button class="link" data-act="zmore">+${list.length - show.length} more</button>` : ""); };
 // the opened planet, top to bottom: state and name, counts, verdict, rounds, what waits for you, the zones it needs and that need it, your comment
 function zoneStats() {
   const z = S.focus && SC.zby[S.focus], el = $("#zstats"); if (!z) return void (el.innerHTML = "");
   if (document.activeElement && ["znote", "zname"].includes(document.activeElement.id)) return;   // do not rebuild a field while it is being typed in
-  const i = S.view, s = stats(i, z.id), v = verdict(i, z.id), done = zDone(i, z.id, true), wait = waiting(z.id), ro = readOnly(), c = z.raw.from_human.comment;
+  const i = S.view, s = stats(i, z.id), v = verdict(i, z.id), done = zDone(i, z.id), wait = waiting(z.id), ro = readOnly(), c = z.raw.from_human.comment;
   const zc = ids => ids.length ? ids.map(id => `<button class="chip" data-zone="${id}"><i class="pl${zDone(i, id) ? " done" : ""}" style="background:${SKIN[SC.zby[id].i % SKIN.length][0]}"></i>${esc(SC.zby[id].title)}</button>`).join("") : `<span class="none">none</span>`;
+  // a frozen round is only what arrived: nothing waits there and nothing is written there
+  const WAITROW = `<div class="zsec"><span class="k">Waiting for you</span><div class="zrow">${wait.length ? zchips(wait, S.zmore) + `<button class="link" data-act="zwalk">walk them ›</button>` : `<span class="none">nothing</span>`}</div></div>`, ZENDROW = `<div class="zend"><textarea id="znote" rows="1" aria-label="Comment on this zone" placeholder="Say something about this zone…" ${ro ? "readonly" : ""}>${esc(c)}</textarea><button class="donebtn" data-act="done">Done ↵</button></div>`;
   el.innerHTML = `<div class="ss zs">
     <div><p class="k${done ? " done" : ""}" id="zstate">${done ? "Done" : "In process"}</p>
       <span class="zname"><input id="zname" value="${esc(z.title)}" size="${Math.max(4, z.title.length)}" maxlength="40" spellcheck="false" aria-label="The name of this zone" title="${ro ? "" : "Click to rename this zone"}" ${ro ? "readonly" : ""}>${ro ? "" : `<label for="zname"><span class="prop">proposed</span>${z.raw.from_human.rename ? `was ${esc(z.raw.title)}` : "rename"}</label>`}</span></div>
-    <div class="nums">${ORDER.filter(k => s.counts[k]).map(k => `<div><b style="color:${COL[k]}">${s.counts[k]}</b>${SHORT[k]}</div>`).join("")}</div>
-    <p class="yours" ${yours(z.id) ? "" : "hidden"}>${esc(yours(z.id))}</p>
-    <p class="verdict" style="color:${TONE[v.tone]}">${v.word}<small>${esc(v.why)}</small></p>
-    ${bars(z.id, i, 380, 84)}
-    <div class="zsec"><span class="k">Waiting for you</span><div class="zrow">${wait.length ? zchips(wait, S.zmore) + `<button class="link" data-act="zwalk">walk them ›</button>` : `<span class="none">nothing</span>`}</div></div>
+    ${parts(i, z.id, s)}
+    ${bars(z.id, i, 380, 66)}
+    ${past() ? "" : WAITROW}
     <div class="zpair"><span class="k">Needs</span><span class="k">Needed by</span><div class="zrow">${zc([...z.needs.keys()])}</div><div class="zrow">${zc([...z.feeds.keys()])}</div></div>
-    <div class="zend"><textarea id="znote" rows="1" aria-label="Comment on this zone" placeholder="Say something about this zone…" ${ro ? "readonly" : ""}>${esc(c)}</textarea><button class="donebtn" data-act="done">Done ↵</button></div>
+    ${past() ? "" : ZENDROW}
     ${z.raw.state === "complete" && !ro ? `<p class="quiet">Commenting reopens this zone.</p>` : ""}</div>`;
 }
 // the reply is the human's part only: the settings, and the zones and decisions the human touched
@@ -1093,31 +1132,35 @@ function replyJSON() {
 function popup() {
   const el = $("#pop"); el.hidden = !S.pop; if (!S.pop) return;
   const r = now().round;
-  if (S.pop === "send") el.innerHTML = `<h3>Send round ${r} reply?</h3><p>The agents start the next round from it.</p><p>${esc(tally())}</p>
+  if (S.pop === "send") el.innerHTML = `<h3>Send your changes on round ${r}?</h3><p>Round ${r + 1} will be built from them.</p><p>${esc(tally())}</p>
     <div class="row2"><button class="btn main" data-act="send">Send</button><button class="btn" data-act="notyet">Not yet</button></div>`;
-  else if (S.pop === "save") el.innerHTML = `<h3>Reply sent</h3><p>${esc(tally())}</p><p>Sent as <code>rounds/round-${r}-reply.json</code>: only what you touched, not the whole map. The agents read this file and answer with round ${r + 1}. Your draft is cleared.</p>
+  else if (S.pop === "save") el.innerHTML = `<h3>Changes sent. Waiting for round ${r + 1}.</h3><p>${esc(tally())}</p><p>Sent as <code>rounds/round-${r}-reply.json</code>: only what you touched, not the whole map. The agents read this file and answer with round ${r + 1}. Your draft is cleared.</p>
     <button class="link" data-act="json">${S.json ? "hide JSON" : "show JSON"}</button> &nbsp; <button class="link" data-act="unsend" title="Only in this mock">start over</button>${S.json ? `<pre>${esc(replyJSON())}</pre>` : ""}`;
-  else el.innerHTML = `<h3>Removed in round ${map().round}</h3><ul>${(map().removed || []).map(x => `<li><span class="zc">${esc((SC.zby[zoneId(x.id)] || {}).title || "")}</span><br>${esc(x.statement)}<small>${esc(x.why || "")}</small></li>`).join("")}</ul>`;
+  else el.innerHTML = `<h3>Removed in round ${map().round}</h3><ul>${(map().removed || []).map(x => `<li><span class="zc">${esc((SC.zby[zoneId(x.id)] || {}).title || "")}</span><br>${esc(x.statement)}<small>${esc((x.why || "").replace(/^Trimmed: it sat under (.+), which you rejected\.$/, `It depended on $1, which you rejected in round ${S.view ? S.rounds[S.view - 1].round : ""}.`))}</small></li>`).join("")}</ul>`;
 }
 function chips(list) {
   if (!list.length) return `<p class="none">nothing</p>`;
   const show = S.more ? list : list.slice(0, 4);
-  return show.map(q => `<button class="chip" data-go="${q.id}"><span class="zc"><i class="dot ${look(q)}" style="background:${COL[look(q)]}"></i>${esc(SC.zby[q.zone].title)}</span>${esc(q.title)}</button>`).join("") + (list.length > show.length ? `<button class="link" data-act="more">+${list.length - show.length} more</button>` : "");
+  return show.map(chipOf).join("") + (list.length > show.length ? `<button class="link" data-act="more">+${list.length - show.length} more</button>` : "");
 }
 function renderCard() {
   const el = $("#card"), d = S.sel && SC.by[S.sel]; el.hidden = !d; if (!d) return;
-  const h = d.from_human, lk = look(d), ro = readOnly(), fa = d.from_agents, prev = d._prev && d._prev.statement, said = ro && (h.mark || h.comment.trim());
+  const h = d.from_human, lk = lv(d), gone = lk === "gone", ro = readOnly(), fa = d.from_agents, prev = d._prev && d._prev.statement, said = ro && (h.mark || h.comment.trim());
   const ups = d.depends_on.map(p => SC.by[p]).filter(Boolean), downs = SC.kids[d.id], wl = walking() ? walkIds() : [], wi = wl.indexOf(d.id);
   const btn = (m, t) => `<button data-mark="${m}" class="${h.mark === m ? "on" : ""}" aria-pressed="${h.mark === m}" ${ro ? "disabled" : ""}>${t}</button>`;
+  // a decision that may be removed: which rejected decision pulls it (the nearest one it depends on)
+  const kept = h.mark === "keep", cause = (gone || kept) && (ups.find(x => look(x) === "rejected") || [...SC.anc[d.id]].map(id => SC.by[id]).find(x => look(x) === "rejected"));
+  const first = gone || kept ? btn("keep", "Keep it") : d.options.length ? "" : btn("approve", "Approve");   // a candidate for removal can be kept: the agents must then make it stand without what you rejected
   const tab = (k, t, mark) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}" aria-expanded="${S.tab === k}">${t}${mark || ""}</button>`;
   const pane = S.tab === "why" ? `<p>${esc(d.details)}</p>`
     : S.tab === "round" ? (fa.change || fa.reply || prev ? (fa.change ? `<p><span class="k">${CHANGE[fa.change]}</span>${esc(fa.change_note)}</p>` : "") + (fa.reply ? `<p><span class="k">Answer to your comment</span>${esc(fa.reply)}</p>` : "") + (prev ? `<p><span class="k">Earlier wording</span><span class="was">${esc(prev)}</span></p>` : "") : `<p class="none">The agents did not touch this decision in this round.</p>`)
     : S.tab === "links" ? `<div class="cols"><div><span class="k">Depends on</span>${chips(ups)}</div><div><span class="k">Needed by</span>${chips(downs)}</div></div>` : "";
   el.innerHTML = `<button class="x" data-act="close" aria-label="Close">×</button>
-    <p class="meta"><span class="zc">${esc(SC.zby[d.zone].title)}</span><i class="dot ${lk}" style="background:${COL[lk]}"></i>${h.mark ? MARKED[h.mark] : h.choice ? "you chose" : WORD[d.status]}${d.kind === "pivotal" ? " · pivotal" : ""}</p>
+    <p class="meta"><span class="zc">${esc(SC.zby[d.zone].title)}</span>${dot(d)}${gone ? "may be removed" : h.mark ? MARKED[h.mark] : h.choice ? "you chose" : WORD[d.status]}${d.kind === "pivotal" ? " · pivotal" : ""}</p>
     <p class="st">${esc(d.statement)}</p>
+    ${cause ? `<p class="pulled">It depends on ${chipOf(cause)}, which ${cause.from_human.mark === "reject" ? "you rejected" : "was rejected"}. ${kept ? "You asked the agents to keep it." : "The agents will likely remove it."}</p>` : ""}
     ${d.options.length ? `<div class="opts">${d.options.map(o => `<button class="opt${h.choice === o.id ? " on" : ""}" data-choice="${o.id}" ${ro ? "disabled" : ""} aria-pressed="${h.choice === o.id}">${esc(o.text)}${d.recommended === o.id ? "<small>recommended</small>" : ""}</button>`).join("")}</div>` : ""}
-    ${ro ? `<p class="ro">${past() ? `Round ${map().round} is read-only.` : `Reply sent. Round ${map().round} is closed.`}</p>${said ? `<div class="acts">${d.options.length ? "" : btn("approve", "Approve")}${btn("needs_details", "Needs details")}${btn("reject", "Reject")}</div>${h.comment.trim() ? `<textarea rows="1" readonly aria-label="Your comment in that round">${esc(h.comment)}</textarea>` : ""}` : ""}` : `<div class="acts">${d.options.length ? "" : btn("approve", "Approve")}${btn("needs_details", "Needs details")}${btn("reject", "Reject")}</div>
+    ${ro ? `<p class="ro">${past() ? `Round ${map().round}, as it arrived.${cur(d.id) && !S.sent ? ` <button class="link" data-act="markit">✎ Mark it in current changes ›</button>` : ""}` : "Changes sent. Nothing can be marked now."}</p>${said ? `<div class="acts">${first}${btn("needs_details", "Needs details")}${btn("reject", "Reject")}</div>${h.comment.trim() ? `<textarea rows="1" readonly aria-label="Your comment in that round">${esc(h.comment)}</textarea>` : ""}` : ""}` : `<div class="acts">${first}${btn("needs_details", "Needs details")}${btn("reject", "Reject")}</div>
     <textarea id="note" rows="1" aria-label="Comment" placeholder="Write a comment, with or without a button">${esc(h.comment)}</textarea>`}
     <div class="fin"><span>${wi < 0 ? "" : `${wi + 1} of ${wl.length}`}</span><button class="donebtn" data-act="done" title="Enter">${wi < 0 || wi === wl.length - 1 ? "Done" : "Done, next"} ↵</button></div>
     <nav class="tabs">${tab("why", "Why")}${tab("round", "This round", fa.change || fa.reply ? "<em>•</em>" : "")}${tab("links", "Links", ` <em>${ups.length + downs.length}</em>`)}</nav>
@@ -1153,15 +1196,15 @@ function done() {
   w.i = i; if (i < list.length - 1) return step(1);
   S.sel = null;
   if (S.zw) { const z = S.zw.zone; S.zw = null; toast(`${SC.zby[z].title}: you went through all ${list.length}.`); fly(z); }
-  else { S.walk.i = -1; toast(`Round ${map().round}: you went through all ${list.length}.`); fly(null); }
+  else { const z = S.walk.zone; S.walk = { kind: z ? null : S.walk.kind, i: -1 }; toast(`Round ${map().round}: you went through all ${list.length}.`); fly(z || null); }
 }
-function showRound(i) { S.view = i; S.sel = null; S.pop = null; S.ask = false; S.link = null; S.zw = null; S.walk = { kind: null, i: -1 }; build(); if (S.orbit != null && !SC.levels.includes(S.orbit)) S.orbit = null; fly(S.focus && S.focus !== "sun" && !SC.zby[S.focus] ? null : S.focus, false, S.core); }
+function showRound(i) { if (i === S.cur) S.tr = false; S.view = i; S.sel = null; S.pop = null; S.ask = false; S.link = null; S.zw = null; S.walk = { kind: null, i: -1 }; build(); if (S.orbit != null && !SC.levels.includes(S.orbit)) S.orbit = null; fly(S.focus && S.focus !== "sun" && !SC.zby[S.focus] ? null : S.focus, false, S.core); }
 function restore(note) {
-  const old = map(), base = clone(old); base.round = now().round + 1; base.restored_from = { round: old.round, note }; base.sent_by = "human"; base.removed = [];
+  const old = map(), base = clone(old); base.round = now().round; base.restored_from = { round: old.round, note }; base.sent_by = "human"; base.removed = [];
   base.decisions.forEach(d => { d.from_human = { mark: null, choice: null, comment: "" }; d.from_agents = { change: null, change_note: "", reply: "" }; });
   base.zones.forEach(z => (z.from_human = { mark: null, comment: "" }));
-  S.rounds.push(base); S.cur = S.rounds.length - 1; S.undo = []; S.sent = false; S.set0 = JSON.stringify(base.settings); showRound(S.cur);
-  toast(`Round ${base.round} now starts from round ${old.round}.`);
+  S.rounds[S.cur] = base; S.undo = []; S.sent = false; S.set0 = JSON.stringify(base.settings); showRound(S.cur);
+  toast(`Your current changes now start from round ${old.round}.`);
 }
 function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 3200); }
 
@@ -1192,7 +1235,7 @@ function renderHits() {
   const el = $("#hits"), r = results(S.q); el.hidden = !S.hits || !S.q.trim(); if (el.hidden) return;
   el.innerHTML = r.length ? r.slice(0, 8).map((x, j) => x.z
     ? `<button class="hit${j ? "" : " first"}" data-find="z:${x.z.id}"><i class="pl${zDone(S.view, x.z.id) ? " done" : ""}" style="background:${SKIN[SC.zby[x.z.id].i % SKIN.length][0]}"></i><span class="zc">zone</span><span>${esc(zt(x.z))}</span>${zDone(S.view, x.z.id) ? "<small>DONE</small>" : ""}</button>`
-    : `<button class="hit${j ? "" : " first"}" data-find="d:${x.d.id}"><i class="dot ${look(x.d)}" style="background:${COL[look(x.d)]}"></i><span class="zc">${esc(SC.zby[x.d.zone].title)}</span><span>${esc(x.d.title)}</span></button>`).join("") + (r.length > 8 ? `<p>+${r.length - 8} more · keep typing</p>` : "") : `<p>Nothing in round ${map().round} matches.</p>`;
+    : `<button class="hit${j ? "" : " first"}" data-find="d:${x.d.id}">${dot(x.d)}<span class="zc">${esc(SC.zby[x.d.zone].title)}</span><span>${esc(x.d.title)}</span></button>`).join("") + (r.length > 8 ? `<p>+${r.length - 8} more · keep typing</p>` : "") : `<p>Nothing in round ${map().round} matches.</p>`;
 }
 $("#q").addEventListener("input", () => search());
 $("#q").addEventListener("focus", () => { if (S.q.trim() && results(S.q).length > 1) { S.hits = true; renderHits(); } });
@@ -1207,7 +1250,10 @@ document.addEventListener("click", e => {
   else if (d.zone) { S.sel = null; fly(d.zone); }
   else if (d.find) { const [k, id] = d.find.split(":"); go(k === "z" ? { z: SC.zby[id].raw } : { d: SC.by[id] }, false, true); renderHits(); }
   else if (d.round) showRound(+d.round);
-  else if (d.kind) { S.walk = { kind: S.walk.kind === d.kind ? null : d.kind, i: -1 }; if (S.walk.kind) step(1); else chrome(); }
+  else if (d.kind) {   // from the strip a kind toggles; from the sun or a planet it starts the walk through what the round came with, at that planet's first one
+    const on = "kz" in d || S.walk.kind !== d.kind; S.tr = true; S.zw = null; S.walk = { kind: on ? d.kind : null, i: -1 };
+    if (on) { S.walk.zone = d.kz || null; step(1); } else chrome();
+  }
   else if (d.slack) setting("slackness", +d.slack);
   else if (d.num) setting("max_new_per_round", clamp((st.max_new_per_round ?? DEF.max_new_per_round) + +d.num, 1, 30));
   else if (d.zx) { const ex = st.expand_zones || now().zones.map(x => x.id); setting("expand_zones", ex.includes(d.zx) ? ex.filter(x => x !== d.zx) : [...ex, d.zx]); }
@@ -1218,6 +1264,7 @@ document.addEventListener("click", e => {
   else if (a === "zwalk") { const ids = waiting(S.focus).map(x => x.id); S.zw = { zone: S.focus, ids, i: -1 }; S.tr = false; step(1); }
   else if (a === "zwoff") { S.zw = null; chrome(); }
   else if (a === "done") done();
+  else if (a === "markit") { const id = S.sel; showRound(S.cur); select(id); }   // from the frozen round to the same decision in the working copy, its card open
   else if (a === "zmore") { S.zmore = true; zoneStats(); }
   else if (a === "orbitoff") { S.orbit = null; fly(null); }
   else if (a === "linkoff") { S.link = null; chrome(); }
@@ -1239,7 +1286,7 @@ document.addEventListener("click", e => {
   else if (a === "ask") { S.ask = !S.ask; chrome(); const w = $("#why"); if (w) w.focus(); }
   else if (a === "restore") { const w = $("#why"), note = w.value.trim(); if (!note) return w.focus(); restore(note); }
 });
-$("#tr").addEventListener("change", e => { S.tr = e.target.checked; S.zw = null; S.walk = { kind: null, i: -1 }; chrome(); });
+$("#tr").addEventListener("change", e => { const on = e.target.checked; if (on && !past()) showRound(S.cur - 1); S.tr = on; S.zw = null; S.walk = { kind: null, i: -1 }; chrome(); });   // switched on from the working copy, it first goes to the frozen round
 $("#stubs").addEventListener("pointerover", e => { const b = e.target.closest(".stub"); S.stub = b ? b.dataset.stub : null; });
 $("#stubs").addEventListener("pointerleave", () => { S.stub = null; });
 document.addEventListener("focusout", e => {
@@ -1253,8 +1300,7 @@ document.addEventListener("input", e => {
     const z = curZ(S.focus); if (!z || readOnly()) return;
     if (!t.dataset.used) { const was = clone(z.from_human), id = z.id; S.undo.push(() => { curZ(id).from_human = was; }); t.dataset.used = "1"; }   // one undo step per visit to the field
     if (t.id === "zname") { const v = t.value.trim(); z.from_human.rename = v && v !== z.title ? v : null; $("#home").textContent = `← ${zt(z)}`; }
-    else z.from_human.comment = t.value;
-    const y = $("#zstats .yours"); if (y) { y.textContent = yours(z.id); y.hidden = !y.textContent; }   // the numbers stay as the agents sent them; this line is yours
+    else { z.from_human.comment = t.value; const done = zDone(S.view, z.id), k = $("#zstate"); k.textContent = done ? "Done" : "In process"; k.classList.toggle("done", done); }
   } else {
     const d = cur(S.sel); if (!d) return;
     if (!t.dataset.used) { remember(d); t.dataset.used = "1"; }
@@ -1340,12 +1386,13 @@ addEventListener("resize", resize);
 
 // ---------- start; the address can open any state, for screenshots ----------
 (function start() {
-  if (HASH.get("round")) S.view = clamp(+HASH.get("round") - 1, 0, S.rounds.length - 1);
+  if (HASH.get("round")) S.view = clamp(+HASH.get("round") - 1, 0, S.cur - 1);
+  else if (HASH.get("tr") === "1" || HASH.has("walk") || HASH.has("kind") || HASH.get("pop") === "removed") S.view = S.cur - 1;
   S.set0 = JSON.stringify(now().settings);
   DRAFT = !["mark", "zc", "rename", "slack", "sent", "pop"].some(k => HASH.has(k)); if (DRAFT) loadDraft();
   for (const part of (HASH.get("mark") || "").split(",").filter(Boolean)) {
     const [id, what] = part.split(":"), d = cur(id); if (!d) continue; remember(d);
-    if (["approve", "reject", "needs_details"].includes(what)) d.from_human.mark = what; else if (d.options.some(o => o.id === what)) d.from_human.choice = what; else d.from_human.comment = what || "A note";
+    if (["approve", "reject", "needs_details", "keep"].includes(what)) d.from_human.mark = what; else if (d.options.some(o => o.id === what)) d.from_human.choice = what; else d.from_human.comment = what || "A note";
   }
   for (const part of (HASH.get("zc") || "").split(",").filter(Boolean)) { const [id, what] = part.split(":"), z = curZ(id); if (z) z.from_human.comment = what || "A note about the zone"; }
   for (const part of (HASH.get("rename") || "").split(",").filter(Boolean)) { const [id, what] = part.split(":"), z = curZ(id); if (z && what) z.from_human.rename = what; }

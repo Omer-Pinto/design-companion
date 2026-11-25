@@ -26,7 +26,7 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 - **Decision**: one exact sentence saying what was decided. It belongs to one zone. It has a short **title** and a full **statement**.
 - **Pivotal / ordinary**: how wide a decision reaches. It does not say who decides.
 - **Fork**: a decision the agents hand to the human, with options and a recommendation.
-- **Round**: one full map sent by the agents, and the human's reply to it.
+- **Round**: round N is the map on screen and what the human does on it. The map of round N already carries the agents' answer to the human's reply in round N-1. When the answer to the round N reply lands, it is round N+1.
 - **Slackness**: 1 to 5. The higher, the more the agents decide alone and the fewer forks appear.
 - **Done** (of a zone): the agents say they have nothing more to add to it, and every decision in it is approved.
 
@@ -38,7 +38,7 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | A2 | The human replies on the page: marks and comments. The reply is a small file of its own, holding only what the human did. | ruled |
 | A3 | The agents' map is the full state; the human's reply is changes only (the full map is too large to send back). Nobody merges them on the way: the agents read the round's map and the round's reply together. | ruled |
 | A4 | The two sides never write the same thing. The agents write the map; the human writes only the reply. The page shows a rejected decision in red at once, but the map file itself is not changed by the human. | ruled |
-| A5 | No history in the map. A rejected decision is removed in the next round, with everything that depends on it. | ruled |
+| A5 | No history in the map. A rejected decision is removed in the next round. What depends on it is not removed automatically: it becomes a candidate for removal, the agents decide, and the human can tell them to keep it. | ruled |
 | A6 | Every round's file is kept. The human can look at any round. The agents never read old rounds. | ruled |
 | A7 | The human can bring an old round back: it becomes the base of a new round, with one note saying why. | ruled |
 | A8 | Two phases. `zones`: the agents propose zones and the human reviews them; no decisions yet. `design`: the work is on decisions. | ruled |
@@ -62,8 +62,8 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | B6 | Five statuses: `approved` green, `pending` white, `affected` light green, `fork` purple, `rejected` red. | ruled |
 | B7 | White means new: the human never approved it. Light green means the human approved it before, something it depends on changed, and it comes back for a second look. | ruled |
 | B8 | When a decision changes, the agents re-check only the decisions really linked to it, in any zone. Those that need a second look become light green. | ruled |
-| B9 | Rejection crosses zones: everything that depends on a rejected decision, in any zone, is removed with it. The page shows this at once, before the reply is saved. | ruled |
-| B10 | The human's marks on a decision: approve, needs details, reject; on a fork, choosing an option. Clicking an active mark again clears it. | ruled |
+| B9 | Rejection crosses zones: everything that depends on a rejected decision, in any zone, becomes a candidate for removal. The page shows this at once ("may be removed"), before the reply is sent. | ruled |
+| B10 | The human's marks on a decision: approve, needs details, reject; on a fork, choosing an option; on a candidate for removal, keep it. Clicking an active mark again clears it. | ruled |
 | B11 | A free-text comment is always possible on a decision, with or without a mark. | ruled |
 | B12 | A free-text comment is possible on a zone, for anything that is not about one decision. | ruled |
 | B13 | Every comment lives for one round: it goes back with that round's reply and does not carry on. It stays visible when looking back at that round. | ruled |
@@ -108,15 +108,15 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | D15 | Typing is finished with Enter: it saves the text and closes the box and the card or panel it belongs to. Shift+Enter is a new line; Esc leaves without saving. A card also has a Done button. Nothing needs a click outside to close. | ruled |
 | D16 | Walking what waits: the decisions waiting for the human are visited one by one, a decision before those that depend on it. Finishing one moves to the next. A decision removed by a rejection drops out. | ruled |
 | D17 | Key P shows the share of approved decisions inside each zone and for the whole feature. Off at first. | ruled |
-| D18 | The numbers of the feature and of a zone (counts, verdict, bars, share approved) describe the round as the agents sent it. They do not move while the human marks things. The human's own marks so far are shown beside them as one separate line. | ruled |
+| D18 | There is one round at a time: round N is the map on screen and what the human does on it. When the answer to the round N reply lands, it is round N+1. Inside a round the page keeps two things apart and never blends them: what the round came with (new, changed, back for approval, removed; fixed, and the verdict judges it) and the human's marks so far (live). The counts under "Right now" equal the colours on the map. No prose sentences in these numbers; counts only. | ruled |
+| D19 | A decision that depends on a rejected one is shown as "may be removed", with a look of its own, different from the rejected decision itself. Its card says what it depends on and offers "Keep it". | ruled |
 
 ## E. The look
 
 | # | Decision | Tag |
 |---|---|---|
-| E1 | The lead look is the solar system: `docs/mocks/mock-12-solar-system.html` (`mock-11` and `mock-8` are the versions before it). | ruled |
-| E2 | The backup look is the night plant: `docs/mocks/mock-9-night-plant.html`. | ruled |
-| E3 | Mocks 1 to 6 are superseded. Mock 5 (the land) is abandoned. | ruled |
+| E1 | The look is the solar system: `docs/mocks/mock-12-solar-system.html`. | ruled |
+| E2 | The night plant was the second candidate and is set aside. It and the other earlier mocks are not kept in git. | ruled |
 | E4 | Solar system: the sun is the feature, a planet is a zone, a moon is a decision. | ruled |
 | E5 | A zone that needs nothing is on the first orbit; a zone sits one orbit beyond the furthest zone it needs. Orbits are numbered and readable; an orbit can be focused. | ruled |
 | E6 | Around a planet, a decision sits one ring beyond the furthest decision of its zone that it depends on. Rings and dependency links must look different. | ruled |
@@ -248,7 +248,7 @@ Rules for the map:
 Rules for the reply:
 
 - Only the zones and decisions the human touched are listed.
-- A decision's `mark`: `approve`, `reject`, `needs_details`, or null. `choice` picks an option on a fork. `comment` is allowed with any mark or with none.
+- A decision's `mark`: `approve`, `reject`, `needs_details`, `keep` (on a candidate for removal), or null. `choice` picks an option on a fork. `comment` is allowed with any mark or with none.
 - A zone's `comment` is the zone comment; on a done zone the page also sets `mark` to `reopen`. `rename` is a new title for the zone, or null. In the `zones` phase the same entry carries the review of the zone itself.
 - The reply is kept with its round, so the human can look back at what was said. The agents read only the latest round's map and reply.
 
@@ -264,6 +264,6 @@ Besides the lines tagged **open** above:
 - The technology of the website.
 - Where rounds are kept and how they are named.
 
-## The mocks
+## The mock
 
-In `docs/mocks/`. They share one sample feature: `data.js` (round 4), `rounds.js` (rounds 1 to 4), and for the larger sample `data-large.js`. `card-explained.html` explains the card and what shows at each distance. The ChatGPT mock in `docs/original_idea/` is set aside.
+In `docs/mocks/`: `mock-12-solar-system.html`, with its sample data (`data.js`, `rounds.js`, `why-small.js` for the small feature; `data-large.js` for the large one) and `sky.js` for the background. `card-explained.html` explains the card and what shows at each distance. The ChatGPT mock in `docs/original_idea/` is set aside.
