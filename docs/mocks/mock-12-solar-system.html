@@ -1087,8 +1087,8 @@ function chrome() {
     const mx = st.max_new_per_round ?? DEF.max_new_per_round, ex = st.expand_zones || now().zones.map(x => x.id);
     set.innerHTML = `<h3>Settings for the agents</h3><small>They travel with your saved reply.</small>
       <div class="row">Agent runway<small>how much freedom the agents have to build the map · 1: least · 5: most</small><div>${pips}</div></div>
-      <div class="row"><span class="prop">proposal</span>Most new decisions per round<div class="numb"><button data-num="-1" ${ro ? "disabled" : ""} aria-label="Fewer">−</button><b>${mx}</b><button data-num="1" ${ro ? "disabled" : ""} aria-label="More">+</button></div></div>
-      <div class="row"><span class="prop">proposal</span>Zones the agents may expand next<div><button class="tog${ex.length === now().zones.length ? " on" : ""}" data-zx="*" ${ro ? "disabled" : ""} aria-pressed="${ex.length === now().zones.length}">All</button>${now().zones.map(x => `<button class="tog${ex.includes(x.id) ? " on" : ""}" data-zx="${x.id}" ${ro ? "disabled" : ""} aria-pressed="${ex.includes(x.id)}">${esc(zt(x))}</button>`).join("")}</div></div>`;
+      <div class="row">Most new decisions per round<div class="numb"><button data-num="-1" ${ro ? "disabled" : ""} aria-label="Fewer">−</button><b>${mx}</b><button data-num="1" ${ro ? "disabled" : ""} aria-label="More">+</button></div></div>
+      <div class="row">Zones the agents may expand next<div><button class="tog${ex.length === now().zones.length ? " on" : ""}" data-zx="*" ${ro ? "disabled" : ""} aria-pressed="${ex.length === now().zones.length}">All</button>${now().zones.map(x => `<button class="tog${ex.includes(x.id) ? " on" : ""}" data-zx="${x.id}" ${ro ? "disabled" : ""} aria-pressed="${ex.includes(x.id)}">${esc(zt(x))}</button>`).join("")}</div></div>`;
   }
   $("#key").hidden = !S.key; $("#keyb").classList.toggle("on", S.key); $("#keyb").setAttribute("aria-expanded", S.key);
   $("#help").hidden = !S.help; $("#helpb").classList.toggle("on", S.help); $("#helpb").setAttribute("aria-expanded", S.help);

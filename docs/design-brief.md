@@ -94,7 +94,7 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 |---|---|---|
 | D1 | Gradual exposure: little at first, more as the human comes closer or clicks. Nothing is deleted; it is one step deeper. | ruled |
 | D2 | No side panel full of text. Few marks, each with one meaning that is easy to remember. | ruled |
-| D3 | A zone, by distance: far, its title and how many wait for the human; in focus, plus its one-line summary and counts per status; opened, its numbers, what waits (with a walk), the zones it needs and that need it, and the zone comment. In a frozen round the opened zone has no waiting list and no comment field. | proposed |
+| D3 | A zone, by distance: far, its title and how many wait for the human; in focus, plus its one-line summary and counts per status; opened, its numbers, what waits (with a walk), the zones it needs and that need it, and the zone comment. In a frozen round the opened zone has no waiting list and no comment field. | ruled |
 | D4 | A decision, by distance: far, colour and shape only; nearer, its title; near, its statement; clicked, the card. | ruled |
 | D5 | The card: one line of zone, status and kind; the statement; Approve, Needs details, Reject; the comment field; three tabs, closed at first: Why (`details`), What changed (what changed, the agents' answer to the last comment, the earlier wording), Links. Its structure is settled. | ruled |
 | D6 | Links in the card are two short columns of chips, Depends on and Needed by; a chip is status, zone and title, and clicking it goes there. Never a paragraph. | ruled |
@@ -267,8 +267,7 @@ Rules for the reply:
 
 ## For the next session
 
-1. D3, the last line tagged proposed.
-2. The mock still shows the page's own verdict word; C4 replaces it with the agents' line.
+1. The mock still shows the page's own verdict word; C4 replaces it with the agents' line.
 
 ## Not part of the map
 
