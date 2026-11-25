@@ -71,7 +71,7 @@ The same rule is restated without a reason in `layers/quorum_plan.md:106-108`, `
 
 **What is not written down.** Why the stop is at exactly one level. The issues give the reason for a field list in place of a schema (a person can read and fill it), and state the one-level stop as a ruling. I found no text weighing two levels against one. `docs/adr/` has no record on it.
 
-**Two things worth knowing.** First, "no raw-JSON escape hatch" speaks about the page. The code under the page does accept a raw schema (section 6); nothing in the repository says that was meant as a supported door. Second, a class declared in code is already a named idea: `settings.py:17-18` says the classes are "built on the quorum page as lists of typed fields (#36), or declared in code as Pydantic classes", and `declare_output` exists (`settings.py:286-287`). It is used only by the test configurations of the run program (`layer3_pipeline_manager_mock.py:505`).
+**Worth knowing.** A class declared in code is already a named idea: `settings.py:17-18` says the classes are "built on the quorum page as lists of typed fields (#36), or declared in code as Pydantic classes", and `declare_output` exists (`settings.py:286-287`). It is used only by the test configurations of the run program (`layer3_pipeline_manager_mock.py:505`).
 
 ## 3. What we need
 
@@ -151,7 +151,7 @@ Tested with a Pydantic class for the whole map, its schema printed by `model_jso
 
 ## 6. Workaround without changing Dragonpit
 
-**Route A: send the Pydantic-printed schema through the API.**
+**Route A: send the Pydantic-printed schema through the API. NOT APPROVED by the owner (2026-11-25): a workaround that leaves the website out is unacceptable.** Kept here only as the record of what was tested.
 1. Write the map as a Pydantic class (every top-level field with a description, unknown fields forbidden). Print `{"class_name": "DesignMap", "json_schema": DesignMap.model_json_schema()}`.
 2. Write the quorum file as the `create-dragonpit-quorum` skill does, with that object as `output` (no `fields` key), and save it: `uv run --project ~/.dragonpit python ~/.claude/skills/create-dragonpit-quorum/save.py save <file>`, or `POST /api/save` with `{"settings": <template>, "opened": null}`.
 3. Start a run: `POST http://127.0.0.1:42420/api/run` with `{"settings": <the template plus "folder", "inputs.values", "documents">, "opened": "<name>"}`. Answer: `{"run_id", "run_url"}`.
@@ -164,7 +164,7 @@ Cost: the quorum cannot be opened, edited or run from the site (every change is 
 
 **Route C: a path-typed output plus a checker.** The output is `map_file` (path) and a short `summary`. A seat writes the map file in the run's folder and runs a checker script before the verdict. Cost: Dragonpit checks nothing in the file, not even that it exists (path checks run on inputs only, `server.py:153`); the whole benefit of the output check is lost. Verified: a path-typed output field is legal. Assumed: the rest.
 
-**Try first: Route A.** It needs no change to Dragonpit and no converter, the map is checked in full by the existing code, and the same Pydantic class is what the feature in section 5 would use, so nothing is thrown away. Its one open risk is a real run; test it once with a tiny map before building on it. If the site matters before the feature exists, fall back to Route B.
+**Which one.** Route A is ruled out. The owner's direction is the feature in section 5, which is small: the backend already accepts and checks such a class, and the site only has to carry it by name. If a workaround is needed before that feature exists, Route B is the one that keeps the website working.
 
 ## 7. Verified, not verified, could not find
 
