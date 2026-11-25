@@ -26,7 +26,8 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 - **Decision**: one exact sentence saying what was decided. It belongs to one zone. It has a short **title** and a full **statement**.
 - **Pivotal / ordinary**: how wide a decision reaches. It does not say who decides.
 - **Fork**: a decision the agents hand to the human, with options and a recommendation.
-- **Round**: round N is the map on screen and what the human does on it. The map of round N already carries the agents' answer to the human's reply in round N-1. When the answer to the round N reply lands, it is round N+1.
+- **Round**: a map as it arrived from the agents. It is numbered and frozen; it never holds the human's marks.
+- **Current changes**: the human's scratchpad on the latest round: his marks and comments, live. It is not a round and has no number. When he sends it, what comes back is the next round.
 - **Slackness**: 1 to 5. The higher, the more the agents decide alone and the fewer forks appear.
 - **Done** (of a zone): the agents say they have nothing more to add to it, and every decision in it is approved.
 
@@ -40,14 +41,14 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | A4 | The two sides never write the same thing. The agents write the map; the human writes only the reply. The page shows a rejected decision in red at once, but the map file itself is not changed by the human. | ruled |
 | A5 | No history in the map. A rejected decision is removed in the next round. What depends on it is not removed automatically: it becomes a candidate for removal, the agents decide, and the human can tell them to keep it. | ruled |
 | A6 | Every round's file is kept. The human can look at any round. The agents never read old rounds. | ruled |
-| A7 | The human can bring an old round back: it becomes the base of a new round, with one note saying why. | ruled |
-| A8 | Two phases. `zones`: the agents propose zones and the human reviews them; no decisions yet. `design`: the work is on decisions. | ruled |
+| A7 | The human can bring an old round back: his current changes then start from that round, with one note saying why. | ruled |
+| A8 | Two phases. `zones`: the agents propose zones and the human reviews them; no decisions yet. `design`: the work is on decisions. The mock shows only the `design` phase. | ruled |
 | A9 | Breaking the approved map into tasks and waves is a separate, later step. It reads the map and never writes back to it. | ruled |
 | A10 | Slackness is shown on the page and the human can change it every round; the change goes back with the reply. | ruled |
 | A11 | More settings for the agents, next to slackness. Candidates are listed under "Still open". | open |
 | A12 | The website, the JSON and the app are built first and do not depend on Dragonpit. Dragonpit quorums are the intended debate engine behind the agents' side. | ruled |
 | A13 | What drives the app: a devflow-like skill, or a Dragonpit graph (a script node, or a new node kind). | open |
-| A14 | The human's marks and comments are kept on his side as a draft while he works. Nothing reaches the agents until he sends the round's reply, as one clear, separate step that ends his turn. | ruled |
+| A14 | The human's marks and comments are kept on his side, in current changes, while he works. Nothing reaches the agents until he sends them, as one clear, separate step that asks once. After sending, nothing can be marked until the next round arrives. | ruled |
 | A15 | Where the sent reply is put and how the agents are told to read it (a simple folder or database). | open |
 
 ## B. The map
@@ -66,12 +67,13 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | B10 | The human's marks on a decision: approve, needs details, reject; on a fork, choosing an option; on a candidate for removal, keep it. Clicking an active mark again clears it. | ruled |
 | B11 | A free-text comment is always possible on a decision, with or without a mark. | ruled |
 | B12 | A free-text comment is possible on a zone, for anything that is not about one decision. | ruled |
-| B13 | Every comment lives for one round: it goes back with that round's reply and does not carry on. It stays visible when looking back at that round. | ruled |
+| B13 | Every comment lives for one round: it goes back with that round's changes and does not carry on. It should stay visible when looking back at that round. The mock does not show this yet: its old rounds carry no marks. | ruled |
 | B14 | A zone is done when the agents say they have nothing to add and every decision in it is approved. All-approved alone is not done. | ruled |
 | B15 | A comment on a done zone sends it back as open. A comment on one decision of a done zone does not reopen the zone; the agents decide. | ruled |
 | B16 | A done zone stops being done when one of its decisions goes back for approval or is removed, also when the cause is in another zone. | ruled |
 | B17 | Who may declare a zone done: the agents; the human can only reopen. | proposed |
 | B20 | The human can rename a zone. The new name goes back in the reply and the agents apply it. Zone titles first come from the `zones` phase. | proposed |
+| B21 | Keeping a candidate for removal also keeps what hangs only under it. | proposed |
 | B18 | Two zones can depend on each other through their decisions (A needs something of B, B needs something of A). Then the zones have no order. What the page and the agents do then. | open |
 | B19 | Whether `affected` (status) and `back_for_approval` (change) are one thing said twice. | open |
 
@@ -81,9 +83,9 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 |---|---|---|
 | C1 | Whether the design is converging is a main number of the page. | ruled |
 | C2 | It is not measured by the share of open decisions: the map grows every round, so a later round has more open decisions and is still further along. | ruled |
-| C3 | It is measured in settled ground, round against round, in counts: **kept** (approved before, still approved), **lost** (approved before, now reopened, changed, rejected or removed), **gained** (newly approved), **new** (did not exist; growth, never counted against the design). | proposed |
-| C4 | The verdict is one word with its shortest reason beside it ("Reopened · 2 approved went back"). Converging: nothing lost, something gained. Growing: nothing lost and nothing gained, only new decisions. Reopened: something lost this round. Diverging: more lost than gained, two rounds running. | proposed |
-| C7 | The picture per round is kept simple: one bar per round, its height the number of decisions, its filled part the approved ones, one red mark on a round that lost approved ground, and dots for zones done. No stacked slices. | ruled |
+| C3 | It should be measured in settled ground, round against round, in counts: **kept**, **lost**, **gained**, **new** (growth, never counted against the design). The mock does not show these four; it shows what a round came with: new, changed, back for approval, removed. | proposed |
+| C4 | The verdict is one word, judged on a round as it arrived, with its shortest reason beside it as counts ("Reopened · 2 back for approval"). Words in the mock: First sketch, Converging, Growing, Holding, Reopened, Diverging. | proposed |
+| C7 | The picture per round is kept simple: one bar per round, its height the number of decisions, its filled part the approved ones, and dots for zones done. In current changes a last bar, "current", is live. No stacked slices, no sentences. | ruled |
 | C5 | Zones done, out of all zones, is part of progress. A done zone that stops being done is lost ground. | ruled |
 | C6 | Whether a reworded approved decision counts as lost. | open |
 
@@ -93,13 +95,13 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 |---|---|---|
 | D1 | Gradual exposure: little at first, more as the human comes closer or clicks. Nothing is deleted; it is one step deeper. | ruled |
 | D2 | No side panel full of text. Few marks, each with one meaning that is easy to remember. | ruled |
-| D3 | A zone, by distance: far, its title and how many wait for the human; in focus, plus its one-line summary and counts per status; opened, its own progress, what waits, the zones it needs and that need it, and the zone comment. | proposed |
+| D3 | A zone, by distance: far, its title and how many wait for the human; in focus, plus its one-line summary and counts per status; opened, its numbers, what waits (with a walk), the zones it needs and that need it, and the zone comment. In a frozen round the opened zone has no waiting list and no comment field. | proposed |
 | D4 | A decision, by distance: far, colour and shape only; nearer, its title; near, its statement; clicked, the card. | proposed |
 | D5 | The card: one line of zone, status and kind; the statement; Approve, Needs details, Reject; the comment field; three tabs, closed at first: Why (`details`), This round (what changed, the agents' answer to the last comment, the earlier wording), Links. Its structure is settled. | ruled |
 | D6 | Links in the card are two short columns of chips, Depends on and Needed by; a chip is status, zone and title, and clicking it goes there. Never a paragraph. | ruled |
-| D7 | The feature as a whole has a place for its numbers: counts per status, rounds, zones done, the verdict; more when opened. | ruled |
-| D8 | All rounds are on one strip; any can be opened, read-only, and brought back (A7). | ruled |
-| D9 | "This round": one switch. Unchanged decisions lose their colour and go dark; the changed ones say new, changed, or back for approval; the human can step through them one by one; removed ones are listed on demand. | proposed |
+| D7 | The feature as a whole has a place for its numbers: counts per status, zones done, bars per round; more when opened. The verdict shows in a frozen round only. | ruled |
+| D8 | All rounds are on one strip; any can be opened, shown exactly as it arrived, and brought back (A7). Current changes is not on the strip: it sits beside it, marked with a pencil. | ruled |
+| D9 | "New in round N": one switch. It opens the frozen round N; decisions that did not change lose their colour and go dark; the changed ones say new, changed, or back for approval; the human can step through them one by one; removed ones are listed on demand. | ruled |
 | D10 | Undo steps back through the human's own marks and comments of the round. | ruled |
 | D11 | A search line: it searches zones and decisions of the round on screen, shows a short clickable list, goes straight there when one result is left, and returns to the earlier view when the text is cleared. | ruled |
 | D12 | A link between zones shows a short text and, when clicked, exactly which decision needs which and why. Links between zones can be switched off and on (key E). | ruled |
@@ -108,8 +110,12 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | D15 | Typing is finished with Enter: it saves the text and closes the box and the card or panel it belongs to. Shift+Enter is a new line; Esc leaves without saving. A card also has a Done button. Nothing needs a click outside to close. | ruled |
 | D16 | Walking what waits: the decisions waiting for the human are visited one by one, a decision before those that depend on it. Finishing one moves to the next. A decision removed by a rejection drops out. | ruled |
 | D17 | Key P shows the share of approved decisions inside each zone and for the whole feature. Off at first. | ruled |
-| D18 | There is one round at a time: round N is the map on screen and what the human does on it. When the answer to the round N reply lands, it is round N+1. Inside a round the page keeps two things apart and never blends them: what the round came with (new, changed, back for approval, removed; fixed, and the verdict judges it) and the human's marks so far (live). The counts under "Right now" equal the colours on the map. No prose sentences in these numbers; counts only. | ruled |
+| D18 | Two things are never blended. A frozen round shows "Round N came with" (new, changed, back for approval, removed), the verdict, and the walk through those changes; its links are stable because nothing in it moves. Current changes shows "Right now" (counts equal to the colours on the map), "Your marks so far", and "Round by round", with one link to what the round came with. Counts only; no prose sentences. | ruled |
 | D19 | A decision that depends on a rejected one is shown as "may be removed", with a look of its own, different from the rejected decision itself. Its card says what it depends on and offers "Keep it". | ruled |
+| D20 | A card in a frozen round has no marking buttons; it offers "Mark it in current changes", which opens the same decision in the scratchpad. | ruled |
+| D21 | Marking never replaces a text on the map. A decision keeps its title whatever is done to it; words such as "rejected · 4 may go with it", "may be removed", "kept by you" are added as a small line beside it. | ruled |
+| D22 | Count chips are links: a "came with" chip starts the walk for that kind; a "your marks" chip goes to the first decision with that mark. | ruled |
+| D23 | Close on a planet, links that leave it end at the edge of the screen as small labels naming the other end; clicking one goes there. | ruled |
 
 ## E. The look
 
@@ -139,10 +145,11 @@ Each link opens the lead mock in the state that shows the line. Checked by looki
 | D5 | Card tab: Why | [open](mocks/mock-12-solar-system.html#sel=api-accept&tab=why&key=0) |
 | D5 | Card tab: This round | [open](mocks/mock-12-solar-system.html#sel=api-accept&tab=round&key=0) |
 | D6 | Card tab: Links, as chips | [open](mocks/mock-12-solar-system.html#sel=api-accept&tab=links&key=0) |
-| D7, C4, C7 | The opened sun: numbers, verdict, bars | [open](mocks/mock-12-solar-system.html#focus=sun&key=0) |
+| D7, D18 | The opened sun in current changes | [open](mocks/mock-12-solar-system.html#focus=sun&key=0) |
+| C4, C7, D18 | The opened sun in frozen round 4: came with, verdict, bars | [open](mocks/mock-12-solar-system.html#round=4&focus=sun&key=0) |
 | D8 | An old round, read-only | [open](mocks/mock-12-solar-system.html#round=2&key=0) |
-| D9 | This round on | [open](mocks/mock-12-solar-system.html#tr=1&key=0) |
-| D9 | One step of the This-round walk | [open](mocks/mock-12-solar-system.html#walk=2&key=0) |
+| D9 | New in round 4 on | [open](mocks/mock-12-solar-system.html#tr=1&key=0) |
+| D9 | One step of the walk through the changes | [open](mocks/mock-12-solar-system.html#walk=2&key=0) |
 | D16 | Walking what waits in a zone | [open](mocks/mock-12-solar-system.html#focus=api&zwalk=2&key=0) |
 | D10 | Undo, after a mark | [open](mocks/mock-12-solar-system.html#sel=api-accept&mark=api-accept:approve&key=0) |
 | D11 | Search with results | [open](mocks/mock-12-solar-system.html#q=route&key=0) |
@@ -221,7 +228,7 @@ Rules for the map:
 - `report` is written fresh each round and covers only the last round. In the `zones` phase it is the summary alone.
 - `from_agents.change`: `new`, `changed`, `back_for_approval`, or null. `reply` is the agents' answer to the human's last comment on this decision.
 - A zone's `state`: `in_process` or `complete` (done).
-- `options` and `recommended` are filled only on a fork.
+- `options` and `recommended` are filled only on a fork. An option is `{ "id": "fifty", "text": "Up to 50 addresses per request." }`; `recommended` is an option id.
 - `title` is the short name shown on the map; `statement` is the decision.
 - `restored_from` is `{ "round": 3, "note": "..." }` when the round was brought back from an old one (A7).
 - IDs never change.
@@ -240,7 +247,7 @@ Rules for the map:
   ],
   "decisions": [
     { "id": "api-accept", "mark": "approve", "choice": null, "comment": "" },
-    { "id": "api-bulk", "mark": "approve", "choice": "fifty", "comment": "" }
+    { "id": "api-bulk", "mark": null, "choice": "fifty", "comment": "" }
   ]
 }
 ```
@@ -248,9 +255,22 @@ Rules for the map:
 Rules for the reply:
 
 - Only the zones and decisions the human touched are listed.
-- A decision's `mark`: `approve`, `reject`, `needs_details`, `keep` (on a candidate for removal), or null. `choice` picks an option on a fork. `comment` is allowed with any mark or with none.
+- `settings` carries slackness and any other agent settings that are adopted (A11).
+- The mock names the file `rounds/round-4-reply.json`; where it really goes is open (A15).
+- A decision's `mark`: `approve`, `reject`, `needs_details`, `keep` (on a candidate for removal), or null. `choice` picks an option on a fork and needs no mark. `comment` is allowed with any mark or with none.
 - A zone's `comment` is the zone comment; on a done zone the page also sets `mark` to `reopen`. `rename` is a new title for the zone, or null. In the `zones` phase the same entry carries the review of the zone itself.
 - The reply is kept with its round, so the human can look back at what was said. The agents read only the latest round's map and reply.
+
+## For the next session
+
+1. **A new decision type: prototype.** The owner wants it added next to the existing kinds. He will give the details; nothing is designed yet.
+2. **Gaps between the mock and this document**, found by a line-by-line check on 2026-11-25:
+   - The mock has no `zones` phase (A8).
+   - Old rounds do not show the comments the human gave then (B13).
+   - Kept / lost / gained are not shown anywhere (C3).
+   - `card-explained.html` is behind the mock: it still says dependents of a rejected decision are removed (now "may be removed", with "Keep it"), draws the bars as stacked slices, shows a sentence in the opened sun, and lacks the Done row, the zone rename, and current changes.
+   - The card's tab is still called "This round".
+3. **The open and proposed lines** above, and the list below.
 
 ## Still open, for the grill
 

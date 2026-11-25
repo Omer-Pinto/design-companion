@@ -21,7 +21,8 @@ A website that shows the design of a feature as a map of zones and decisions, so
 
 - The map file is the full state of the design, every round. Never a log.
 - No history in the map. A rejected decision and everything that depends on it is removed. Agents never read old rounds.
-- Two files per round: the agents write the map (full state); the human writes only the reply (changes only).
+- A round is a map as it arrived: numbered and frozen. The human's work is "current changes", a scratchpad on the latest round, not a round. When sent, the next round comes back.
+- Two files per round: the agents write the map (full state); the human sends only his changes.
 - Nothing about drawing is stored. The page lays everything out from `depends_on`.
 - Gradual exposure: little at first, more as the human comes closer or clicks. No side panel full of text. Few marks, each with one meaning.
 
