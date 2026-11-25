@@ -18,7 +18,7 @@ window.MAP = {
   restored_from: null,
 
   report: {
-    summary: "You rejected passwordless sign-in and asked for a shorter lifetime and a safer accept route. All three are applied. Two approved decisions are back for your approval because of the shorter lifetime and the new accept route. Four new decisions follow from the changes, one of them is a choice for you.",
+    summary: "You rejected passwordless sign-in and asked for a shorter lifetime and a safer accept route. All three are applied. Two approved decisions are back for your approval because of the shorter lifetime and the new accept route. Five new decisions follow from the changes, one of them is a choice for you.",
     zones: [
       { zone: "sec", summary: "Lifetime is now 72 hours. Passwordless sign-in is gone.",
         added: [], changed: ["sec-lifetime"], back_for_approval: [],
@@ -29,7 +29,7 @@ window.MAP = {
       { zone: "api", summary: "The accept route moved the token out of the address. Resend is new. How many addresses one request may carry is a choice for you.",
         added: ["api-resend", "api-bulk"], changed: ["api-accept"], back_for_approval: [], removed: [] },
       { zone: "site", summary: "The accept page follows the new accept route. A page for expired links is new. The skip-sign-in step was trimmed.",
-        added: ["site-expired"], changed: [], back_for_approval: ["site-accept-page"],
+        added: ["site-expired", "site-proto"], changed: [], back_for_approval: ["site-accept-page"],
         removed: [{ id: "site-auto-login", statement: "The accept page skips the sign-in step.", why: "Trimmed: it sat under passwordless sign-in, which you rejected." }] },
     ],
   },
@@ -119,6 +119,10 @@ window.MAP = {
       "An expired link shows who sent the invitation and a button to ask them for a new one.",
       "A dead end here would lose the person. The button emails the inviter; it does not make a new invitation by itself.", ["site-accept-page", "sec-lifetime"],
       { from_agents: { change: "new", change_note: "New, because with 72 hours an expired link will be an everyday case.", reply: "" } }),
+    D("site-proto", "site", "prototype", "pending",
+      "Prototype the accept page on a phone: open the link from the email app, sign in or sign up, join the team.",
+      "We cannot decide this on paper. Unknown: whether the token survives the jump from the email app's built-in browser to the sign-up flow, and whether sign-up fits on one small screen. The prototype should answer: does a person reach \"you joined\" on a phone without opening the email a second time?", ["site-accept-page"],
+      { from_agents: { change: "new", change_note: "New. Most invitations are opened on a phone, and we could not settle the accept page without seeing it there.", reply: "" } }),
   ],
 
   _removed: [
@@ -137,7 +141,7 @@ const TITLES = {
   "mail-provider": "Existing mail service", "mail-template": "One template", "mail-queue": "Send from a queue",
   "db-invites-table": "Own table", "db-token-hash": "Store hash only", "db-expiry": "Expiry on the row", "db-cleanup": "Nightly cleanup",
   "api-create": "Create route", "api-accept": "Accept route", "api-bulk": "How many per call?", "api-rate": "100 per hour", "api-resend": "Resend route",
-  "site-invite-form": "Invite form", "site-accept-page": "Accept page", "site-pending-list": "Pending list", "site-expired": "Expired-link page",
+  "site-invite-form": "Invite form", "site-accept-page": "Accept page", "site-pending-list": "Pending list", "site-expired": "Expired-link page", "site-proto": "Accept page on a phone",
   "sec-magic-login": "Passwordless sign-in", "site-auto-login": "Skip sign-in",
 };
 [...MAP.decisions, ...MAP._removed].forEach(d => (d.title = TITLES[d.id]));

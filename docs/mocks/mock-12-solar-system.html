@@ -189,6 +189,10 @@
   .acts .on[data-mark=keep] { background: #dfe3f2; border-color: #dfe3f2; color: #10142a; font-weight: 600; }
   .acts .on[data-mark=approve] { background: var(--ok); border-color: var(--ok); color: #04210f; font-weight: 600; }
   .acts .on[data-mark=needs_details] { background: var(--gold); border-color: var(--gold); color: #1c1403; font-weight: 600; }
+  .acts .on[data-mark=prototype_worked] { background: #5aa9ff; border-color: #5aa9ff; color: #04142a; font-weight: 600; }
+  .acts .on[data-mark=prototype_failed] { background: #ff3b3b; border-color: #ff3b3b; color: #2a0505; font-weight: 600; }
+  .acts.proto [data-mark=reject] { flex: 1.9; white-space: nowrap; }
+  .need { margin: 4px 0 0; font-size: 12px; color: var(--gold); }
   .acts .on[data-mark=reject] { background: var(--rej); border-color: var(--rej); color: #2a0505; font-weight: 600; }
   .opts { display: grid; gap: 6px; margin-bottom: 8px; }
   .opt { text-align: left; padding: 8px 11px; font: 14px/1.35 var(--serif); }
@@ -322,6 +326,7 @@
   <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="5" fill="#5a2f38" stroke="#7a4450" stroke-width="1.2"/></svg>may be removed</span>
   <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="8.5" fill="#2fd97a" opacity=".3"/><circle cx="13" cy="9" r="5.2" fill="#d9bd92" stroke="#7dffb4" stroke-width="1.2"/></svg>done</span>
   <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="4.6" fill="#dfe3f2"/><ellipse cx="13" cy="9" rx="10.5" ry="3.2" fill="none" stroke="#dfe3f2" stroke-width="1.4" transform="rotate(-20 13 9)"/></svg>pivotal</span>
+  <span><svg viewBox="0 0 26 18"><g transform="rotate(-11 13 9)" fill="#dfe3f2" stroke="#dfe3f2"><path d="M8 9.5h10M13 7l3-5.5" fill="none" stroke-width="1.2"/><circle cx="16" cy="1.5" r="1.1" stroke="none"/><rect x="1" y="7" width="7.5" height="5" stroke="none"/><rect x="17.5" y="7" width="7.5" height="5" stroke="none"/><path d="M3.5 7v5M6 7v5M20 7v5M22.5 7v5" fill="none" stroke="#0b0f26" stroke-width=".8"/><rect x="10.3" y="6" width="5.4" height="7" rx="1.2" stroke="#0b0f26" stroke-width=".8"/></g></svg>prototype</span>
   <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="4" fill="#dfe3f2"/></svg>ordinary</span>
   <span><svg viewBox="0 0 26 18"><circle cx="13" cy="9" r="3.4" fill="#dfe3f2"/><circle cx="13" cy="9" r="6" fill="none" stroke="#6fe0ff" stroke-width="1.3"/><circle cx="13" cy="9" r="8.6" fill="none" stroke="#6fe0ff" stroke-width="1" opacity=".5"/></svg>your comment</span>
   <span><svg viewBox="0 0 26 18"><path d="M3 12Q13 -1 23 12" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".35"/><circle cx="21.5" cy="10.5" r="3.6" fill="#fff"/></svg>new this round</span>
@@ -373,7 +378,8 @@ const COL = { approved: "#2fd97a", pending: "#ffffff", affected: "#c9f59b", fork
 const WORD = { approved: "approved", pending: "waiting for you", affected: "back for approval", fork: "your choice", rejected: "rejected" };
 const SHORT = { approved: "approved", pending: "waiting", affected: "back", fork: "choice", rejected: "rejected" };
 const CHANGE = { new: "new", changed: "changed", back_for_approval: "back for approval" };
-const MARKED = { approve: "approved by you", reject: "rejected", needs_details: "you asked for details", keep: "kept by you" };
+const MARKED = { approve: "approved by you", reject: "rejected", needs_details: "you asked for details", keep: "kept by you", prototype_worked: "prototype worked", prototype_failed: "prototype failed" };
+const PROBE = 2.3, isP = d => d.kind === "prototype", PCOL = { prototype_worked: "#5aa9ff", prototype_failed: "#ff3b3b" };   // a prototype is drawn as a probe; its panels reach PROBE radii to each side
 const ORDER = ["approved", "affected", "pending", "fork", "rejected"];
 const SANS = '"Avenir Next","Avenir","Segoe UI","Helvetica Neue",sans-serif', SERIF = '"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif', MONO = 'ui-monospace,"SF Mono",Menlo,Consolas,monospace';
 const ORBC = "142,162,255", WARM = "255,176,104", NOTE = "111,224,255";
@@ -385,6 +391,8 @@ const SUN = 70, PLANET = 24, ORB = k => 235 + 140 * k, RING = k => 56 + 29 * k, 
 // Every round is the map as it arrived, frozen, with no marks of the human in it. What the human does now is not a round:
 // it is the working copy ("current changes"), the last round's map plus the marks, and the last stop of the strip. The next round is what comes back after sending.
 SRC.forEach(m => { m.decisions.forEach(d => (d.from_human = { mark: null, choice: null, comment: "" })); m.zones.forEach(z => (z.from_human = { mark: null, comment: "" })); });
+// nothing may depend on a prototype: it is replaced by real decisions (or by nothing) once it is built and looked at
+SRC.forEach(m => { const pr = new Set(m.decisions.filter(isP).map(d => d.id)); m.decisions.forEach(d => console.assert(!d.depends_on.some(p => pr.has(p)), "a decision depends on a prototype", d.id)); });
 const S = { rounds: [...SRC, clone(SRC[SRC.length - 1])], cur: SRC.length, view: SRC.length, focus: null, core: false, sel: null, tab: null, more: false, zmore: false, tr: false, walk: { kind: null, i: -1 }, zw: null,
   hover: null, fix: null, pop: null, ask: false, json: false, undo: [], edges: true, pct: false, orbit: null, link: null, q: "", back: null, hits: false, key: false, help: false, set: false };
 const map = () => S.rounds[S.view];
@@ -477,7 +485,7 @@ const waiting = zid => { const t = trimSet(); return depOrder(SC.zby[zid].ds.fil
 const GONE = "#b87a86";
 // the status of a decision as its moon shows it this second ("gone" = may be removed), and its dot; every list and card prints these, never the status as sent
 const lv = d => eff(d, S.view, trimSet());
-const dot = d => `<i class="dot ${lv(d)}" style="background:${COL[lv(d)] || "#5a2f38"}"></i>`;
+const dot = d => `<i class="dot ${lv(d)}" style="background:${COL[lv(d)] ? (isP(d) && PCOL[d.from_human.mark]) || COL[lv(d)] : "#5a2f38"}"></i>`;
 const chipOf = q => `<button class="chip" data-go="${q.id}"><span class="zc">${dot(q)}${esc(SC.zby[q.zone].title)}</span>${esc(q.title)}</button>`;
 const eff = (d, i, trim) => (i !== S.view ? d.status : trim.has(d.id) && look(d) !== "rejected" ? "gone" : look(d));
 function stats(i, zid) {
@@ -513,7 +521,7 @@ function verdict(i, zid) {
   return { word: b.nw ? "Growing" : "Holding", tone: 0, short: b.nw ? `${b.nw} new` : "no change" };
 }
 const TONE = { "-2": "#ff9a8a", "-1": "#ffc27a", 0: "#fff1d2", 1: "#9df0bd" };
-if (!LARGE) console.assert(verdict(3).word === "Reopened" && ground(3).lost === 2 && ground(3).nw === 4, "round numbers are off");
+if (!LARGE) console.assert(verdict(3).word === "Reopened" && ground(3).lost === 2 && ground(3).nw === 5, "round numbers are off");
 // one bar per round: its full height is the number of decisions (grey), the filled part is what is approved (green).
 // Every bar is a round as it arrived; the working copy adds one last, live bar. Pointing at a bar shows its numbers.
 function bars(zid, view, w, h) {
@@ -547,7 +555,7 @@ function replyRow(zid) {
   const m = map(), ds = m.decisions.filter(d => !zid || d.zone === zid), zs = m.zones.filter(z => !zid || z.id === zid), t = trimSet();
   const of = (list, word, col, zone) => kchip(list.length, typeof word === "string" ? word : word[list.length === 1 ? 0 : 1], col, list.length ? (zone ? `data-zone="${list[0].id}"` : `data-go="${list[0].id}"`) : ""), mk = k => ds.filter(d => d.from_human.mark === k);
   return of(mk("reject"), "rejected", COL.rejected) + of(ds.filter(d => t.has(d.id) && look(d) !== "rejected"), "may be removed", GONE) + of(mk("approve"), "approved", COL.approved) + of(mk("keep"), "kept", "#fff") + of(ds.filter(d => d.from_human.choice), "chosen", COL.fork)
-    + of(mk("needs_details"), "asked for details", "#f2c877") + of(ds.filter(d => d.from_human.comment.trim()), ["comment", "comments"], "#6fe0ff") + of(zs.filter(z => z.from_human.comment.trim()), ["zone comment", "zone comments"], "#6fe0ff", true) + of(zs.filter(z => z.from_human.rename), "renamed", "#8ea2ff", true);
+    + of(mk("needs_details"), "asked for details", "#f2c877") + of(mk("prototype_worked"), "prototype worked", PCOL.prototype_worked) + of(mk("prototype_failed"), "prototype failed", PCOL.prototype_failed) + of(ds.filter(d => d.from_human.comment.trim()), ["comment", "comments"], "#6fe0ff") + of(zs.filter(z => z.from_human.comment.trim()), ["zone comment", "zone comments"], "#6fe0ff", true) + of(zs.filter(z => z.from_human.rename), "renamed", "#8ea2ff", true);
 }
 function parts(i, zid, s) {
   const R = S.rounds[i].round;
@@ -738,7 +746,7 @@ function drawMoon(m, hot) {
     g.fillStyle = "#000"; g.beginPath(); g.arc(x, y, R, 0, TAU); g.fill();
     g.strokeStyle = "rgba(255,232,196,.95)"; g.lineWidth = Math.max(1, R * .13); g.shadowColor = "#ff7a3c"; g.shadowBlur = R; g.stroke(); g.shadowBlur = 0;
   } else {
-    const col = grey ? "#262936" : gone ? "#5a2f38" : COL[lk], lit = !grey && !gone;
+    const lit = !grey && !gone, col = grey ? "#262936" : gone ? "#5a2f38" : (isP(d) && PCOL[d.from_human.mark]) || COL[lk];   // a prototype that worked is blue, one that failed is red; no words beside it
     // pivotal: a ringed moon. The ring is drawn in two halves, behind and in front of the body
     const ringHalf = back => { if (!piv) return; g.strokeStyle = grey ? "#3a3e4e" : gone ? "#7a4450" : lk === "pending" ? "#ffffff" : COL[lk]; g.lineWidth = Math.max(1.1, r * .2); g.beginPath(); g.ellipse(x, y, r * 2.05, r * .66, -.34, back ? Math.PI : 0, back ? TAU : Math.PI); g.stroke(); };
     const ball = (bx, by, br, c) => {
@@ -746,13 +754,28 @@ function drawMoon(m, hot) {
       g.fillStyle = c; g.beginPath(); g.arc(bx, by, br, 0, TAU); g.fill(); g.shadowBlur = 0;
       if (br > 3.2) shade(bx, by, br, m.lx, m.ly, lit);
     };
+    // a prototype is a probe, not a moon: a small man-made body, two flat solar panels and an antenna
+    const probe = () => {
+      const b = r * .62, in0 = b + r * .3, pw = r * PROBE - in0, pc = grey ? "#3a3e4e" : gone ? "#7a4450" : col, a0 = g.globalAlpha;
+      g.save(); g.translate(x, y); g.rotate(-.2); g.lineCap = "round";
+      if (lit) { g.shadowColor = col; g.shadowBlur = r * 1.5; }
+      g.fillStyle = g.strokeStyle = pc; g.globalAlpha = a0 * .85;
+      g.fillRect(-in0 - pw, -r * .5, pw, r); g.fillRect(in0, -r * .5, pw, r); g.shadowBlur = 0;
+      g.lineWidth = Math.max(1, r * .17); g.beginPath(); g.moveTo(-in0, 0); g.lineTo(in0, 0); g.moveTo(0, -b); g.lineTo(r * .55, -r * 1.55); g.stroke();
+      g.beginPath(); g.arc(r * .55, -r * 1.55, Math.max(.9, r * .22), 0, TAU); g.fill();
+      if (r > 3.2) { g.strokeStyle = "rgba(3,4,12,.6)"; g.lineWidth = Math.max(.7, r * .09); g.beginPath(); for (const s of [-1, 1]) { for (const u of [1 / 3, 2 / 3]) { g.moveTo(s * (in0 + pw * u), -r * .5); g.lineTo(s * (in0 + pw * u), r * .5); } g.moveTo(s * in0, 0); g.lineTo(s * (in0 + pw), 0); } g.stroke(); }
+      g.globalAlpha = a0; g.fillStyle = col; g.beginPath(); g.roundRect(-b, -b * 1.15, b * 2, b * 2.3, b * .3); g.fill();
+      g.strokeStyle = "rgba(3,4,12,.6)"; g.lineWidth = Math.max(.7, r * .1); g.stroke();
+      g.restore();
+    };
     ringHalf(true);
-    if (lk === "fork") { ball(x + r * .52, y - r * .12, r * .7, grey ? col : "#c3a8ff"); ball(x - r * .5, y + r * .1, r * .74, col); }   // a twin: two bodies, one choice to make
+    if (isP(d)) probe();
+    else if (lk === "fork") { ball(x + r * .52, y - r * .12, r * .7, grey ? col : "#c3a8ff"); ball(x - r * .5, y + r * .1, r * .74, col); }   // a twin: two bodies, one choice to make
     else ball(x, y, r, col);
     ringHalf(false);
   }
-  if (noted(d)) pulse(x, y, r * (piv ? 1.6 : 1), 15 + r * 1.1, m.o);
-  if (hot) { g.strokeStyle = S.sel === d.id ? "#f2c877" : "rgba(255,255,255,.85)"; g.lineWidth = S.sel === d.id ? 2 : 1.3; g.beginPath(); g.arc(x, y, r * (piv ? 2.1 : 1) + 5.5, 0, TAU); g.stroke(); }
+  if (noted(d)) pulse(x, y, r * (piv || isP(d) ? 1.6 : 1), 15 + r * 1.1, m.o);
+  if (hot) { g.strokeStyle = S.sel === d.id ? "#f2c877" : "rgba(255,255,255,.85)"; g.lineWidth = S.sel === d.id ? 2 : 1.3; g.beginPath(); g.arc(x, y, r * (piv ? 2.1 : isP(d) ? PROBE : 1) + 5.5, 0, TAU); g.stroke(); }
   g.globalAlpha = 1;
 }
 
@@ -839,7 +862,7 @@ function draw() {
       if (b.gone && b.to === a) { inl.push({ pull: true, P: P3(Array.from({ length: 13 }, (_, i) => a.w.map((v, k) => mix(v, b.w[k], i / 12)))) }); continue; }
       const hot = hotDec === pid || hotDec === b.d.id, alpha = (hot ? 1 : hotDec && moons[hotDec] && moons[hotDec].z === z ? .28 : .85) * near * (b.grey && a.grey ? .25 : 1);
       if (alpha < .03) continue;
-      let dth = wrapA(b.th - a.th); const len = Math.hypot(dth * (a.rho + b.rho) / 2, b.rho - a.rho) || 1, t0 = (a.wr * (a.d.kind === "pivotal" ? 1.8 : 1) + 2.5) / len, t1 = 1 - (b.wr * (b.d.kind === "pivotal" ? 1.8 : 1) + 5.5) / len, pts = [];
+      let dth = wrapA(b.th - a.th); const len = Math.hypot(dth * (a.rho + b.rho) / 2, b.rho - a.rho) || 1, t0 = (a.wr * (a.d.kind === "pivotal" ? 1.8 : isP(a.d) ? PROBE : 1) + 2.5) / len, t1 = 1 - (b.wr * (b.d.kind === "pivotal" ? 1.8 : isP(b.d) ? PROBE : 1) + 5.5) / len, pts = [];
       for (let i = 0; i <= 24; i++) { const t = t0 + (t1 - t0) * i / 24; pts.push(local(a.rho + (b.rho - a.rho) * t, a.th + dth * t)); }
       inl.push({ P: P3(pts), col: hot ? `rgba(255,226,160,${alpha})` : `rgba(${WARM},${alpha})`, w: hot ? 2.5 : 1.7 });
     }
@@ -896,7 +919,7 @@ function draw() {
     label({ key: (ex < .5 ? "z" : "zf") + z.id, x, y, r: ex < .5 ? sysR(z, ex) * sc * (.35 + .65 * sp) + 3 : pr, lines, pref: ["B", "T"], prio: ex < .5 ? 8.5 : 8.9, fixed: ex >= .5 && !S.sel, back: ex >= .5, alpha: al * (1 - fog * .5) });
     const tA = smooth(.55, .9, ex), sA = tA * smooth(1.18, 1.4, cam.zoom / zoneZoom(z));
     for (const q of ms) {
-      const d = q.d, hot = hotDec === d.id, ch = S.tr && d.from_agents.change, dx = q.x - x, dy = q.y - y, big = d.kind === "pivotal" ? 2.05 : 1;
+      const d = q.d, hot = hotDec === d.id, ch = S.tr && d.from_agents.change, dx = q.x - x, dy = q.y - y, big = d.kind === "pivotal" ? 2.05 : isP(d) ? PROBE : 1;
       obst.push([q.x - q.r * big - 2, q.y - q.r - 2, q.r * big * 2 + 4, q.r * 2 + 4]);
       if (ex > .5) HIT.push({ kind: "dec", id: d.id, x: q.x, y: q.y, r: Math.max(q.r + 5, 12), zc: q.p[3] + 1e6 });
       const L = [], ink = q.grey ? "#4d5266" : q.gone ? "#d9a3a3" : "#f4efe2";
@@ -929,7 +952,7 @@ function draw() {
   if (sv > .05) for (const s of STUBS) for (const id of s.locals) {
     const q = SCR[id]; if (!q) continue;
     const left = s.side === "l", ax = left ? 14 + s.w : W - 14 - s.w, hot = hotDec === id || S.stub === s.other.id, P = [];
-    const ex0 = q.x + (left ? -1 : 1) * (q.r * (q.d.kind === "pivotal" ? 2 : 1) + (left ? 7 : 3)), c = (ax + ex0) / 2;
+    const ex0 = q.x + (left ? -1 : 1) * (q.r * (q.d.kind === "pivotal" ? 2 : isP(q.d) ? PROBE : 1) + (left ? 7 : 3)), c = (ax + ex0) / 2;
     for (let i = 0; i <= 20; i++) { const u = left ? i / 20 : 1 - i / 20, v = 1 - u; P.push([v * v * v * ax + 3 * v * v * u * c + 3 * v * u * u * c + u * u * u * ex0, v * v * v * s.y + 3 * v * v * u * s.y + 3 * v * u * u * q.y + u * u * u * q.y]); }
     const col = `rgba(${hot ? "255,226,160" : WARM},${(hot ? 1 : hotDec || S.stub ? .14 : .34) * sv})`;
     g.strokeStyle = col; g.fillStyle = col; g.lineWidth = hot ? 2.2 : 1; g.beginPath(); P.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); if (left) arrow(P, 7.5);
@@ -948,10 +971,10 @@ function draw() {
   const card = $("#card"), sm = S.sel && SCR[S.sel];
   if (sm && !card.hidden) {
     const pz = zp[sm.z.id].p, toLeft = pz && sm.x < pz[0], shift = Math.min(190, W * .15); OXG = toLeft ? shift : -shift;
-    const h = card.offsetHeight, fits = l => l >= 12 && l + 344 <= W - 12, a = sm.x - 46 - 344, b = sm.x + 46, left = toLeft ? (fits(a) || !fits(b) ? Math.max(12, a) : b) : (fits(b) || !fits(a) ? Math.min(W - 356, b) : a), top = clamp(sm.y - 110, 64, Math.max(64, H - h - 78));
+    const h = card.offsetHeight, fits = l => l >= 12 && l + 344 <= W - 12, off = isP(sm.d) ? Math.max(46, sm.r * PROBE + 12) : 46, a = sm.x - off - 344, b = sm.x + off, left = toLeft ? (fits(a) || !fits(b) ? Math.max(12, a) : b) : (fits(b) || !fits(a) ? Math.min(W - 356, b) : a), top = clamp(sm.y - 110, 64, Math.max(64, H - h - 78));
     card.style.transform = `translate(${left.toFixed(1)}px,${top.toFixed(1)}px)`;
     obst.push([left - 6, top - 6, 356, h + 12]);
-    g.strokeStyle = "rgba(242,200,119,.6)"; g.lineWidth = 1; g.beginPath(); g.moveTo(sm.x + (left > sm.x ? sm.r + 6 : -sm.r - 6), sm.y); g.lineTo(left > sm.x ? left : left + 344, clamp(sm.y, top + 20, top + h - 20)); g.stroke();
+    g.strokeStyle = "rgba(242,200,119,.6)"; g.lineWidth = 1; g.beginPath(); { const sr = sm.r * (isP(sm.d) ? PROBE : 1) + 6; g.moveTo(sm.x + (left > sm.x ? sr : -sr), sm.y); } g.lineTo(left > sm.x ? left : left + 344, clamp(sm.y, top + 20, top + h - 20)); g.stroke();
   }
   // the list of a planet link stands beside its label
   const lp = $("#linkpop"), ll = S.link && links.find(l => l.key === S.link);
@@ -1004,7 +1027,7 @@ function loadDraft() {
   let d = null; try { d = JSON.parse(localStorage.getItem(dkey()) || "null"); } catch (_) {}
   if (!d || typeof d !== "object") return;
   const str = v => (typeof v === "string" ? v.slice(0, 4000) : "");   // what comes back from storage is checked, field by field
-  for (const [id, h] of Object.entries(d.decisions || {})) { const x = cur(id); if (!x || !h) continue; x.from_human = { mark: ["approve", "reject", "needs_details", "keep"].includes(h.mark) ? h.mark : null, choice: x.options.some(o => o.id === h.choice) ? h.choice : null, comment: str(h.comment) }; }
+  for (const [id, h] of Object.entries(d.decisions || {})) { const x = cur(id); if (!x || !h) continue; x.from_human = { mark: ["approve", "reject", "needs_details", "keep", "prototype_worked", "prototype_failed"].includes(h.mark) ? h.mark : null, choice: x.options.some(o => o.id === h.choice) ? h.choice : null, comment: str(h.comment) }; }
   for (const [id, h] of Object.entries(d.zones || {})) { const z = curZ(id); if (!z || !h) continue; z.from_human.comment = str(h.comment); z.from_human.rename = str(h.rename).slice(0, 40) || null; }
   const st = d.settings || {}, m = now().settings;
   if ([1, 2, 3, 4, 5].includes(st.slackness)) m.slackness = st.slackness;
@@ -1014,8 +1037,8 @@ function loadDraft() {
 }
 function send() { S.sent = true; S.sel = null; S.zw = null; try { localStorage.removeItem(dkey()); } catch (_) {} S.drafted = false; S.pop = "save"; S.json = false; chrome(); }
 function tally() {
-  const m = now(), c = { approved: 0, rejected: 0, kept: 0, "asked for details": 0, chosen: 0, comments: 0 };
-  m.decisions.forEach(d => { const h = d.from_human; if (h.mark === "approve") c.approved++; if (h.mark === "reject") c.rejected++; if (h.mark === "keep") c.kept++; if (h.mark === "needs_details") c["asked for details"]++; if (h.choice) c.chosen++; if (h.comment.trim()) c.comments++; });
+  const m = now(), c = { approved: 0, rejected: 0, kept: 0, "asked for details": 0, "prototype worked": 0, "prototype failed": 0, chosen: 0, comments: 0 };
+  m.decisions.forEach(d => { const h = d.from_human; if (h.mark === "approve") c.approved++; if (h.mark === "reject") c.rejected++; if (h.mark === "keep") c.kept++; if (h.mark === "needs_details") c["asked for details"]++; if (PCOL[h.mark]) c[MARKED[h.mark]]++; if (h.choice) c.chosen++; if (h.comment.trim()) c.comments++; });
   const parts = Object.entries(c).filter(e => e[1]).map(([k, v]) => `${v} ${k === "comments" && v === 1 ? "comment" : k}`);
   const zc = m.zones.filter(z => z.from_human.comment.trim()), re = zc.filter(z => z.state === "complete").length;
   if (zc.length) parts.push(pl(zc.length, "zone comment")); if (re) parts.push(`${pl(re, "zone")} reopened`);
@@ -1150,18 +1173,21 @@ function renderCard() {
   const btn = (m, t) => `<button data-mark="${m}" class="${h.mark === m ? "on" : ""}" aria-pressed="${h.mark === m}" ${ro ? "disabled" : ""}>${t}</button>`;
   // a decision that may be removed: which rejected decision pulls it (the nearest one it depends on)
   const kept = h.mark === "keep", cause = (gone || kept) && (ups.find(x => look(x) === "rejected") || [...SC.anc[d.id]].map(id => SC.by[id]).find(x => look(x) === "rejected"));
-  const first = gone || kept ? btn("keep", "Keep it") : d.options.length ? "" : btn("approve", "Approve");   // a candidate for removal can be kept: the agents must then make it stand without what you rejected
+  const first = gone || kept ? btn("keep", "Keep it") : d.options.length || isP(d) ? "" : btn("approve", "Approve");   // a candidate for removal can be kept: the agents must then make it stand without what you rejected
+  // a prototype has its own three buttons: it worked, it failed, or it is not needed at all. Each asks for a comment; nothing is blocked while it is missing
+  const proto = isP(d), ask = proto && !gone && (PCOL[h.mark] ? "Where is the prototype, and what did it show?" : h.mark === "reject" ? "Why is it not needed?" : "");
+  const acts = `<div class="acts${proto ? " proto" : ""}">${first}${proto ? btn("prototype_worked", "Worked") + btn("prototype_failed", "Failed") + btn("reject", "Don't prototype") : btn("needs_details", "Needs details") + btn("reject", "Reject")}</div>`;
   const tab = (k, t, mark) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}" aria-expanded="${S.tab === k}">${t}${mark || ""}</button>`;
   const pane = S.tab === "why" ? `<p>${esc(d.details)}</p>`
     : S.tab === "round" ? (fa.change || fa.reply || prev ? (fa.change ? `<p><span class="k">${CHANGE[fa.change]}</span>${esc(fa.change_note)}</p>` : "") + (fa.reply ? `<p><span class="k">Answer to your comment</span>${esc(fa.reply)}</p>` : "") + (prev ? `<p><span class="k">Earlier wording</span><span class="was">${esc(prev)}</span></p>` : "") : `<p class="none">The agents did not touch this decision in this round.</p>`)
     : S.tab === "links" ? `<div class="cols"><div><span class="k">Depends on</span>${chips(ups)}</div><div><span class="k">Needed by</span>${chips(downs)}</div></div>` : "";
   el.innerHTML = `<button class="x" data-act="close" aria-label="Close">×</button>
-    <p class="meta"><span class="zc">${esc(SC.zby[d.zone].title)}</span>${dot(d)}${gone ? "may be removed" : h.mark ? MARKED[h.mark] : h.choice ? "you chose" : WORD[d.status]}${d.kind === "pivotal" ? " · pivotal" : ""}</p>
+    <p class="meta"><span class="zc">${esc(SC.zby[d.zone].title)}</span>${dot(d)}${gone ? "may be removed" : h.mark ? MARKED[h.mark] : h.choice ? "you chose" : WORD[d.status]}${d.kind === "pivotal" ? " · pivotal" : proto ? " · prototype" : ""}</p>
     <p class="st">${esc(d.statement)}</p>
     ${cause ? `<p class="pulled">It depends on ${chipOf(cause)}, which ${cause.from_human.mark === "reject" ? "you rejected" : "was rejected"}. ${kept ? "You asked the agents to keep it." : "The agents will likely remove it."}</p>` : ""}
     ${d.options.length ? `<div class="opts">${d.options.map(o => `<button class="opt${h.choice === o.id ? " on" : ""}" data-choice="${o.id}" ${ro ? "disabled" : ""} aria-pressed="${h.choice === o.id}">${esc(o.text)}${d.recommended === o.id ? "<small>recommended</small>" : ""}</button>`).join("")}</div>` : ""}
-    ${ro ? `<p class="ro">${past() ? `Round ${map().round}, as it arrived.${cur(d.id) && !S.sent ? ` <button class="link" data-act="markit">✎ Mark it in current changes ›</button>` : ""}` : "Changes sent. Nothing can be marked now."}</p>${said ? `<div class="acts">${first}${btn("needs_details", "Needs details")}${btn("reject", "Reject")}</div>${h.comment.trim() ? `<textarea rows="1" readonly aria-label="Your comment in that round">${esc(h.comment)}</textarea>` : ""}` : ""}` : `<div class="acts">${first}${btn("needs_details", "Needs details")}${btn("reject", "Reject")}</div>
-    <textarea id="note" rows="1" aria-label="Comment" placeholder="Write a comment, with or without a button">${esc(h.comment)}</textarea>`}
+    ${ro ? `<p class="ro">${past() ? `Round ${map().round}, as it arrived.${cur(d.id) && !S.sent ? ` <button class="link" data-act="markit">✎ Mark it in current changes ›</button>` : ""}` : "Changes sent. Nothing can be marked now."}</p>${said ? `${acts}${h.comment.trim() ? `<textarea rows="1" readonly aria-label="Your comment in that round">${esc(h.comment)}</textarea>` : ""}` : ""}` : `${acts}
+    <textarea id="note" rows="1" aria-label="Comment" placeholder="${ask || "Write a comment, with or without a button"}">${esc(h.comment)}</textarea>${ask ? `<p class="need" id="need" ${h.comment.trim() ? "hidden" : ""}>needs a comment</p>` : ""}`}
     <div class="fin"><span>${wi < 0 ? "" : `${wi + 1} of ${wl.length}`}</span><button class="donebtn" data-act="done" title="Enter">${wi < 0 || wi === wl.length - 1 ? "Done" : "Done, next"} ↵</button></div>
     <nav class="tabs">${tab("why", "Why")}${tab("round", "What changed", fa.change || fa.reply ? "<em>•</em>" : "")}${tab("links", "Links", ` <em>${ups.length + downs.length}</em>`)}</nav>
     ${pane ? `<div class="pane">${pane}</div>` : ""}`;
@@ -1243,7 +1269,7 @@ $("#q").addEventListener("focus", () => { if (S.q.trim() && results(S.q).length 
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const a = b.dataset.act, d = b.dataset, st = now().settings;
-  if (d.mark) mark(S.sel, "mark", d.mark);
+  if (d.mark) { mark(S.sel, "mark", d.mark); const x = cur(S.sel), n = $("#note"); if (n && x && isP(x) && (PCOL[x.from_human.mark] || x.from_human.mark === "reject")) n.focus(); }   // a prototype's three buttons ask for a comment: the cursor goes there
   else if (d.choice) mark(S.sel, "choice", d.choice);
   else if (d.tab) { S.tab = S.tab === d.tab ? null : d.tab; S.more = false; renderCard(); }
   else if (d.go) { S.link = null; select(d.go); }
@@ -1304,7 +1330,7 @@ document.addEventListener("input", e => {
   } else {
     const d = cur(S.sel); if (!d) return;
     if (!t.dataset.used) { remember(d); t.dataset.used = "1"; }
-    d.from_human.comment = t.value;
+    d.from_human.comment = t.value; if ($("#need")) $("#need").hidden = !!t.value.trim();
   }
   saveDraft(); $("#cnt").textContent = tally(); $("#undo").disabled = false; $("#draft").hidden = !S.drafted;
 });
@@ -1385,15 +1411,17 @@ cv.addEventListener("contextmenu", e => e.preventDefault());
 addEventListener("resize", resize);
 
 // ---------- start; the address can open any state, for screenshots ----------
+// a new ending typed into an open page moves the page there at once, with no reload
+addEventListener("hashchange", () => {
+  const h = new URLSearchParams(location.hash.slice(1)); if ((h.get("data") === "large") !== LARGE) return location.reload();
+  showRound(h.get("round") ? clamp(+h.get("round") - 1, 0, S.cur - 1) : S.cur); fly(h.get("focus") || null, false, h.get("core") === "1");
+  if (h.get("sel")) select(h.get("sel"), false, h.get("tab")); if (h.has("key")) S.key = h.get("key") === "1"; chrome();
+});
 (function start() {
   if (HASH.get("round")) S.view = clamp(+HASH.get("round") - 1, 0, S.cur - 1);
   else if (HASH.get("tr") === "1" || HASH.has("walk") || HASH.has("kind") || HASH.get("pop") === "removed") S.view = S.cur - 1;
   S.set0 = JSON.stringify(now().settings);
-  DRAFT = !["mark", "zc", "rename", "slack", "sent", "pop"].some(k => HASH.has(k)); if (DRAFT) loadDraft();
-  for (const part of (HASH.get("mark") || "").split(",").filter(Boolean)) {
-    const [id, what] = part.split(":"), d = cur(id); if (!d) continue; remember(d);
-    if (["approve", "reject", "needs_details", "keep"].includes(what)) d.from_human.mark = what; else if (d.options.some(o => o.id === what)) d.from_human.choice = what; else d.from_human.comment = what || "A note";
-  }
+  DRAFT = !["zc", "rename", "slack", "sent", "pop"].some(k => HASH.has(k)); if (DRAFT) loadDraft();
   for (const part of (HASH.get("zc") || "").split(",").filter(Boolean)) { const [id, what] = part.split(":"), z = curZ(id); if (z) z.from_human.comment = what || "A note about the zone"; }
   for (const part of (HASH.get("rename") || "").split(",").filter(Boolean)) { const [id, what] = part.split(":"), z = curZ(id); if (z && what) z.from_human.rename = what; }
   if (HASH.has("slack")) now().settings.slackness = clamp(+HASH.get("slack"), 1, 5);

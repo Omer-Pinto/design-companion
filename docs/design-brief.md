@@ -25,6 +25,7 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 - **Zone**: one area of the design (database, API, site). The agents pick the zones.
 - **Decision**: one exact sentence saying what was decided. It belongs to one zone. It has a short **title** and a full **statement**.
 - **Pivotal / ordinary**: how wide a decision reaches. It does not say who decides.
+- **Prototype**: a third kind of decision, next to pivotal and ordinary. It says: this cannot be decided on paper; something must be built and looked at first.
 - **Fork**: a decision the agents hand to the human, with options and a recommendation.
 - **Round**: a map as it arrived from the agents. It is numbered and frozen; it never holds the human's marks.
 - **Current changes**: the human's scratchpad on the latest round: his marks and comments, live. It is not a round and has no number. When he sends it, what comes back is the next round.
@@ -74,6 +75,9 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | B17 | Who may declare a zone done: the agents; the human can only reopen. | proposed |
 | B20 | The human can rename a zone. The new name goes back in the reply and the agents apply it. Zone titles first come from the `zones` phase. | proposed |
 | B21 | Keeping a candidate for removal also keeps what hangs only under it. | proposed |
+| B22 | A third kind of decision: `prototype`. The agents add it when decisions are unknown or vague until something is built (a UI mock, a trial), or the human asks for one in a zone comment. The prototype itself is made outside the map, by another agent; the map only holds the node. | ruled |
+| B23 | Nothing may depend on a prototype. When it ends, the agents replace the node with the decisions that came out of it, or with nothing. | ruled |
+| B24 | The human's marks on a prototype: **worked**, **failed**, **don't prototype**, plus the regular comment. No approve and no needs details. Worked and failed say where the prototype is and what it showed; don't prototype is the ordinary reject, before any work, and says why. | ruled |
 | B18 | Two zones can depend on each other through their decisions (A needs something of B, B needs something of A). Then the zones have no order. What the page and the agents do then. | open |
 | B19 | Whether `affected` (status) and `back_for_approval` (change) are one thing said twice. | open |
 
@@ -128,11 +132,12 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | E6 | Around a planet, a decision sits one ring beyond the furthest decision of its zone that it depends on. Rings and dependency links must look different. | ruled |
 | E7 | Planets revolve around the sun. Motion stops while the human points at something, has a card open, or searches. | ruled |
 | E8 | A fork is a twin moon. | ruled |
+| E10 | A prototype is a satellite, not a moon. It turns blue when it worked and red when it failed, with no words beside it; "don't prototype" makes it a black hole like any rejected decision. Blue and red are used on the satellite only. | ruled |
 | E9 | A rejected decision is a black hole that pulls what it takes with it. A decision or zone with the human's comment sends out pulse rings. A done planet has a green glow. A pivotal decision is a ringed moon. A decision new this round has a comet tail, shown in the This-round view. | ruled |
 
 ## See it in the mock
 
-Each link opens the lead mock in the state that shows the line. Checked by looking, not by reading.
+Each link opens the lead mock on the screen that shows the line. An address never sets a mark; where a mark is needed, the row says what to press. Checked by looking, not by reading.
 
 | Line | What to look at | Open |
 |---|---|---|
@@ -151,7 +156,7 @@ Each link opens the lead mock in the state that shows the line. Checked by looki
 | D9 | New in round 4 on | [open](mocks/mock-12-solar-system.html#tr=1&key=0) |
 | D9 | One step of the walk through the changes | [open](mocks/mock-12-solar-system.html#walk=2&key=0) |
 | D16 | Walking what waits in a zone | [open](mocks/mock-12-solar-system.html#focus=api&zwalk=2&key=0) |
-| D10 | Undo, after a mark | [open](mocks/mock-12-solar-system.html#sel=api-accept&mark=api-accept:approve&key=0) |
+| D10 | Undo: press Approve on the card, then Undo | [open](mocks/mock-12-solar-system.html#sel=api-accept&key=0) |
 | D11 | Search with results | [open](mocks/mock-12-solar-system.html#q=route&key=0) |
 | D12 | A link between zones, opened | [open](mocks/mock-12-solar-system.html#link=db%3Eapi&key=0) |
 | D12 | Links between zones off (E) | [open](mocks/mock-12-solar-system.html#edges=0&key=0) |
@@ -161,8 +166,10 @@ Each link opens the lead mock in the state that shows the line. Checked by looki
 | E5 | An orbit in focus | [open](mocks/mock-12-solar-system.html#orbit=2&key=0) |
 | E6 | Rings around a planet | [open](mocks/mock-12-solar-system.html#data=large&focus=inv&key=0) |
 | E8 | A fork | [open](mocks/mock-12-solar-system.html#sel=api-bulk&key=0) |
-| B9, E9 | A rejection reaching another zone | [open](mocks/mock-12-solar-system.html#mark=sec-lifetime:reject&key=0) |
-| B11, E9 | A decision carrying a comment | [open](mocks/mock-12-solar-system.html#focus=api&mark=api-accept:Why&key=0) |
+| B9, E9 | A rejection reaching another zone: press Reject on the card | [open](mocks/mock-12-solar-system.html#sel=sec-lifetime&key=0) |
+| B11, E9 | A decision carrying a comment: type one in the card | [open](mocks/mock-12-solar-system.html#sel=api-accept&key=0) |
+| B22, E10 | A prototype (the satellite) next to moons, with the key | [open](mocks/mock-12-solar-system.html#focus=site&key=1) |
+| B24, E10 | A prototype's card: press Worked, Failed or Don't prototype | [open](mocks/mock-12-solar-system.html#sel=site-proto&key=0) |
 | B14, E9 | A done zone (Email) next to zones in process | [open](mocks/mock-12-solar-system.html#key=0) |
 
 ## The JSON
@@ -229,6 +236,7 @@ Rules for the map:
 - `from_agents.change`: `new`, `changed`, `back_for_approval`, or null. `reply` is the agents' answer to the human's last comment on this decision.
 - A zone's `state`: `in_process` or `complete` (done).
 - `options` and `recommended` are filled only on a fork. An option is `{ "id": "fifty", "text": "Up to 50 addresses per request." }`; `recommended` is an option id.
+- `kind`: `pivotal`, `ordinary` or `prototype`. No decision's `depends_on` may name a prototype (B23).
 - `title` is the short name shown on the map; `statement` is the decision.
 - `restored_from` is `{ "round": 3, "note": "..." }` when the round was brought back from an old one (A7).
 - IDs never change.
@@ -257,17 +265,17 @@ Rules for the reply:
 - Only the zones and decisions the human touched are listed.
 - `settings` carries slackness and any other agent settings that are adopted (A11).
 - The mock names the file `rounds/round-4-reply.json`; where it really goes is open (A15).
-- A decision's `mark`: `approve`, `reject`, `needs_details`, `keep` (on a candidate for removal), or null. `choice` picks an option on a fork and needs no mark. `comment` is allowed with any mark or with none.
+- A decision's `mark`: `approve`, `reject`, `needs_details`, `keep` (on a candidate for removal), or null. On a prototype: `prototype_worked`, `prototype_failed`, `reject` (don't prototype), `keep`, or null. `choice` picks an option on a fork and needs no mark. `comment` is allowed with any mark or with none.
 - A zone's `comment` is the zone comment; on a done zone the page also sets `mark` to `reopen`. `rename` is a new title for the zone, or null. In the `zones` phase the same entry carries the review of the zone itself.
 - The agents read only the latest round's map and the changes sent on it.
 
 ## For the next session
 
-1. **A new decision type: prototype.** The owner wants it added next to the existing kinds. He will give the details; nothing is designed yet.
-2. **Gaps between the mock and this document**, found by a line-by-line check on 2026-11-25:
+1. **Gaps between the mock and this document**, found by a line-by-line check on 2026-11-25:
    - The mock has no `zones` phase (A8).
    - Kept / lost / gained are not shown anywhere (C3).
-3. **The open and proposed lines** above, and the list below.
+   - `card-explained.html` does not know the prototype kind yet.
+2. **The open and proposed lines** above, and the list below.
 
 ## Still open, for the grill
 
