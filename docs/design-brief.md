@@ -120,8 +120,8 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 
 | # | Decision | Tag |
 |---|---|---|
-| E1 | The look is the solar system: `docs/mocks/mock-12-solar-system.html`. | ruled |
-| E2 | The night plant was the second candidate and is set aside. It and the other earlier mocks are not kept in git. | ruled |
+| E1 | The look is the solar system: `docs/mocks/visual_design_map_mock.html`. | ruled |
+| E2 | The earlier mocks, the night plant among them, are deleted. They exist in the git history only. | ruled |
 | E4 | Solar system: the sun is the feature, a planet is a zone, a moon is a decision. | ruled |
 | E5 | A zone that needs nothing is on the first orbit; a zone sits one orbit beyond the furthest zone it needs. Orbits are numbered and readable; an orbit can be focused. | ruled |
 | E6 | Around a planet, a decision sits one ring beyond the furthest decision of its zone that it depends on. Rings and dependency links must look different. | ruled |
@@ -136,36 +136,36 @@ Each link opens the lead mock on the screen that shows the line. An address neve
 
 | Line | What to look at | Open |
 |---|---|---|
-| D3 | A zone from far away | [open](mocks/mock-12-solar-system.html#key=0) |
-| D3 | A zone in focus | [open](mocks/mock-12-solar-system.html#focus=api&key=0) |
-| D3 | A zone opened | [open](mocks/mock-12-solar-system.html#focus=api&core=1&key=0) |
-| D4 | A decision: its title | [open](mocks/mock-12-solar-system.html#focus=api&key=0) |
-| D4 | A decision: its sentence | [open](mocks/mock-12-solar-system.html#focus=api&hover=dec:api-accept&key=0) |
-| D5 | The card | [open](mocks/mock-12-solar-system.html#sel=api-accept&key=0) |
-| D5 | Card tab: Why | [open](mocks/mock-12-solar-system.html#sel=api-accept&tab=why&key=0) |
-| D5 | Card tab: What changed | [open](mocks/mock-12-solar-system.html#sel=api-accept&tab=round&key=0) |
-| D6 | Card tab: Links, as chips | [open](mocks/mock-12-solar-system.html#sel=api-accept&tab=links&key=0) |
-| D7, D18 | The opened sun in current changes | [open](mocks/mock-12-solar-system.html#focus=sun&key=0) |
-| C4, C7, D18 | The opened sun in frozen round 4: came with, verdict, bars | [open](mocks/mock-12-solar-system.html#round=4&focus=sun&key=0) |
-| D8 | An old round, read-only | [open](mocks/mock-12-solar-system.html#round=2&key=0) |
-| D9 | New in round 4 on | [open](mocks/mock-12-solar-system.html#tr=1&key=0) |
-| D9 | One step of the walk through the changes | [open](mocks/mock-12-solar-system.html#walk=2&key=0) |
-| D16 | Walking what waits in a zone | [open](mocks/mock-12-solar-system.html#focus=api&zwalk=2&key=0) |
-| D10 | Undo: press Approve on the card, then Undo | [open](mocks/mock-12-solar-system.html#sel=api-accept&key=0) |
-| D11 | Search with results | [open](mocks/mock-12-solar-system.html#q=route&key=0) |
-| D12 | A link between zones, opened | [open](mocks/mock-12-solar-system.html#link=db%3Eapi&key=0) |
-| D12 | Links between zones off (E) | [open](mocks/mock-12-solar-system.html#edges=0&key=0) |
-| D13, E9 | Pivotal next to ordinary, with the key | [open](mocks/mock-12-solar-system.html#focus=db&key=1) |
-| D14 | The large sample from far away | [open](mocks/mock-12-solar-system.html#data=large&key=0) |
-| D17 | Share approved shown (P) | [open](mocks/mock-12-solar-system.html#pct=1&key=0) |
-| E5 | An orbit in focus | [open](mocks/mock-12-solar-system.html#orbit=2&key=0) |
-| E6 | Rings around a planet | [open](mocks/mock-12-solar-system.html#data=large&focus=inv&key=0) |
-| E8 | A fork | [open](mocks/mock-12-solar-system.html#sel=api-bulk&key=0) |
-| B9, E9 | A rejection reaching another zone: press Reject on the card | [open](mocks/mock-12-solar-system.html#sel=sec-lifetime&key=0) |
-| B11, E9 | A decision carrying a comment: type one in the card | [open](mocks/mock-12-solar-system.html#sel=api-accept&key=0) |
-| B22, E10 | A prototype (the satellite) next to moons, with the key | [open](mocks/mock-12-solar-system.html#focus=site&key=1) |
-| B24, E10 | A prototype's card: press Worked, Failed or Don't prototype | [open](mocks/mock-12-solar-system.html#sel=site-proto&key=0) |
-| B14, E9 | A done zone (Email) next to zones in process | [open](mocks/mock-12-solar-system.html#key=0) |
+| D3 | A zone from far away | [open](mocks/visual_design_map_mock.html#key=0) |
+| D3 | A zone in focus | [open](mocks/visual_design_map_mock.html#focus=api&key=0) |
+| D3 | A zone opened | [open](mocks/visual_design_map_mock.html#focus=api&core=1&key=0) |
+| D4 | A decision: its title | [open](mocks/visual_design_map_mock.html#focus=api&key=0) |
+| D4 | A decision: its sentence | [open](mocks/visual_design_map_mock.html#focus=api&hover=dec:api-accept&key=0) |
+| D5 | The card | [open](mocks/visual_design_map_mock.html#sel=api-accept&key=0) |
+| D5 | Card tab: Why | [open](mocks/visual_design_map_mock.html#sel=api-accept&tab=why&key=0) |
+| D5 | Card tab: What changed | [open](mocks/visual_design_map_mock.html#sel=api-accept&tab=round&key=0) |
+| D6 | Card tab: Links, as chips | [open](mocks/visual_design_map_mock.html#sel=api-accept&tab=links&key=0) |
+| D7, D18 | The opened sun in current changes | [open](mocks/visual_design_map_mock.html#focus=sun&key=0) |
+| C4, C7, D18 | The opened sun in frozen round 4: came with, verdict, bars | [open](mocks/visual_design_map_mock.html#round=4&focus=sun&key=0) |
+| D8 | An old round, read-only | [open](mocks/visual_design_map_mock.html#round=2&key=0) |
+| D9 | New in round 4 on | [open](mocks/visual_design_map_mock.html#tr=1&key=0) |
+| D9 | One step of the walk through the changes | [open](mocks/visual_design_map_mock.html#walk=2&key=0) |
+| D16 | Walking what waits in a zone | [open](mocks/visual_design_map_mock.html#focus=api&zwalk=2&key=0) |
+| D10 | Undo: press Approve on the card, then Undo | [open](mocks/visual_design_map_mock.html#sel=api-accept&key=0) |
+| D11 | Search with results | [open](mocks/visual_design_map_mock.html#q=route&key=0) |
+| D12 | A link between zones, opened | [open](mocks/visual_design_map_mock.html#link=db%3Eapi&key=0) |
+| D12 | Links between zones off (E) | [open](mocks/visual_design_map_mock.html#edges=0&key=0) |
+| D13, E9 | Pivotal next to ordinary, with the key | [open](mocks/visual_design_map_mock.html#focus=db&key=1) |
+| D14 | The large sample from far away | [open](mocks/visual_design_map_mock.html#data=large&key=0) |
+| D17 | Share approved shown (P) | [open](mocks/visual_design_map_mock.html#pct=1&key=0) |
+| E5 | An orbit in focus | [open](mocks/visual_design_map_mock.html#orbit=2&key=0) |
+| E6 | Rings around a planet | [open](mocks/visual_design_map_mock.html#data=large&focus=inv&key=0) |
+| E8 | A fork | [open](mocks/visual_design_map_mock.html#sel=api-bulk&key=0) |
+| B9, E9 | A rejection reaching another zone: press Reject on the card | [open](mocks/visual_design_map_mock.html#sel=sec-lifetime&key=0) |
+| B11, E9 | A decision carrying a comment: type one in the card | [open](mocks/visual_design_map_mock.html#sel=api-accept&key=0) |
+| B22, E10 | A prototype (the satellite) next to moons, with the key | [open](mocks/visual_design_map_mock.html#focus=site&key=1) |
+| B24, E10 | A prototype's card: press Worked, Failed or Don't prototype | [open](mocks/visual_design_map_mock.html#sel=site-proto&key=0) |
+| B14, E9 | A done zone (Email) next to zones in process | [open](mocks/visual_design_map_mock.html#key=0) |
 
 ## The JSON
 
@@ -285,4 +285,4 @@ The technology is not decided and not for now. The mock runs as one HTML page wi
 
 ## The mock
 
-In `docs/mocks/`: `mock-12-solar-system.html`, with its sample data (`data.js`, `rounds.js`, `why-small.js` for the small feature; `data-large.js` for the large one) and `sky.js` for the background. `card-explained.html` explains the card and what shows at each distance. The ChatGPT mock in `docs/original_idea/` is set aside.
+In `docs/mocks/`: `visual_design_map_mock.html`, with its sample data (`data.js`, `rounds.js`, `why-small.js` for the small feature; `data-large.js` for the large one) and `sky.js` for the background. `card-explained.html` explains the card and what shows at each distance.
