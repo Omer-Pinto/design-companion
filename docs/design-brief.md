@@ -271,7 +271,7 @@ Rules for the reply:
 
 ## Not part of the map
 
-The work now is the map: its content and its look. The operating application that runs a design from start to end is designed later. These belong to it:
+The application that runs a design from start to end is decided in `docs/application-brief.md`. Where the rows below differ from it, that document wins. These belong to it:
 
 | Was | What |
 |---|---|

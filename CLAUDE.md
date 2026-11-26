@@ -2,11 +2,12 @@
 
 A website that shows the design of a feature as a map of zones and decisions, so a human and a team of agents can design it together, round by round. The map is one JSON file; the page only draws it.
 
-**Status:** the map itself (its JSON and its look) is designed and mocked. The application that runs a design around the map is the next thing to design. No application code yet.
+**Status:** the map itself (its JSON and its look) is designed and mocked. The application that runs a design around the map has its first decisions in `docs/application-brief.md`; its mock and its planning session come next. No application code yet.
 
 ## Read first
 
 - `docs/design-brief.md`: the decision document. Every decision is one numbered line, tagged ruled, proposed or open. It is the truth for what cannot be seen: process, JSON, rules across rounds. Its part "Not part of the map" lists what belongs to the application.
+- `docs/application-brief.md`: the decision document of the application around the map (the steps, the two running modes, the workers, checking a round, task breakdown). Same tags. It never repeats the map's decisions.
 - `docs/mocks/visual_design_map_mock.html`: the lead mock (solar system). It is the truth for what is seen and clicked. The owner judges by looking at it, not by reading. Parts D and E of the document are a checklist of what the mock must show. Its sample data is beside it (`data.js`, `rounds.js`, `why-small.js`, `data-large.js`, `sky.js`).
 - `docs/mocks/card-explained.html`: "The map, explained". It explains every thing seen and done on the map, with drawings. It is meant to become the map's help page later. Keep it in step with the mock.
 - `docs/dragonpit.md`: one page of facts about Dragonpit quorums, the planned debate engine behind the agents' side.
@@ -15,7 +16,7 @@ A website that shows the design of a feature as a map of zones and decisions, so
 
 ## Keeping it in one place
 
-- There is one decision document. Do not write a second one, a spec beside it, or a summary file. A new or changed decision edits its line in `docs/design-brief.md`. The two Dragonpit files are reference notes about another project, not decisions of this one.
+- There are two decision documents, one per subject: `docs/design-brief.md` for the map, `docs/application-brief.md` for the application. Do not write a third, a spec beside them, or a summary file. A new or changed decision edits its line in the one it belongs to. The two Dragonpit files are reference notes about another project, not decisions of this one.
 - When a mock shows something that is not in the document, add the line as proposed and tell the owner.
 - After any change to the lead mock, check it against parts D and E line by line and fix whichever is wrong the same day.
 
