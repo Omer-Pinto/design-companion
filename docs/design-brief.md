@@ -285,4 +285,4 @@ The technology is not decided and not for now. The mock runs as one HTML page wi
 
 ## The mock
 
-In `docs/mocks/`: `visual_design_map_mock.html`, with its sample data (`data.js`, `rounds.js`, `why-small.js` for the small feature; `data-large.js` for the large one) and `sky.js` for the background. `card-explained.html` explains the card and what shows at each distance.
+In `docs/mocks/`: `visual_design_map_mock.html`, with its sample data (`data.js`, `rounds.js`, `why-small.js` for the small feature; `data-large.js` for the large one) and `sky.js` for the background. `card-explained.html` ("The map, explained") explains every thing seen and done on the map, and is meant to become its help page.

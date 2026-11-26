@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The card, explained</title>
+<title>The map, explained</title>
 <style>
-  /* Explainer for the decision card of visual_design_map_mock.html. Static: nothing here is clickable.
-     The card styles are copied from that mock (its #card became .card). Texts come from data.js. */
+  /* Explainer for the whole map of visual_design_map_mock.html. Static: nothing here is clickable.
+     The card and the small controls are copied from that mock (its #card became .card). Texts come from data.js. */
   :root {
     --sans: "Avenir Next", "Avenir", "Segoe UI", "Helvetica Neue", sans-serif;
     --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Hoefler Text", Georgia, serif;
@@ -40,7 +40,7 @@
   h3 { margin: 0 0 3px; font: 600 12px var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
 
   /* the colours key */
-  .key { margin-top: 28px; display: grid; grid-template-columns: auto auto 1fr; gap: 10px 34px; align-items: start; border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; background: rgba(9, 12, 28, .55); max-width: 980px; }
+  .key { margin-top: 22px; display: grid; grid-template-columns: auto 1fr; gap: 10px 34px; align-items: start; border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; background: rgba(9, 12, 28, .55); max-width: 980px; }
   .key .five { display: grid; gap: 4px; font-size: 14px; }
   .key .five span { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
   .key .two { margin: 0; display: grid; gap: 7px; font-size: 14px; color: var(--soft); }
@@ -118,12 +118,12 @@
 
   /* the four smaller cards */
   .four { display: grid; grid-template-columns: repeat(2, 378px); justify-content: center; gap: 44px 72px; margin-top: 8px; }
-  .four figure { margin: 0; }
+  .four figure { margin: 0; display: grid; grid-template-rows: subgrid; grid-row: span 2; row-gap: 0; align-items: start; }
   .four figure:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: 378px; }
-  .four figcaption { margin: 0 0 12px; min-height: 92px; color: var(--soft); font-size: 14px; display: flex; flex-direction: column; justify-content: flex-end; }
+  .four figcaption { margin: 0 0 12px; align-self: end; color: var(--soft); font-size: 14px; }
   .four figcaption p { margin: 0; }
   .four .card { zoom: 1.1; }
-  .four .pane, .four .opts { outline: 1px dashed rgba(242, 200, 119, .38); outline-offset: 3px; border-radius: 6px; }
+  .four .pane, .four .opts, .four .hl { outline: 1px dashed rgba(242, 200, 119, .38); outline-offset: 3px; border-radius: 6px; }
 
   /* ---------- part 2: the strips ---------- */
   .row { margin-top: 30px; }
@@ -189,13 +189,98 @@
   .note b { color: var(--soft); font-weight: 600; }
   .last { margin: 44px 0 0; font: italic 400 25px/1.3 var(--serif); color: var(--gold); text-align: center; }
 
+
+  /* ---------- added for the whole map: tiles, and small copies of the mock's controls ---------- */
+  .acts.proto button:last-child { flex: 1.9; white-space: nowrap; }
+  .acts button.on { font-weight: 600; }
+  .need { margin: 4px 0 0; font-size: 12px; color: var(--gold); }
+  .ro { color: var(--gold); font-size: 12.5px; margin: 0 0 4px; }
+  .ulink { color: var(--gold); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+  .fin.walk { justify-content: space-between; align-items: center; font-size: 12px; color: var(--soft); }
+  .tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); }
+  .tiles.wide { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+  .tiles .step + .step::before { content: none; }
+  .tiles.sky .note { border: 0; padding-top: 0; margin-top: 4px; }
+  .strip.cols { grid-template-columns: var(--cols); --arrow: 84px; }
+  .fig { min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; margin: 8px 0 8px; }
+  .fig.rowf { flex-direction: row; flex-wrap: wrap; }
+  .lk { display: inline-block; border: 1px solid rgba(255, 176, 104, .6); background: rgba(24, 14, 5, .9); border-radius: 9px; padding: 1px 7px; font: 600 11.5px/1.5 var(--sans); color: #ffd9b0; white-space: nowrap; }
+  .lk i { font-style: normal; color: var(--aff); }
+  .lk i.rj { color: #ff8f8f; }
+  .bar { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; justify-content: center; background: rgba(9, 12, 28, .86); border: 1px solid var(--line); border-radius: 14px; padding: 6px 9px 6px 13px; font-size: 12.5px; line-height: 1.3; }
+  .bar.old { background: rgba(40, 28, 6, .88); border-color: var(--gold); }
+  .bar.orb { border-color: rgba(142, 162, 255, .6); }
+  .bar b { color: var(--gold); font-weight: 600; }
+  .bar.orb b { color: #8ea2ff; font-family: ui-monospace, Menlo, monospace; }
+  .bar .inp { background: rgba(0, 0, 0, .4); border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; color: var(--muted); }
+  .btn { display: inline-block; border: 1px solid var(--line); background: rgba(9, 12, 28, .86); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; white-space: nowrap; }
+  .btn.main { background: var(--gold); color: #1c1403; border-color: var(--gold); font-weight: 600; }
+  .btn.dim { opacity: .4; }
+  .kind { border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .05); border-radius: 999px; padding: 2px 9px; font-size: 12px; white-space: nowrap; }
+  .kind.on { background: var(--gold); border-color: var(--gold); color: #1c1403; font-weight: 600; }
+  .stepper { display: inline-flex; align-items: center; gap: 5px; font: 12px ui-monospace, Menlo, monospace; color: var(--soft); white-space: nowrap; }
+  .stepper i, .x2 { font: 15px/1 var(--sans); display: inline-grid; place-items: center; width: 22px; height: 22px; padding-bottom: 2px; border-radius: 50%; background: rgba(255, 255, 255, .07); }
+  .toast { display: inline-block; background: var(--glass); border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; font-size: 12.5px; }
+  .sw { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px 5px 7px; background: rgba(9, 12, 28, .86); white-space: nowrap; }
+  .sw i { width: 32px; height: 19px; border-radius: 10px; background: var(--gold); position: relative; flex: none; }
+  .sw i::after { content: ""; position: absolute; left: 15px; top: 2px; width: 15px; height: 15px; border-radius: 50%; background: #1c1403; }
+  .sw.off i { background: #2a3048; }
+  .sw.off i::after { left: 2px; background: #aab1c9; }
+  .q { width: 250px; max-width: 100%; text-align: left; }
+  .q > span { position: relative; display: block; background: rgba(9, 12, 28, .86); border: 1px solid var(--gold); border-radius: 999px; padding: 6px 14px 6px 34px; font-size: 13px; }
+  .q > span.empty { color: var(--muted); border-color: var(--line); }
+  .q > span::before { content: ""; position: absolute; left: 13px; top: 9px; width: 9px; height: 9px; border: 1.6px solid var(--muted); border-radius: 50%; }
+  .q > span::after { content: ""; position: absolute; left: 22px; top: 20px; width: 6px; height: 1.6px; background: var(--muted); transform: rotate(45deg); }
+  .hits { margin-top: 6px; background: var(--glass); border: 1px solid var(--line); border-radius: 14px; padding: 5px; }
+  .hit { display: flex; align-items: center; gap: 8px; border-radius: 9px; padding: 5px 9px; font-size: 13px; }
+  .hit.first { background: rgba(242, 200, 119, .12); }
+  .hit .zc { min-width: 34px; color: var(--muted); }
+  .stub { display: inline-flex; align-items: center; gap: 7px; border: 1px solid rgba(255, 176, 104, .45); background: rgba(22, 13, 5, .82); border-radius: 9px; padding: 3px 9px 4px; text-align: left; line-height: 1.2; }
+  .stub .zc { display: block; font-size: 10px; color: #ffb068; }
+  .stub .t { display: block; font-size: 12.5px; white-space: nowrap; }
+  .stub > b { color: #ffb068; font-size: 15px; font-weight: 400; }
+  .sheet { width: 100%; max-width: 340px; background: var(--glass); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; text-align: left; font-size: 13px; box-shadow: 0 20px 60px rgba(0, 0, 0, .55); }
+  .sheet h4 { margin: 0 0 6px; font: italic 400 19px var(--serif); }
+  .sheet p { margin: 5px 0; color: var(--soft); }
+  .sheet small { display: block; color: var(--muted); font-size: 12px; }
+  .sheet .meta { margin: 0 0 8px; }
+  .sheet .chip:last-child { margin-bottom: 0; }
+  .sheet .chip b { font-weight: 600; }
+  .sheet .chip em { font-style: normal; color: #ffb068; }
+  .sheet .chip small { margin-top: 1px; }
+  .sheet li { list-style: none; margin: 8px 0 0; font: 14px/1.4 var(--serif); }
+  .sheet ul { margin: 0; padding: 0; }
+  .sheet li small { font: 12px var(--sans); }
+  .sheet .srow { margin-top: 10px; }
+  .sheet .srow > div { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 5px; }
+  .pips { display: inline-flex; gap: 3px; vertical-align: middle; }
+  .pips b { width: 19px; height: 19px; border-radius: 50%; border: 1px solid rgba(242, 200, 119, .5); font: 600 10.5px/17px ui-monospace, Menlo, monospace; color: var(--muted); text-align: center; }
+  .pips b.on { background: var(--gold); border-color: var(--gold); color: #1c1403; }
+  .runway { display: inline-flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--soft); background: rgba(9, 12, 28, .6); border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px; white-space: nowrap; }
+  .tog, .numb i { font-style: normal; border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .05); border-radius: 999px; padding: 2px 10px; font-size: 12.5px; }
+  .tog.on { background: var(--gold); border-color: var(--gold); color: #1c1403; font-weight: 600; }
+  .numb { display: inline-flex; align-items: center; gap: 6px; }
+  .numb b { font: 600 14px ui-monospace, Menlo, monospace; min-width: 22px; text-align: center; }
+  .minib { display: inline-block; border: 1px solid var(--line); background: rgba(9, 12, 28, .6); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; }
+  .keys { display: grid; grid-template-columns: repeat(3, auto 1fr); gap: 8px 14px; text-align: left; font-size: 13.5px; color: var(--soft); padding: 4px 8px; }
+  .keys b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  .cw { font: 700 11px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--gold); }
+  .cw.red { color: #ff8f8f; }
+  .see .t-st + .t-st { margin-top: 6px; }
+  .card.sm { width: 100%; max-width: 300px; padding: 11px 12px 10px; }
+  .card.sm .meta { margin-right: 0; }
+  .card.sm .st { font-size: 15px; margin-bottom: 8px; }
+
   @media (max-width: 1239px) {
     :root { --z: 1.2; }
     .cap { width: calc(205px / var(--z)); }
     .card.big { --gap: calc(36px / var(--z)); }
+    .cap.down.c3 { top: calc(50% - 85px / var(--z)); }
+    .cap.down.c3::before { top: calc(85px / var(--z)); }
     .stage { padding: 150px 0 130px; }
     .four { gap: 40px 48px; }
-    .strip.dec { gap: 20px; }
+    .strip.dec, .strip.cols { gap: 20px; }
+    .keys { grid-template-columns: repeat(2, auto 1fr); }
     .strip.dec .step { padding: 12px 8px 14px; }
     .step + .step::before { left: -19px; }
   }
@@ -207,11 +292,13 @@
     .pc { margin-bottom: 10px; }
     .cap, .pc.l .cap, .pc.r .cap { position: static; transform: none; width: auto; text-align: left; border: 0; padding: 6px 0 0; }
     .cap::before { display: none; }
-    .four, .strip.zone, .strip.sun, .strip.rnd, .strip.dec, .key, .see.states { grid-template-columns: 1fr; }
+    .four, .strip.zone, .strip.sun, .strip.rnd, .strip.dec, .strip.cols, .key, .see.states, .see.pair2 { grid-template-columns: 1fr; }
+    .keys { grid-template-columns: auto 1fr; }
+    .step svg { max-width: 100%; height: auto; }
     .see.states > div + div { border-left: 0; padding-left: 0; margin-left: 0; border-top: 1px solid rgba(255, 255, 255, .1); margin-top: 10px; padding-top: 8px; }
     .strip.dec .dist { min-height: 0; }
     .four { justify-items: center; }
-    .four figcaption { min-height: 0; }
+    .four figure, .four figure:last-child:nth-child(odd) { width: min(100%, 416px); }
     .step + .step::before { content: "↓"; left: 50%; top: -25px; margin-left: -9px; }
   }
 </style>
@@ -224,45 +311,140 @@
     <radialGradient id="planet" cx="34%" cy="30%" r="85%"><stop offset="0" stop-color="#9fd0e6"/><stop offset=".5" stop-color="#3f7fa8"/><stop offset="1" stop-color="#0d1f3d"/></radialGradient>
     <radialGradient id="sun" cx="42%" cy="40%" r="60%"><stop offset="0" stop-color="#fffbe6"/><stop offset=".45" stop-color="#ffd870"/><stop offset=".85" stop-color="#ff9d2e"/><stop offset="1" stop-color="#ee6d1c"/></radialGradient>
     <radialGradient id="planet2" cx="34%" cy="30%" r="85%"><stop offset="0" stop-color="#f3ddb4"/><stop offset=".5" stop-color="#c9955c"/><stop offset="1" stop-color="#4a2a10"/></radialGradient>
+    <radialGradient id="planet3" cx="34%" cy="30%" r="85%"><stop offset="0" stop-color="#f0b48c"/><stop offset=".5" stop-color="#b86a45"/><stop offset="1" stop-color="#3d1808"/></radialGradient>
+    <linearGradient id="tail" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".55"/></linearGradient>
+    <marker id="ah" markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7z" fill="#ffb068"/></marker>
+    <!-- the satellite, as the mock draws a prototype: a small body, two panels with cells, a small antenna. Colour comes from "color". -->
+    <g id="sat" fill="currentColor" transform="rotate(-11.5)">
+      <g opacity=".85"><rect x="-23" y="-5" width="13.8" height="10"/><rect x="9.2" y="-5" width="13.8" height="10"/></g>
+      <path d="M-9.2 0H9.2M0 -6.2L5.5 -15.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/>
+      <circle cx="5.5" cy="-15.5" r="2.2"/>
+      <path d="M-18.4 -5v10M-13.8 -5v10M13.8 -5v10M18.4 -5v10M-23 0h13.8M9.2 0h13.8" stroke="rgba(3,4,12,.6)" stroke-width=".9" fill="none"/>
+      <rect x="-6.2" y="-7.1" width="12.4" height="14.2" rx="1.9" stroke="rgba(3,4,12,.6)" stroke-width="1"/>
+    </g>
+    <!-- a rejected decision: a black hole with hot matter turning around it -->
+    <g id="bh">
+      <circle r="14" fill="#ff5a3c" filter="url(#glow)" opacity=".55"/>
+      <circle r="10.5" fill="none" stroke="#ffb07a" stroke-width="2.4" stroke-dasharray="9 13" stroke-linecap="round" opacity=".9"/>
+      <circle r="13.5" fill="none" stroke="#ff6a4a" stroke-width="1.6" stroke-dasharray="7 21.3" stroke-linecap="round" opacity=".6" transform="rotate(40)"/>
+      <circle r="7" fill="#000" stroke="#ffe8c4" stroke-width="1.1"/>
+    </g>
     <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3.2"/></filter>
   </defs>
 </svg>
 
 <main>
   <header>
-    <h1>The card, explained</h1>
-    <p class="lead">One decision, one card. The example is real: “Accept route”, a decision in the API zone, round 4.</p>
+    <h1>The map, explained</h1>
+    <p class="lead">A design is drawn as a small solar system. This page shows every thing you see on the map and every thing you can do there. The example is real: “Team invitations by email”, at round 4.</p>
   </header>
+
+  <section class="row">
+    <h3>What is in the sky</h3>
+    <p class="eg">Fifteen things, each with one meaning. The <b>key</b> button at the bottom left of the map shows the same list.</p>
+    <ol class="tiles sky">
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><g transform="translate(47 12) scale(.44)"><circle cx="75" cy="50" r="42" fill="#ff9d2e" filter="url(#glow)" opacity=".55"/><circle cx="75" cy="50" r="40" fill="url(#sun)"/><circle cx="75" cy="50" r="51" fill="none" stroke="rgba(3,4,12,.55)" stroke-width="5"/><circle cx="75" cy="50" r="51" fill="none" stroke="#2fd97a" stroke-width="5" pathLength="19" stroke-dasharray="9.7 19" stroke-dashoffset="-0.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#c9f59b" stroke-width="5" pathLength="19" stroke-dasharray="1.7 19" stroke-dashoffset="-10.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#fff" stroke-width="5" pathLength="19" stroke-dasharray="5.7 19" stroke-dashoffset="-12.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#a984ff" stroke-width="5" pathLength="19" stroke-dasharray="0.7 19" stroke-dashoffset="-18.15" transform="rotate(-90 75 50)"/><text x="76" y="38" text-anchor="middle" font-size="12" font-weight="600" letter-spacing="2" fill="#3d1c02" font-family="Avenir Next, Avenir, Segoe UI, sans-serif">ROUND</text><text x="75" y="70" text-anchor="middle" font-size="32" fill="#3d1c02" font-family="Iowan Old Style, Palatino, Georgia, serif">4</text></g></svg>
+        <span class="dist">The sun</span>
+        <p class="note">The feature you are designing. It shows the round number, inside a ring coloured by the state of all its decisions.</p>
+      </li>
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><circle cx="80" cy="35" r="17" fill="url(#planet)"/></svg>
+        <span class="dist">A planet</span>
+        <p class="note">A zone: one area of the design. Example: <b>API</b>.</p>
+      </li>
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><circle cx="80" cy="35" r="23" fill="#2fd97a" filter="url(#glow)" opacity=".8"/><circle cx="80" cy="35" r="17" fill="url(#planet2)" stroke="#7dffb4" stroke-width="1.4"/></svg>
+        <span class="dist">A green glow</span>
+        <p class="note">A <b>done</b> zone. All its decisions are approved and the agents have nothing to add.</p>
+      </li>
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><circle cx="80" cy="35" r="8" fill="#dfe3f2"/><circle cx="80" cy="35" r="8" fill="url(#shade)"/></svg>
+        <span class="dist">A moon</span>
+        <p class="note">An ordinary decision. Its colour is its state.</p>
+      </li>
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><ellipse cx="80" cy="35" rx="16.8" ry="5.0" fill="none" stroke="#dfe3f2" stroke-width="1.6" transform="rotate(-20 80 35)"/><circle cx="80" cy="35" r="8" fill="#dfe3f2"/><circle cx="80" cy="35" r="8" fill="url(#shade)"/><path d="M63.2 35A16.8 5.0 0 0 0 96.8 35" fill="none" stroke="#dfe3f2" stroke-width="1.6" transform="rotate(-20 80 35)"/></svg>
+        <span class="dist">A ringed moon</span>
+        <p class="note">A <b>pivotal</b> decision: a big one that many others lean on.</p>
+      </li>
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><circle cx="86" cy="33" r="7" fill="#c3a8ff"/><circle cx="86" cy="33" r="7" fill="url(#shade)"/><circle cx="75" cy="36.5" r="7.4" fill="#a984ff"/><circle cx="75" cy="36.5" r="7.4" fill="url(#shade)"/></svg>
+        <span class="dist">A twin moon</span>
+        <p class="note">A choice for you. The agents give the options and you pick one.</p>
+      </li>
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><use href="#sat" transform="translate(28 38)" color="#fff"/><use href="#sat" transform="translate(80 38)" color="#5aa9ff"/><use href="#sat" transform="translate(132 38)" color="#ff3b3b"/></svg>
+        <span class="dist">A satellite</span>
+        <p class="note">A <b>prototype</b>: something must be built and looked at before deciding. Blue = it worked. Red = it failed.</p>
+      </li>
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><use href="#bh" transform="translate(80 35) scale(1.25)"/></svg>
+        <span class="dist">A black hole</span>
+        <p class="note">A decision you <b>rejected</b>. It pulls in what depends on it.</p>
+      </li>
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><circle cx="80" cy="35" r="8" fill="#5a2f38" stroke="#7a4450" stroke-width="1.3"/></svg>
+        <span class="dist">A dark red moon</span>
+        <p class="note"><b>May be removed</b>, because it depends on a rejected decision.</p>
+      </li>
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><circle cx="80" cy="35" r="6" fill="#dfe3f2"/><circle cx="80" cy="35" r="6" fill="url(#shade)"/><circle cx="80" cy="35" r="11" fill="none" stroke="#6fe0ff" stroke-width="2"/><circle cx="80" cy="35" r="17" fill="none" stroke="#6fe0ff" stroke-width="1.5" opacity=".6"/><circle cx="80" cy="35" r="23" fill="none" stroke="#6fe0ff" stroke-width="1" opacity=".3"/></svg>
+        <span class="dist">Pulse rings</span>
+        <p class="note">You wrote a comment here, or asked for details. On a decision and on a zone.</p>
+      </li>
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><path d="M38 50Q72 8 108 30" fill="none" stroke="url(#tail)" stroke-width="8" stroke-linecap="round"/><circle cx="108" cy="30" r="7" fill="#fff"/><circle cx="108" cy="30" r="7" fill="url(#shade)"/></svg>
+        <span class="dist">A comet tail</span>
+        <p class="note">New this round. Shown while <b>New in round 4</b> is switched on.</p>
+      </li>
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><path d="M14 58A80 40 0 0 1 146 58" fill="none" stroke="#8ea2ff" stroke-width="1.6" opacity=".8"/><circle cx="80" cy="19" r="10.5" fill="#0b0f26" stroke="#8ea2ff" stroke-width="1.6"/><text x="80" y="23.6" text-anchor="middle" font-size="13" font-weight="700" fill="#8ea2ff" font-family="ui-monospace, Menlo, monospace">2</text></svg>
+        <span class="dist">An orbit number</span>
+        <p class="note">Planets travel on numbered orbits. Orbit 1 holds the zones that need no other zone.</p>
+      </li>
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><ellipse cx="80" cy="35" rx="52" ry="20" fill="none" stroke="rgba(160,186,245,.75)" stroke-width="1.3" stroke-dasharray="1.6 4.4"/><circle cx="80" cy="35" r="11" fill="url(#planet)"/><circle cx="34" cy="26" r="4.5" fill="#2fd97a"/><circle cx="34" cy="26" r="4.5" fill="url(#shade)"/><circle cx="121" cy="47" r="4.5" fill="#fff"/><circle cx="121" cy="47" r="4.5" fill="url(#shade)"/></svg>
+        <span class="dist">A dotted ring</span>
+        <p class="note">The path of the moons around a planet. A decision sits one ring beyond what it depends on.</p>
+      </li>
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><circle cx="36" cy="46" r="6" fill="#2fd97a"/><circle cx="36" cy="46" r="6" fill="url(#shade)"/><path d="M45 42Q82 8 116 26" fill="none" stroke="#ffb068" stroke-width="1.8" marker-end="url(#ah)"/><circle cx="126" cy="30" r="6" fill="#fff"/><circle cx="126" cy="30" r="6" fill="url(#shade)"/></svg>
+        <span class="dist">A warm arrow</span>
+        <p class="note"><b>Needs</b>. It starts at what is needed and points at what needs it.</p>
+      </li>
+      <li class="step">
+        <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><text x="80" y="48" text-anchor="middle" font-size="38" fill="#f2c877">✎</text></svg>
+        <span class="dist">The pencil</span>
+        <p class="note"><b>Your changes</b>: all you marked or wrote since the round arrived.</p>
+      </li>
+    </ol>
+  </section>
 
   <section class="key" aria-label="Colours">
     <div class="five">
       <h3>Colours</h3>
       <span><i class="dot" style="background:var(--ok)"></i>approved</span>
       <span><i class="dot" style="background:var(--pend)"></i>waiting</span>
-      <span><i class="dot" style="background:var(--aff)"></i>back</span>
-      <span><i class="dot" style="background:var(--fork)"></i>choice</span>
+      <span><i class="dot" style="background:var(--aff)"></i>back for approval</span>
+      <span><i class="dot" style="background:var(--fork)"></i>your choice</span>
       <span><i class="dot rejected"></i>rejected</span>
       <span><i class="dot gone"></i>may be removed</span>
-    </div>
-    <div class="five">
-      <h3>Shapes</h3>
-      <span><svg viewBox="0 0 26 18" aria-hidden="true"><circle cx="13" cy="9" r="4.6" fill="#dfe3f2"/><ellipse cx="13" cy="9" rx="10.5" ry="3.2" fill="none" stroke="#dfe3f2" stroke-width="1.4" transform="rotate(-20 13 9)"/></svg>pivotal</span>
-      <span><svg viewBox="0 0 26 18" aria-hidden="true"><circle cx="9.500" cy="9.500" r="4.600" fill="#a984ff"/><circle cx="16.500" cy="8.500" r="4.400" fill="#c3a8ff"/></svg>choice</span>
-      <span><svg viewBox="0 0 26 18" aria-hidden="true"><circle cx="13" cy="9" r="8.500" fill="#2fd97a" opacity=".3"/><circle cx="13" cy="9" r="5.200" fill="#d9bd92" stroke="#7dffb4" stroke-width="1.200"/></svg>done</span>
-      <span><i class="pen" style="width:13px;text-align:center;font-size:15px;line-height:1">✎</i>your changes</span>
+      <span style="white-space:normal;max-width:190px;color:var(--muted);font-size:13px;margin-top:6px">In counts two words are cut short: “1 back”, “1 choice”.</span>
     </div>
     <div class="two">
       <h3>White or light green?</h3>
-      <p><i class="dot" style="background:var(--pend)"></i><span><b>White</b> = new, you never approved it.</span></p>
+      <p><i class="dot" style="background:var(--pend)"></i><span><b>White</b> = new. It waits for your first answer.</span></p>
       <p><i class="dot" style="background:var(--aff)"></i><span><b>Light green</b> = you approved it before; something it depends on changed, so it comes back for a second look.</span></p>
       <p class="ex"><span>Example: you approved “Expiry on the row”. Then the lifetime it depends on changed from 7 days to 72 hours. Its own sentence is unchanged, so it comes back light green for a second look.</span></p>
-      <p><i class="dot gone"></i><span>What depends on a rejected decision <b>may be removed</b>, not turned light green: its moon turns dark, and its card says what it depends on and offers <b>Keep it</b>.</span></p>
+      <p><i class="dot gone"></i><span>A change makes what hangs under it <b>light green</b>. A rejection makes what hangs under it <b>dark red</b>: it may be removed. Its card says what it depends on and offers <b>Keep it</b>.</span></p>
+      <p><i class="dot" style="background:#5aa9ff"></i><span><b>Blue</b> and bright <b>red</b> belong to satellites: a prototype that worked, a prototype that failed.</span></p>
     </div>
   </section>
 
   <!-- ================= PART 1 ================= -->
   <div class="part"><b>Part 1</b><h2>The card, piece by piece</h2></div>
-  <p class="intro">Click a moon and this card opens next to it. It has six pieces.</p>
+  <p class="intro">Click a moon and its card opens next to it. Here you answer. The example is “Accept route”, a decision in the API zone. The card has six pieces.</p>
 
   <div class="stage">
     <div class="card big">
@@ -274,7 +456,7 @@
         <aside class="cap up">
           <h3>The top line</h3>
           <p><b>API</b> is the zone. The white dot and <b>waiting for you</b> are the status.</p>
-          <p><b>pivotal</b> = a big decision, many others lean on it. An ordinary one shows nothing here.</p>
+          <p><b>pivotal</b> = a big decision, many others lean on it. A satellite says <b>prototype</b> here.</p>
         </aside>
       </div>
 
@@ -293,8 +475,8 @@
         <aside class="cap down c3">
           <h3>The three buttons</h3>
           <p><b class="w-ok">Approve</b>: you agree. The moon turns green.</p>
-          <p><b class="w-gold">Needs details</b>: you want more before deciding. The decision stays.</p>
-          <p><b class="w-rej">Reject</b>: you say no. What depends on it <b>may be removed</b>.</p>
+          <p><b class="w-gold">Needs details</b>: you want more before deciding. The moon sends out rings.</p>
+          <p><b class="w-rej">Reject</b>: you say no. The moon becomes a black hole. What depends on it <b>may be removed</b>.</p>
         </aside>
       </div>
 
@@ -303,7 +485,7 @@
         <b class="n">4</b>
         <aside class="cap up">
           <h3>The comment</h3>
-          <p>Always there. Write anything, with or without a button. It goes back to the agents.</p>
+          <p>Always there. Write anything, with or without a button. It goes to the agents with your changes.</p>
         </aside>
       </div>
 
@@ -312,7 +494,7 @@
         <b class="n">5</b>
         <aside class="cap down">
           <h3>Done</h3>
-          <p>Closes the card. Enter does the same; Shift + Enter makes a new line.</p>
+          <p>Closes the card. Enter does the same; Shift + Enter makes a new line. Esc leaves and drops what you just typed.</p>
         </aside>
       </div>
 
@@ -322,7 +504,7 @@
         <aside class="cap down">
           <h3>The three tabs</h3>
           <p>Closed until you click one. Each opens more reading, shown below.</p>
-          <p>The gold dot = the agents changed something. The 3 = three links.</p>
+          <p>The gold dot = the agents changed it or answered you. The 3 = three links.</p>
         </aside>
       </div>
     </div>
@@ -384,7 +566,20 @@
     </figure>
 
     <figure>
-      <figcaption><h3>A choice for you</h3><p>Another decision, “How many per call?”. The agents could not settle it, so the card lists the options. Click one to choose. Their pick is marked <b>recommended</b>. There is no Approve here: choosing is the approval.</p></figcaption>
+      <figcaption><h3>After you answer</h3><p>The button you pressed lights up, the top line says <b>approved by you</b>, and the moon turns green at once. Press the same button again to clear it. <b>Undo</b>, at the top of the map, does the same.</p></figcaption>
+      <div class="card">
+        <button class="x" tabindex="-1" aria-hidden="true">×</button>
+        <p class="meta hl"><span class="zc">API</span><i class="dot" style="background:#2fd97a"></i>approved by you · pivotal</p>
+        <p class="st">POST /invitations/accept takes the token in the body, not in the address.</p>
+        <div class="acts hl"><button class="on" style="background:var(--ok);border-color:var(--ok);color:#04210f" tabindex="-1">Approve</button><button tabindex="-1">Needs details</button><button tabindex="-1">Reject</button></div>
+        <textarea rows="1" readonly tabindex="-1" aria-label="Comment" placeholder="Write a comment, with or without a button"></textarea>
+        <div class="fin"><button class="donebtn" tabindex="-1">Done ↵</button></div>
+        <nav class="tabs"><button tabindex="-1">Why</button><button tabindex="-1">What changed<em>•</em></button><button tabindex="-1">Links <em>3</em></button></nav>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption><h3>A choice for you</h3><p>Another decision, “How many per call?”. The agents could not settle it, so the card lists the options. Click one to choose; click it again to clear. Their pick is marked <b>recommended</b>. Choosing is the approval, so two buttons are left.</p></figcaption>
       <div class="card">
         <button class="x" tabindex="-1" aria-hidden="true">×</button>
         <p class="meta"><span class="zc">API</span><i class="dot" style="background:#a984ff"></i>your choice</p>
@@ -402,7 +597,7 @@
     </figure>
 
     <figure>
-      <figcaption><h3>May be removed</h3><p>Say you rejected “One-time token”. “Accept route” depends on it, so its moon turns dark and its card says why. <b>Keep it</b> replaces Approve: it asks the agents to keep the decision anyway.</p></figcaption>
+      <figcaption><h3>May be removed</h3><p>Say you rejected “One-time token”. “Accept route” depends on it, so its moon turns dark and its card says why. <b>Keep it</b> takes the place of Approve: it asks the agents to keep the decision anyway, together with what hangs only under it.</p></figcaption>
       <div class="card">
         <button class="x" tabindex="-1" aria-hidden="true">×</button>
         <p class="meta"><span class="zc">API</span><i class="dot gone"></i>may be removed · pivotal</p>
@@ -414,36 +609,50 @@
         <nav class="tabs"><button tabindex="-1">Why</button><button tabindex="-1">What changed<em>•</em></button><button tabindex="-1">Links <em>3</em></button></nav>
       </div>
     </figure>
+
+    <figure>
+      <figcaption><h3>A prototype</h3><p>The satellite “Accept page on a phone”, in the Site zone. Some decisions must wait until something is built and tried: here, the accept page on a phone. Its card has three buttons of its own. Other decisions never depend on a prototype.</p></figcaption>
+      <div class="card">
+        <button class="x" tabindex="-1" aria-hidden="true">×</button>
+        <p class="meta"><span class="zc">Site</span><i class="dot" style="background:#fff"></i>waiting for you · prototype</p>
+        <p class="st">Prototype the accept page on a phone: open the link from the email app, sign in or sign up, join the team.</p>
+        <div class="acts proto hl"><button tabindex="-1">Worked</button><button tabindex="-1">Failed</button><button tabindex="-1">Don't prototype</button></div>
+        <textarea rows="1" readonly tabindex="-1" aria-label="Comment" placeholder="Write a comment, with or without a button"></textarea>
+        <div class="fin"><button class="donebtn" tabindex="-1">Done ↵</button></div>
+        <nav class="tabs"><button tabindex="-1">Why</button><button tabindex="-1">What changed<em>•</em></button><button tabindex="-1">Links <em>1</em></button></nav>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption><h3>A prototype that worked</h3><p><b>Worked</b> turns the satellite blue. <b>Failed</b> turns it red. <b>Don't prototype</b> makes it a black hole, like any rejection. All three ask for a comment: where the prototype is and what it showed, or why it is not needed. When a prototype ends, the agents replace it with the real decisions that came out of it, or with nothing.</p></figcaption>
+      <div class="card">
+        <button class="x" tabindex="-1" aria-hidden="true">×</button>
+        <p class="meta"><span class="zc">Site</span><i class="dot" style="background:#5aa9ff"></i>prototype worked · prototype</p>
+        <p class="st">Prototype the accept page on a phone: open the link from the email app, sign in or sign up, join the team.</p>
+        <div class="acts proto"><button class="on" style="background:#5aa9ff;border-color:#5aa9ff;color:#04142a" tabindex="-1">Worked</button><button tabindex="-1">Failed</button><button tabindex="-1">Don't prototype</button></div>
+        <div class="hl"><textarea rows="1" readonly tabindex="-1" aria-label="Comment" placeholder="Where is the prototype, and what did it show?"></textarea>
+        <p class="need">needs a comment</p></div>
+        <div class="fin"><button class="donebtn" tabindex="-1">Done ↵</button></div>
+        <nav class="tabs"><button tabindex="-1">Why</button><button tabindex="-1">What changed<em>•</em></button><button tabindex="-1">Links <em>1</em></button></nav>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption><h3>A card in an old round</h3><p>Open round 3 and click the same moon. The card shows the decision as it was then, with its old sentence. An old round is for reading, so the buttons and the comment are gone. <b>Mark it in current changes</b> opens the same decision where you can answer.</p></figcaption>
+      <div class="card">
+        <button class="x" tabindex="-1" aria-hidden="true">×</button>
+        <p class="meta"><span class="zc">API</span><i class="dot" style="background:#fff"></i>waiting for you · pivotal</p>
+        <p class="st">GET /invitations/{token} accepts the invitation.</p>
+        <p class="ro hl">Round 3, as it arrived. <span class="ulink">✎ Mark it in current changes ›</span></p>
+        <div class="fin"><button class="donebtn" tabindex="-1">Done ↵</button></div>
+        <nav class="tabs"><button tabindex="-1">Why</button><button tabindex="-1">What changed</button><button tabindex="-1">Links <em>3</em></button></nav>
+      </div>
+    </figure>
   </div>
 
   <!-- ================= PART 2 ================= -->
   <div class="part"><b>Part 2</b><h2>What you see at each distance</h2></div>
   <p class="intro">The closer you come, the more words you get. Under each drawing: the exact words on screen.</p>
-
-  <section class="row">
-    <h3>Rounds, and your changes</h3>
-    <p class="eg">Example: the design is at round 4.</p>
-    <ol class="strip rnd">
-      <li class="step">
-        <span class="dist"><b class="no">1</b>Click a round</span>
-        <div class="mini"><span class="rb"><span class="c">Rounds</span><b>1</b><b>2</b><b>3</b><b class="view">4</b><small>latest</small></span></div>
-        <div class="see"><span class="t-title">Round 4, as it arrived · frozen</span></div>
-        <p class="note">Rounds 1 to 4 are frozen: each is shown as it arrived. Nothing can be marked there.</p>
-      </li>
-      <li class="step">
-        <span class="dist"><b class="no">2</b>Work in current changes</span>
-        <div class="mini"><span class="padb"><i class="pen" style="color:inherit">✎</i> Current changes<small>2 marks</small></span></div>
-        <div class="see"><span class="t-title"><i class="pen">✎</i> Current changes on round 4</span></div>
-        <p class="note">Your scratchpad on the latest round, marked with a pencil. It is not a round. You approve, reject, choose and comment here; nothing reaches the agents yet.</p>
-      </li>
-      <li class="step">
-        <span class="dist"><b class="no">3</b>Send changes</span>
-        <div class="mini"><span class="padb send"><i class="pen" style="color:inherit">✎</i> Send changes →<small>1 approved · 1 comment</small></span></div>
-        <div class="see"><span class="t-title"><i class="pen">✎</i> Changes sent ✓</span><span class="t-st">waiting for round 5</span></div>
-        <p class="note">Now the agents get your marks. Round 5 is what comes back.</p>
-      </li>
-    </ol>
-  </section>
 
   <section class="row">
     <h3>The feature is the sun</h3>
@@ -453,7 +662,7 @@
         <span class="dist"><b class="no">1</b>From far away</span>
         <svg width="150" height="140" viewBox="0 -20 150 140" aria-hidden="true">
           <circle cx="75" cy="50" r="42" fill="#ff9d2e" filter="url(#glow)" opacity=".55"/><circle cx="75" cy="50" r="40" fill="url(#sun)"/>
-          <circle cx="75" cy="50" r="51" fill="none" stroke="rgba(3,4,12,.55)" stroke-width="5"/><circle cx="75" cy="50" r="51" fill="none" stroke="#2fd97a" stroke-width="5" pathLength="18" stroke-dasharray="10.7 18" stroke-dashoffset="-0.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#c9f59b" stroke-width="5" pathLength="18" stroke-dasharray="0.7 18" stroke-dashoffset="-11.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#fff" stroke-width="5" pathLength="18" stroke-dasharray="4.7 18" stroke-dashoffset="-12.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#a984ff" stroke-width="5" pathLength="18" stroke-dasharray="0.7 18" stroke-dashoffset="-17.15" transform="rotate(-90 75 50)"/>
+          <circle cx="75" cy="50" r="51" fill="none" stroke="rgba(3,4,12,.55)" stroke-width="5"/><circle cx="75" cy="50" r="51" fill="none" stroke="#2fd97a" stroke-width="5" pathLength="19" stroke-dasharray="10.7 19" stroke-dashoffset="-0.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#c9f59b" stroke-width="5" pathLength="19" stroke-dasharray="0.7 19" stroke-dashoffset="-11.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#fff" stroke-width="5" pathLength="19" stroke-dasharray="5.7 19" stroke-dashoffset="-12.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#a984ff" stroke-width="5" pathLength="19" stroke-dasharray="0.7 19" stroke-dashoffset="-18.15" transform="rotate(-90 75 50)"/>
           <text x="76" y="38" text-anchor="middle" font-size="12" font-weight="600" letter-spacing="2" fill="#3d1c02" font-family="Avenir Next, Avenir, Segoe UI, sans-serif">ROUND</text>
           <text x="75" y="70" text-anchor="middle" font-size="32" fill="#3d1c02" font-family="Iowan Old Style, Palatino, Georgia, serif">4</text>
         </svg>
@@ -461,35 +670,35 @@
           <div><span class="tag">in current changes</span><span class="t-zone" style="color:var(--gold);font-size:12.5px;letter-spacing:.2em">✎ Current changes</span><span class="t-wait">1 of 5 zones done</span><span class="t-wait" style="color:var(--soft)">2 marks of yours</span></div>
           <div><span class="tag">in a frozen round</span><span class="t-zone" style="color:#ffc27a;font-size:12.5px;letter-spacing:.2em">Reopened</span><span class="t-wait" style="color:#ffc27a">2 back for approval</span><span class="t-wait" style="color:var(--soft)">1 of 5 zones done</span></div>
         </div>
-        <p class="note">The round number and a ring of status colours. In current changes: the pencil, the zones done and how many marks you made. In a frozen round: one verdict word, the count behind it, and the zones done.</p>
+        <p class="note">The round number and a ring of status colours. In current changes: the pencil, the zones done and how many marks you made. In a frozen round: one word for the round, the count behind it, and the zones done. The word is one of six: First sketch, Growing, Converging, Holding, Reopened, Diverging.</p>
       </li>
       <li class="step">
         <span class="dist"><b class="no">2</b>Click the sun</span>
         <svg width="220" height="140" viewBox="0 -20 220 140" aria-hidden="true">
           <circle cx="110" cy="50" r="57" fill="#2a1003" stroke="#ff8a2a" stroke-width="4"/>
-          <circle cx="110" cy="50" r="66" fill="none" stroke="rgba(3,4,12,.55)" stroke-width="5"/><circle cx="110" cy="50" r="66" fill="none" stroke="#2fd97a" stroke-width="5" pathLength="18" stroke-dasharray="10.7 18" stroke-dashoffset="-0.15" transform="rotate(-90 110 50)"/><circle cx="110" cy="50" r="66" fill="none" stroke="#c9f59b" stroke-width="5" pathLength="18" stroke-dasharray="0.7 18" stroke-dashoffset="-11.15" transform="rotate(-90 110 50)"/><circle cx="110" cy="50" r="66" fill="none" stroke="#fff" stroke-width="5" pathLength="18" stroke-dasharray="4.7 18" stroke-dashoffset="-12.15" transform="rotate(-90 110 50)"/><circle cx="110" cy="50" r="66" fill="none" stroke="#a984ff" stroke-width="5" pathLength="18" stroke-dasharray="0.7 18" stroke-dashoffset="-17.15" transform="rotate(-90 110 50)"/>
+          <circle cx="110" cy="50" r="66" fill="none" stroke="rgba(3,4,12,.55)" stroke-width="5"/><circle cx="110" cy="50" r="66" fill="none" stroke="#2fd97a" stroke-width="5" pathLength="19" stroke-dasharray="10.7 19" stroke-dashoffset="-0.15" transform="rotate(-90 110 50)"/><circle cx="110" cy="50" r="66" fill="none" stroke="#c9f59b" stroke-width="5" pathLength="19" stroke-dasharray="0.7 19" stroke-dashoffset="-11.15" transform="rotate(-90 110 50)"/><circle cx="110" cy="50" r="66" fill="none" stroke="#fff" stroke-width="5" pathLength="19" stroke-dasharray="5.7 19" stroke-dashoffset="-12.15" transform="rotate(-90 110 50)"/><circle cx="110" cy="50" r="66" fill="none" stroke="#a984ff" stroke-width="5" pathLength="19" stroke-dasharray="0.7 19" stroke-dashoffset="-18.15" transform="rotate(-90 110 50)"/>
           <rect x="80" y="4" width="60" height="3" rx="1.500" fill="#f2c877"/>
-          <text y="24" text-anchor="middle" font-size="13" font-weight="700" font-family="Avenir Next, Avenir, Segoe UI, sans-serif"><tspan x="82" fill="#2fd97a">11</tspan><tspan x="99" fill="#c9f59b">1</tspan><tspan x="112" fill="#fff">5</tspan><tspan x="125" fill="#a984ff">1</tspan><tspan x="138" fill="#ff5d5d">0</tspan></text>
+          <text y="24" text-anchor="middle" font-size="13" font-weight="700" font-family="Avenir Next, Avenir, Segoe UI, sans-serif"><tspan x="82" fill="#2fd97a">11</tspan><tspan x="99" fill="#c9f59b">1</tspan><tspan x="112" fill="#fff">6</tspan><tspan x="125" fill="#a984ff">1</tspan><tspan x="138" fill="#ff5d5d">0</tspan></text>
           <rect x="84" y="31" width="24" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/><rect x="112" y="31" width="24" height="6" rx="3" fill="none" stroke="rgba(255,255,255,.45)"/>
           <rect x="88" y="42" width="44" height="1.500" fill="#f2c877"/>
-          <rect x="79" y="72.6" width="9" height="18.4" rx="1" fill="#5a4636"/><rect x="93" y="65.7" width="9" height="25.3" rx="1" fill="#5a4636"/><rect x="93" y="84.1" width="9" height="6.9" rx="1" fill="#2fd97a" opacity=".75"/><rect x="107" y="54.2" width="9" height="36.8" rx="1" fill="#5a4636"/><rect x="107" y="63.4" width="9" height="27.6" rx="1" fill="#2fd97a" opacity=".75"/><rect x="121" y="49.6" width="9" height="41.4" rx="1" fill="#5a4636"/><rect x="121" y="68.0" width="9" height="23.0" rx="1" fill="#2fd97a" opacity=".75"/><rect x="135" y="49.6" width="9" height="41.4" rx="1" fill="#5a4636"/><rect x="135" y="65.7" width="9" height="25.3" rx="1" fill="#2fd97a"/><rect x="133" y="92.5" width="13" height="1.500" fill="#f2c877"/><circle cx="78.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="81.2" cy="96" r=".9" fill="#7a6a55"/><circle cx="83.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="85.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="88.1" cy="96" r=".9" fill="#7a6a55"/><circle cx="92.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="95.2" cy="96" r=".9" fill="#7a6a55"/><circle cx="97.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="99.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="102.1" cy="96" r=".9" fill="#7a6a55"/><circle cx="106.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="109.2" cy="96" r=".9" fill="#2fd97a"/><circle cx="111.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="113.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="116.1" cy="96" r=".9" fill="#7a6a55"/><circle cx="120.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="123.2" cy="96" r=".9" fill="#2fd97a"/><circle cx="125.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="127.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="130.1" cy="96" r=".9" fill="#7a6a55"/><circle cx="134.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="137.2" cy="96" r=".9" fill="#2fd97a"/><circle cx="139.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="141.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="144.1" cy="96" r=".9" fill="#7a6a55"/>
+          <rect x="79" y="72.6" width="9" height="18.4" rx="1" fill="#5a4636"/><rect x="93" y="65.7" width="9" height="25.3" rx="1" fill="#5a4636"/><rect x="93" y="84.1" width="9" height="6.9" rx="1" fill="#2fd97a" opacity=".75"/><rect x="107" y="54.2" width="9" height="36.8" rx="1" fill="#5a4636"/><rect x="107" y="63.4" width="9" height="27.6" rx="1" fill="#2fd97a" opacity=".75"/><rect x="121" y="47.3" width="9" height="43.7" rx="1" fill="#5a4636"/><rect x="121" y="68.0" width="9" height="23.0" rx="1" fill="#2fd97a" opacity=".75"/><rect x="135" y="47.3" width="9" height="43.7" rx="1" fill="#5a4636"/><rect x="135" y="65.7" width="9" height="25.3" rx="1" fill="#2fd97a"/><rect x="133" y="92.5" width="13" height="1.500" fill="#f2c877"/><circle cx="78.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="81.2" cy="96" r=".9" fill="#7a6a55"/><circle cx="83.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="85.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="88.1" cy="96" r=".9" fill="#7a6a55"/><circle cx="92.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="95.2" cy="96" r=".9" fill="#7a6a55"/><circle cx="97.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="99.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="102.1" cy="96" r=".9" fill="#7a6a55"/><circle cx="106.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="109.2" cy="96" r=".9" fill="#2fd97a"/><circle cx="111.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="113.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="116.1" cy="96" r=".9" fill="#7a6a55"/><circle cx="120.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="123.2" cy="96" r=".9" fill="#2fd97a"/><circle cx="125.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="127.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="130.1" cy="96" r=".9" fill="#7a6a55"/><circle cx="134.9" cy="96" r=".9" fill="#7a6a55"/><circle cx="137.2" cy="96" r=".9" fill="#2fd97a"/><circle cx="139.5" cy="96" r=".9" fill="#7a6a55"/><circle cx="141.8" cy="96" r=".9" fill="#7a6a55"/><circle cx="144.1" cy="96" r=".9" fill="#7a6a55"/>
         </svg>
         <div class="see states">
           <div><span class="tag">in current changes</span>
             <span class="t-k"><i class="pen">✎</i> Current changes on round 4</span>
-            <span class="t-hh">Right now</span><span class="t-counts"><span><i class="dot" style="background:var(--ok)"></i>11 approved</span><span><i class="dot" style="background:var(--aff)"></i>1 back</span><span><i class="dot" style="background:var(--pend)"></i>5 waiting</span><span><i class="dot" style="background:var(--fork)"></i>1 choice</span><span><i class="dot rejected"></i>0 rejected</span></span>
+            <span class="t-hh">Right now</span><span class="t-counts"><span><i class="dot" style="background:var(--ok)"></i>11 approved</span><span><i class="dot" style="background:var(--aff)"></i>1 back</span><span><i class="dot" style="background:var(--pend)"></i>6 waiting</span><span><i class="dot" style="background:var(--fork)"></i>1 choice</span><span><i class="dot rejected"></i>0 rejected</span></span>
             <span class="t-hh">Your marks so far</span><span class="t-row"><span class="pill"><b style="color:#2fd97a">1</b>approved</span><span class="pill"><b style="color:#6fe0ff">1</b>comment</span></span>
-            <span class="t-link">Round 4 came with 8 changes ›</span>
+            <span class="t-link">Round 4 came with 9 changes ›</span>
             <span class="t-hh">Round by round</span><span class="t-wait" style="color:var(--soft)">round 1 · 2 · 3 · 4 · <b class="pen">✎ current</b></span><span class="t-counts" style="margin-top:4px"><span><i class="sq ok"></i>approved</span><span><i class="sq"></i>not approved yet</span></span>
           </div>
           <div><span class="tag">in a frozen round</span>
             <span class="t-k">Round 4, as it arrived</span>
-            <span class="t-hh">As it arrived</span><span class="t-counts"><span><i class="dot" style="background:var(--ok)"></i>10 approved</span><span><i class="dot" style="background:var(--aff)"></i>2 back</span><span><i class="dot" style="background:var(--pend)"></i>5 waiting</span><span><i class="dot" style="background:var(--fork)"></i>1 choice</span><span><i class="dot rejected"></i>0 rejected</span></span>
-            <span class="t-hh">Round 4 came with</span><span class="t-verdict" style="color:#ffc27a;margin-top:2px">Reopened</span><span class="t-row"><span class="pill"><b style="color:#fff">4</b>new</span><span class="pill"><b style="color:#f2c877">2</b>changed</span><span class="pill"><b style="color:#c9f59b">2</b>back for approval</span><span class="pill"><b style="color:#c9a9a9">2</b>removed</span></span>
+            <span class="t-hh">As it arrived</span><span class="t-counts"><span><i class="dot" style="background:var(--ok)"></i>10 approved</span><span><i class="dot" style="background:var(--aff)"></i>2 back</span><span><i class="dot" style="background:var(--pend)"></i>6 waiting</span><span><i class="dot" style="background:var(--fork)"></i>1 choice</span><span><i class="dot rejected"></i>0 rejected</span></span>
+            <span class="t-hh">Round 4 came with</span><span class="t-verdict" style="color:#ffc27a;margin-top:2px">Reopened</span><span class="t-row"><span class="pill"><b style="color:#fff">5</b>new</span><span class="pill"><b style="color:#f2c877">2</b>changed</span><span class="pill"><b style="color:#c9f59b">2</b>back for approval</span><span class="pill"><b style="color:#c9a9a9">2</b>removed</span></span>
             <span class="t-hh">Round by round</span><span class="t-wait" style="color:var(--soft)">round 1 · 2 · 3 · <b class="pen">4</b></span><span class="t-counts" style="margin-top:4px"><span><i class="sq ok"></i>approved</span><span><i class="sq"></i>not approved yet</span></span>
           </div>
         </div>
-        <p class="note">It opens. No sentences, only counts, chips and bars. One bar per round: its full height is all the decisions, the green part is what is approved; the dots under it are the zones done. Current changes add one last bar, “✎ current”.</p>
+        <p class="note">It opens and shows counts, chips and bars. One bar per round: its full height is all the decisions, the green part is what is approved; the dots under it are the zones done. Current changes add one last bar, “✎ current”. Point at a bar to read its numbers: “10 of 19 approved”. The chips are links: <b>5 new</b> starts a walk through the new decisions, and <b>1 approved</b> flies to the decision you approved.</p>
       </li>
     </ol>
   </section>
@@ -510,7 +719,7 @@
           <circle cx="126" cy="54" r="2.600" fill="#2fd97a"/><circle cx="172" cy="43" r="2" fill="#2fd97a"/><circle cx="160" cy="65" r="2" fill="#2fd97a"/>
         </svg>
         <div class="see pair"><span><span class="t-zone">API</span><span class="t-wait">3 waiting for you</span></span><span><span class="t-zone">Email</span><span class="t-wait" style="color:#5fe69c;font-weight:600">done</span></span></div>
-        <p class="note">Its name, and how many decisions wait for you. A done zone says <b>done</b> and has a green glow. In a frozen round it says how many decisions it has: “5 decisions”.</p>
+        <p class="note">Its name, and how many decisions wait for you. A done zone says <b>done</b> and has a green glow. After a rejection the line turns red: “1 rejected · 2 may be removed”. In a frozen round it says how many decisions it has: “5 decisions”.</p>
       </li>
       <li class="step">
         <span class="dist"><b class="no">2</b>Fly to the planet</span>
@@ -549,11 +758,15 @@
           <span class="t-link">Round 4 came with 3 changes ›</span>
           <span class="t-hh">Round by round</span><span class="t-wait" style="color:var(--soft)">round 1 · 2 · 3 · 4 · <b class="pen">✎ current</b></span>
           <span class="t-hh">Waiting for you</span><span class="t-row"><span class="pill"><i class="dot" style="background:#fff"></i>Accept route</span><span class="pill"><i class="dot" style="background:#a984ff"></i>How many per call?</span><span class="pill"><i class="dot" style="background:#fff"></i>Resend route</span><span class="walk">walk them ›</span></span>
-          <span class="t-row"><i>Needs</i><span class="pill"><i class="dot" style="background:#c9744f"></i>Database</span><span class="pill"><i class="dot" style="background:#5f86c9"></i>Security</span><span class="pill"><i class="dot" style="background:#c9955c"></i>Email</span></span>
-          <span class="t-row"><i>Needed by</i><span class="pill"><i class="dot" style="background:#3f9fc0"></i>Site</span></span>
+          <span class="pair2" style="display:grid;grid-template-columns:1.6fr 1fr;gap:0 10px;align-items:start">
+            <span><span class="t-hh">Needs</span><span class="t-row" style="margin-top:4px"><span class="pill"><i class="dot" style="background:#c9744f"></i>Database</span><span class="pill"><i class="dot" style="background:#5f86c9"></i>Security</span><span class="pill"><i class="dot" style="background:#c9955c"></i>Email</span></span></span>
+            <span><span class="t-hh">Needed by</span><span class="t-row" style="margin-top:4px"><span class="pill"><i class="dot" style="background:#3f9fc0"></i>Site</span></span></span>
+          </span>
           <span class="t-row" style="flex-wrap:nowrap;gap:8px"><span class="t-field" style="flex:1;margin:0">Say something about this zone…</span><span class="donebtn">Done ↵</span></span>
         </div>
-        <p class="note">It opens like the sun: its state, its name with a small rename control, counts, <b>Your marks so far</b> when there are any, one bar per round, what waits for you with <b>walk them</b>, the zones it needs and that need it, and a comment for the zone with <b>Done</b>. In a frozen round it shows the verdict word and what the zone came with (“Growing”, “2 new”, “1 changed”) instead of the waiting list and the comment.</p>
+        <p class="note">It opens like the sun: its state, its name, counts, <b>Your marks so far</b> when there are any, one bar per round, what waits for you with <b>walk them</b>, the zones it needs and that need it, and a comment for the zone with <b>Done</b>. Click a zone chip to fly to that zone.</p>
+        <p class="note"><b>Rename</b>: click the name and type a new one. The old name stays beside it, “was API”, and the agents apply the new one in the next round. <b>Comment</b>: anything about the zone as a whole; the planet then sends out rings. A comment on a done zone reopens it.</p>
+        <p class="note">In a frozen round the waiting list and the comment give way to the word for the round and what the zone came with: “Growing”, “2 new”, “1 changed”.</p>
       </li>
     </ol>
   </section>
@@ -572,7 +785,7 @@
           <text x="106" y="78" text-anchor="middle" font-size="12" fill="#8f98b6" font-family="Avenir Next, Avenir, Segoe UI, sans-serif">ordinary</text>
         </svg>
         <div class="see"><span class="t-none">no words</span></div>
-        <p class="note">Colour and shape only. <b>White</b> = waiting for you. The <b>ring</b> = pivotal; an ordinary moon has none.</p>
+        <p class="note">Colour and shape only. <b>White</b> = waiting for you. The <b>ring</b> = pivotal; an ordinary moon is a plain ball. A twin moon and a satellite are told apart by shape in the same way.</p>
       </li>
       <li class="step">
         <span class="dist"><b class="no">2</b>Zoom in a little</span>
@@ -588,7 +801,7 @@
           <circle cx="75" cy="50" r="21" fill="#fff" filter="url(#glow)" opacity="0.5"/><ellipse cx="75" cy="50" rx="44.1" ry="13.0" fill="none" stroke="#fff" stroke-width="4.2" transform="rotate(-20 75 50)"/><circle cx="75" cy="50" r="21" fill="#fff"/><circle cx="75" cy="50" r="21" fill="url(#shade)"/><path d="M30.9 50A44.1 13.0 0 0 0 119.1 50" fill="none" stroke="#fff" stroke-width="4.2" transform="rotate(-20 75 50)"/>
         </svg>
         <div class="see"><span class="t-title">Accept route</span><span class="t-st">POST /invitations/accept takes the token in the body, not in the address.</span></div>
-        <p class="note">Plus its full sentence.</p>
+        <p class="note">Plus its full sentence. Pointing at a moon shows the sentence too.</p>
       </li>
       <li class="step">
         <span class="dist"><b class="no">4</b>Click the moon</span>
@@ -615,12 +828,355 @@
           <rect x="37" y="69" width="76" height="4" rx="2" fill="#c9cde0"/><rect x="37" y="77" width="70" height="4" rx="2" fill="#c9cde0"/><rect x="37" y="85" width="44" height="4" rx="2" fill="#c9cde0"/>
         </svg>
         <div class="see"><span class="t-title">Why · What changed · Links</span></div>
-        <p class="note">The rest: the reason, what changed, and what it connects to.</p>
+        <p class="note">The rest: the reason, what changed, and what it links to.</p>
       </li>
     </ol>
   </section>
 
   <p class="last">Nothing is deleted. It is one step deeper.</p>
+
+  <!-- ================= PART 3 ================= -->
+  <div class="part"><b>Part 3</b><h2>Links, orbits and rings</h2></div>
+  <p class="intro">What needs what. Warm arrows are links. Cool circles are orbits and rings.</p>
+
+  <section class="row">
+    <h3>A link between two zones</h3>
+    <p class="eg">Example: Database needs Security.</p>
+    <ol class="strip cols" style="--cols:1fr 1.45fr 1fr">
+      <li class="step">
+        <span class="dist"><b class="no">1</b>From far away</span>
+        <svg width="240" height="110" viewBox="0 0 240 110" aria-hidden="true">
+          <path d="M51 70Q120 -6 186 60" fill="none" stroke="#ffb068" stroke-width="2.2" opacity=".75"/><path d="M51 70Q120 -6 186 60" fill="none" stroke="#fff0d7" stroke-width="2" stroke-dasharray="2 13" stroke-linecap="round" marker-end="url(#ah)"/>
+          <circle cx="40" cy="78" r="13" fill="url(#planet)"/><circle cx="198" cy="70" r="13" fill="url(#planet3)"/>
+          <circle cx="22" cy="70" r="2.6" fill="#2fd97a"/><circle cx="22" cy="70" r="2.6" fill="url(#shade)"/><circle cx="57" cy="90" r="2.6" fill="#fff"/><circle cx="57" cy="90" r="2.6" fill="url(#shade)"/><circle cx="180" cy="58" r="2.6" fill="#2fd97a"/><circle cx="180" cy="58" r="2.6" fill="url(#shade)"/><circle cx="216" cy="80" r="2.6" fill="#c9f59b"/><circle cx="216" cy="80" r="2.6" fill="url(#shade)"/>
+          <text x="40" y="106" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="2" fill="#c9cde0" font-family="Avenir Next, Avenir, Segoe UI, sans-serif">SECURITY</text><text x="198" y="98" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="2" fill="#c9cde0" font-family="Avenir Next, Avenir, Segoe UI, sans-serif">DATABASE</text>
+        </svg><div class="see"><span class="lk">2 links<i> · changed</i></span></div>
+        <p class="note">A warm line runs from the zone that is needed to the zone that needs it, and the arrow points at the one that needs. The label counts the links: two decisions of Database each need a decision of Security.</p>
+        <p class="note"><b style="color:var(--aff)">changed</b> = a decision at the needed end was changed this round, so what leans on it may come back for approval. <b style="color:#ff8f8f">rejected</b> = a decision at the needed end is rejected or may be removed; the line turns red.</p>
+        <p class="note">Point at a planet or a line: its links light up and the others fade. On a crowded map the labels appear only then.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">2</b>Click the label or the line</span><div class="fig"><div class="sheet">
+            <p class="meta"><span class="zc">Database</span>needs<span class="zc">Security</span>· 2 links</p>
+            <div class="chip"><i class="dot" style="background:#2fd97a"></i> <b>Store hash only</b> <em>needs</em> <b>One-time token</b><small>The stored hash is made from this token.</small></div>
+            <div class="chip"><i class="dot" style="background:#c9f59b"></i> <b>Expiry on the row</b> <em>needs</em> <b>Valid 72 hours</b><span class="zc" style="display:inline;color:var(--aff)"> · changed this round</span><small>The lifetime sets the stored expiry time.</small></div>
+          </div></div>
+        <p class="note">A box opens beside the label. One row per link: which decision needs which, and the reason in one line. A row adds <b>changed this round</b>, <b>rejected</b> or <b>may be removed</b> when that is so.</p>
+        <p class="note">Close it with ×, with Esc, or with a click on the empty sky.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">3</b>Click a row</span>
+        <svg width="150" height="100" viewBox="0 0 150 100" aria-hidden="true"><circle cx="24" cy="50" r="8" fill="#c9f59b"/><circle cx="24" cy="50" r="8" fill="url(#shade)"/><rect x="48" y="12" width="92" height="78" rx="8" fill="rgba(9,12,28,.9)" stroke="rgba(242,200,119,.5)"/><circle cx="58" cy="25" r="2.5" fill="#c9f59b"/><rect x="64" y="23" width="34" height="4" rx="2" fill="#8f98b6"/><rect x="56" y="33" width="76" height="5" rx="2.5" fill="#f4efe2"/><rect x="56" y="42" width="52" height="5" rx="2.5" fill="#f4efe2"/><rect x="56" y="54" width="23" height="10" rx="3" fill="none" stroke="rgba(255,255,255,.4)"/><rect x="82.5" y="54" width="23" height="10" rx="3" fill="none" stroke="rgba(255,255,255,.4)"/><rect x="109" y="54" width="23" height="10" rx="3" fill="none" stroke="rgba(255,255,255,.4)"/><rect x="56" y="68" width="76" height="8" rx="3" fill="rgba(0,0,0,.5)" stroke="rgba(255,255,255,.25)"/><rect x="113" y="79.5" width="19" height="6" rx="3" fill="none" stroke="rgba(242,200,119,.6)"/></svg><div class="see"><span class="t-title">Expiry on the row</span><span class="t-st">You fly to the decision that needs, and its card opens.</span></div>
+        <p class="note">From there the card’s <b>Links</b> tab leads on to the other end.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="row">
+    <h3>Links you see close to a planet</h3>
+    <p class="eg">Fly to a planet and more links appear.</p>
+    <ol class="tiles wide">
+      <li class="step">
+        <span class="dist">Arrows between moons</span>
+        <svg width="220" height="120" viewBox="0 0 220 120" aria-hidden="true">
+          <ellipse cx="110" cy="60" rx="48" ry="21" stroke="rgba(160,186,245,.7)" stroke-width="1.2" stroke-dasharray="1.6 4.4" fill="none"/><ellipse cx="110" cy="60" rx="88" ry="40" stroke="rgba(160,186,245,.7)" stroke-width="1.2" stroke-dasharray="1.6 4.4" fill="none"/>
+          <circle cx="110" cy="60" r="17" fill="url(#planet)"/>
+          <path d="M72 62Q60 80 66 90" fill="none" stroke="#ffb068" stroke-width="1.6" marker-end="url(#ah)"/><path d="M156 46Q180 46 190 62" fill="none" stroke="#ffb068" stroke-width="1.6" marker-end="url(#ah)"/><path d="M82 46Q110 26 144 44" fill="none" stroke="#ffb068" stroke-width="1.6" marker-end="url(#ah)"/>
+          <ellipse cx="66" cy="52" rx="12.6" ry="3.7" fill="none" stroke="#2fd97a" stroke-width="1.2" transform="rotate(-20 66 52)"/><circle cx="66" cy="52" r="6" fill="#2fd97a"/><circle cx="66" cy="52" r="6" fill="url(#shade)"/><path d="M53.4 52A12.6 3.7 0 0 0 78.6 52" fill="none" stroke="#2fd97a" stroke-width="1.2" transform="rotate(-20 66 52)"/><circle cx="151" cy="49" r="5" fill="#2fd97a"/><circle cx="151" cy="49" r="5" fill="url(#shade)"/><circle cx="68" cy="97" r="5" fill="#fff"/><circle cx="68" cy="97" r="5" fill="url(#shade)"/><circle cx="193" cy="70" r="5" fill="#fff"/><circle cx="193" cy="70" r="5" fill="url(#shade)"/>
+        </svg>
+        <p class="note">The links inside the zone: a warm arrow from a decision to each decision that needs it. The arrows follow the rings.</p>
+        <p class="note">Point at a moon and its own arrows light up, also those that reach a moon of another planet.</p>
+      </li>
+      <li class="step">
+        <span class="dist">Labels at the screen edge</span><div class="fig"><span class="stub"><span><span class="zc">Security</span><span class="t">Valid 72 hours</span></span><b>→</b></span><span class="stub"><b>→</b><span><span class="zc">Site</span><span class="t">Accept page</span></span></span></div>
+        <p class="note">A link that leaves the planet ends at the edge of the screen as a small label naming the other end. On the left: what this zone needs. On the right: what needs this zone.</p>
+        <p class="note">Click a label to go to that decision. Point at it to read the full sentence.</p>
+      </li>
+      <li class="step">
+        <span class="dist">The pull of a black hole</span>
+        <svg width="220" height="120" viewBox="0 0 220 120" aria-hidden="true">
+          <path d="M70 52Q120 30 160 66" fill="none" stroke="rgba(255,93,93,.28)" stroke-width="5" stroke-linecap="round"/><path d="M70 52Q120 30 160 66" fill="none" stroke="#ff9682" stroke-width="2" stroke-dasharray="3 7" stroke-linecap="round"/>
+          <use href="#bh" transform="translate(56 56) scale(1.15)"/><circle cx="166" cy="70" r="7" fill="#5a2f38" stroke="#7a4450" stroke-width="1.3"/>
+        </svg><div class="see"><span class="cw red">Rejected · 1 may go with it</span><br><span class="cw red">May be removed</span></div>
+        <p class="note">A red dashed line runs from a rejected decision to each decision that may be removed with it, also in another zone. Those moons leave their ring and lean toward the black hole.</p>
+      </li>
+      <li class="step">
+        <span class="dist">Key E</span><div class="fig"><span class="toast">Planet links off · E brings them back</span></div>
+        <p class="note">E hides the links between planets, for a calmer sky. E again shows them.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="row">
+    <h3>Orbits and rings</h3>
+    <p class="eg">Where a planet or a moon stands says how much it leans on others.</p>
+    <ol class="tiles wide">
+      <li class="step">
+        <span class="dist">Orbits</span>
+        <svg width="270" height="130" viewBox="0 0 270 130" aria-hidden="true">
+          <g fill="none" stroke="#8ea2ff"><ellipse cx="145" cy="65" rx="40" ry="14" opacity=".55"/><ellipse cx="145" cy="65" rx="66" ry="24" opacity=".8" stroke-width="1.8"/><ellipse cx="145" cy="65" rx="92" ry="34" opacity=".55"/><ellipse cx="145" cy="65" rx="118" ry="44" opacity=".55"/></g>
+          <circle cx="145" cy="65" r="12" fill="#ff9d2e" filter="url(#glow)" opacity=".6"/><circle cx="145" cy="65" r="10" fill="url(#sun)"/>
+          <circle cx="122" cy="53.5" r="5" fill="url(#planet2)"/><circle cx="181" cy="59" r="5" fill="url(#planet)"/><circle cx="162" cy="88.200" r="5" fill="url(#planet3)"/><circle cx="137" cy="31.100" r="5" fill="url(#planet2)"/><circle cx="259" cy="76.400" r="5" fill="url(#planet)"/>
+          <g font-size="9.500" fill="#c9cde0" font-family="Avenir Next, Avenir, Segoe UI, sans-serif"><text x="122" y="45" text-anchor="middle">Email</text><text x="189" y="62" text-anchor="start">Security</text><text x="162" y="103" text-anchor="middle">Database</text><text x="137" y="23" text-anchor="middle">API</text><text x="255" y="90" text-anchor="middle">Site</text></g>
+          <g font-size="10" font-weight="700" font-family="ui-monospace, Menlo, monospace" text-anchor="middle" fill="#8ea2ff"><circle cx="105" cy="65" r="7.500" fill="#0b0f26" stroke="#8ea2ff" stroke-width="1.300"/><text x="105" y="68.500">1</text><circle cx="79" cy="65" r="7.500" fill="#0b0f26" stroke="#8ea2ff" stroke-width="1.300"/><text x="79" y="68.500">2</text><circle cx="53" cy="65" r="7.500" fill="#0b0f26" stroke="#8ea2ff" stroke-width="1.300"/><text x="53" y="68.500">3</text><circle cx="27" cy="65" r="7.500" fill="#0b0f26" stroke="#8ea2ff" stroke-width="1.300"/><text x="27" y="68.500">4</text></g>
+        </svg>
+        <p class="note">A zone that needs no other zone is on orbit 1. Every other zone sits one orbit beyond the furthest zone it needs. Database needs Security, on orbit 1, so Database is on orbit 2.</p>
+        <p class="note">The numbers stand in a line to the left of the sun. An orbit that many links start from is drawn heavier.</p>
+      </li>
+      <li class="step">
+        <span class="dist">Click an orbit number</span><div class="fig"><span class="bar orb" style="flex-wrap:nowrap"><span><b>Orbit 2</b> · needs only orbit 1 · Database</span><span class="x2">×</span></span></div>
+        <p class="note">That orbit lights up and the others go dim. The line at the top says what its zones may need and names them. Orbit 1 says “needs nothing”; orbit 3 says “needs only orbits 1 to 2”.</p>
+        <p class="note">Click the number again, or ×, to see all orbits.</p>
+      </li>
+      <li class="step">
+        <span class="dist">Rings around a planet</span>
+        <svg width="220" height="120" viewBox="0 0 220 120" aria-hidden="true">
+          <ellipse cx="110" cy="60" rx="48" ry="21" stroke="rgba(160,186,245,.7)" stroke-width="1.2" stroke-dasharray="1.6 4.4" fill="none"/><ellipse cx="110" cy="60" rx="88" ry="40" stroke="rgba(160,186,245,.7)" stroke-width="1.2" stroke-dasharray="1.6 4.4" fill="none"/>
+          <circle cx="110" cy="60" r="17" fill="url(#planet3)"/>
+          <path d="M72 62Q60 80 66 90" fill="none" stroke="#ffb068" stroke-width="1.6" marker-end="url(#ah)"/>
+          <ellipse cx="66" cy="52" rx="12.6" ry="3.7" fill="none" stroke="#2fd97a" stroke-width="1.2" transform="rotate(-20 66 52)"/><circle cx="66" cy="52" r="6" fill="#2fd97a"/><circle cx="66" cy="52" r="6" fill="url(#shade)"/><path d="M53.4 52A12.6 3.7 0 0 0 78.6 52" fill="none" stroke="#2fd97a" stroke-width="1.2" transform="rotate(-20 66 52)"/><circle cx="151" cy="49" r="5" fill="#2fd97a"/><circle cx="151" cy="49" r="5" fill="url(#shade)"/><circle cx="68" cy="97" r="5" fill="#c9f59b"/><circle cx="68" cy="97" r="5" fill="url(#shade)"/>
+          <g font-size="9.500" fill="#c9cde0" font-family="Avenir Next, Avenir, Segoe UI, sans-serif"><text x="66" y="38" text-anchor="middle">Own table</text><text x="151" y="38" text-anchor="middle">Store hash only</text><text x="68" y="114" text-anchor="middle">Expiry on the row</text></g>
+        </svg>
+        <p class="note">A decision that depends on nothing in its zone is on the first ring. Every other decision sits one ring beyond the furthest decision of its zone that it depends on. “Expiry on the row” needs “Own table”, so it is one ring out.</p>
+        <p class="note">Rings are thin, dotted and cool blue. Links are warm arrows.</p>
+      </li>
+      <li class="step">
+        <span class="dist">Everything turns</span><div class="fig"><span class="t-none" style="font:italic 14px var(--serif);color:var(--muted)">point, and the sky holds still</span></div>
+        <p class="note">Planets go around the sun and moons around their planet. All motion stops while you point at something, have a card open, or search.</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ================= PART 4 ================= -->
+  <div class="part"><b>Part 4</b><h2>Rounds, and what changed</h2></div>
+  <p class="intro">A round is the map as it arrived from the agents. Your work sits on top of the latest one.</p>
+  <section class="row">
+    <h3>Rounds, and your changes</h3>
+    <p class="eg">Example: the design is at round 4. The strip of rounds is at the bottom of the map, with <b>Current changes</b> beside it.</p>
+    <ol class="strip rnd">
+      <li class="step">
+        <span class="dist"><b class="no">1</b>Click a round</span>
+        <div class="mini"><span class="rb"><span class="c">Rounds</span><b>1</b><b>2</b><b>3</b><b class="view">4</b><small>latest</small></span></div>
+        <div class="see"><span class="t-title">Round 4, as it arrived · frozen</span></div>
+        <p class="note">Rounds 1 to 4 are frozen: each is shown exactly as it arrived, for reading only.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">2</b>Work in current changes</span>
+        <div class="mini"><span class="padb"><i class="pen" style="color:inherit">✎</i> Current changes<small>2 marks</small></span></div>
+        <div class="see"><span class="t-title"><i class="pen">✎</i> Current changes on round 4</span></div>
+        <p class="note">Your scratchpad on the latest round, marked with a pencil. You approve, reject, choose and comment here. All of it stays with you until you send.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">3</b>Send changes</span>
+        <div class="mini"><span class="padb send"><i class="pen" style="color:inherit">✎</i> Send changes →<small>1 approved · 1 comment</small></span></div>
+        <div class="see"><span class="t-title"><i class="pen">✎</i> Changes sent ✓</span><span class="t-st">waiting for round 5</span></div>
+        <p class="note">Now the agents get your marks. Round 5 is what comes back. Part 6 shows this step.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="row">
+    <h3>Looking at an old round, and bringing it back</h3>
+    <p class="eg">Example: you open round 2.</p>
+    <ol class="strip cols" style="--cols:1.15fr 1.15fr 1fr">
+      <li class="step">
+        <span class="dist"><b class="no">1</b>Click its number</span><div class="fig"><span class="bar old"><span><b>Round 2</b>, as it arrived · frozen</span><span class="btn">Bring it back</span><span class="btn main">✎ Back to current changes</span></span></div><div class="see"><span class="t-title">Round 2, as it arrived</span></div>
+        <p class="note">The whole map goes back to that round: its decisions, its sentences, its colours. A gold bar at the top says where you are. Each zone says how many decisions it had: “3 decisions”.</p>
+        <p class="note">Cards open for reading. Your comments of that time are left out: a round holds only what the agents sent. <b>Back to current changes</b> returns to your work.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">2</b>Press Bring it back</span><div class="fig"><span class="bar old"><span>Why bring round 2 back?</span><span class="inp">One line, for the agents</span><span class="btn main">Bring it back</span><span class="btn">Cancel</span></span></div>
+        <p class="note">For when the design went wrong after that round. The map asks why, in one line. The reason goes to the agents. Enter confirms; Esc or Cancel leaves.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">3</b>Your changes start there</span><div class="fig"><span class="toast">Your current changes now start from round 2.</span></div><div class="see"><span class="t-title"><i class="pen">✎</i> Current changes on round 4 · brought back from round 2</span></div>
+        <p class="note">Current changes now hold round 2 as it arrived, ready to be marked. What you had marked before is dropped. The next round is built from here.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="row">
+    <h3>New in round 4</h3>
+    <p class="eg">The switch at the top right of the map. It answers: what did the agents change since last time?</p>
+    <ol class="strip cols" style="--cols:1fr 1.35fr 1.15fr 1.25fr">
+      <li class="step">
+        <span class="dist"><b class="no">1</b>Switch it on</span>
+        <svg width="220" height="110" viewBox="0 0 220 110" aria-hidden="true">
+          <ellipse cx="110" cy="58" rx="52" ry="20" stroke="rgba(160,186,245,.7)" stroke-width="1.2" stroke-dasharray="1.6 4.4" fill="none" opacity=".5"/><ellipse cx="110" cy="58" rx="92" ry="38" stroke="rgba(160,186,245,.7)" stroke-width="1.2" stroke-dasharray="1.6 4.4" fill="none" opacity=".5"/>
+          <circle cx="110" cy="58" r="16" fill="url(#planet2)"/><circle cx="110" cy="58" r="16.500" fill="rgba(6,7,16,.78)"/>
+          <ellipse cx="62" cy="50" rx="11.6" ry="3.4" fill="none" stroke="#262936" stroke-width="1.1" transform="rotate(-20 62 50)"/><circle cx="62" cy="50" r="5.5" fill="#262936"/><circle cx="62" cy="50" r="5.5" fill="url(#shade)"/><path d="M50.4 50A11.6 3.4 0 0 0 73.6 50" fill="none" stroke="#262936" stroke-width="1.1" transform="rotate(-20 62 50)"/><circle cx="160" cy="52" r="4.5" fill="#262936"/><circle cx="160" cy="52" r="4.5" fill="url(#shade)"/>
+          <path d="M118 104Q158 100 184 80" fill="none" stroke="url(#tail)" stroke-width="7" stroke-linecap="round"/><circle cx="186" cy="78" r="6" fill="#fff"/><circle cx="186" cy="78" r="6" fill="url(#shade)"/>
+          <ellipse cx="40" cy="82" rx="11.6" ry="3.4" fill="none" stroke="#fff" stroke-width="1.1" transform="rotate(-20 40 82)"/><circle cx="40" cy="82" r="5.5" fill="#fff"/><circle cx="40" cy="82" r="5.5" fill="url(#shade)"/><path d="M28.4 82A11.6 3.4 0 0 0 51.6 82" fill="none" stroke="#fff" stroke-width="1.1" transform="rotate(-20 40 82)"/>
+          <g font-size="9" font-weight="700" letter-spacing="1" fill="#f2c877" font-family="Avenir Next, Avenir, Segoe UI, sans-serif"><text x="186" y="64" text-anchor="middle">NEW</text><text x="40" y="100" text-anchor="middle">CHANGED</text></g>
+        </svg><div class="fig"><span class="sw"><i></i>New in round 4</span></div>
+        <p class="note">Round 4 opens as it arrived. Decisions that did not change lose their colour and go dark. Each changed one carries a gold word: <b>new</b>, <b>changed</b> or <b>back for approval</b>. A new one also has a comet tail.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">2</b>Read the line at the top</span><div class="fig"><span class="bar"><span><b>Round 4</b> came with 9 changes of 19:</span><span class="kind">5 new</span><span class="kind">2 changed</span><span class="kind">2 back for approval</span><span class="kind">2 removed</span><span class="stepper"><i>‹</i>2 of 9<i>›</i></span></span></div>
+        <p class="note">How many changes the round came with, by kind. Click a kind to walk only that kind; click it again to walk them all.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">3</b>Step with ‹ and ›</span><div class="fig"><div class="card sm">
+            <p class="meta"><span class="zc">Database</span><i class="dot" style="background:#c9f59b"></i>back for approval</p>
+            <p class="st">Each row carries its expiry time, set when the invitation is created.</p>
+            <div class="fin walk"><span>2 of 9</span><span class="donebtn">Done, next ↵</span></div>
+            <nav class="tabs"><button tabindex="-1">Why</button><button class="on" tabindex="-1">What changed<em>•</em></button><button tabindex="-1">Links <em>4</em></button></nav>
+          </div></div>
+        <p class="note">Each step flies to the next changed decision and opens its card on <b>What changed</b>. A decision always comes before those that depend on it. <b>Done, next</b> or Enter moves on. After the last: “Round 4: you went through all 9.”</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">4</b>Click “2 removed”</span><div class="fig"><div class="sheet">
+            <h4>Removed in round 4</h4>
+            <ul><li><span class="zc">Security</span><br>Accepting an invitation signs the person in without a password.<small>You rejected it in round 3.</small></li>
+            <li><span class="zc">Site</span><br>The accept page skips the sign-in step.<small>It depended on passwordless sign-in, which you rejected in round 3.</small></li></ul>
+          </div></div>
+        <p class="note">Removed decisions have no moon any more, so they come as a list: the zone, the sentence, and why it went.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="row">
+    <h3>Walking what waits for you in a zone</h3>
+    <p class="eg">Example: the API zone, in current changes. Three decisions wait.</p>
+    <ol class="strip cols" style="--cols:1fr 1.2fr 1fr">
+      <li class="step">
+        <span class="dist"><b class="no">1</b>Open the planet</span><div class="see" style="margin:12px 0 8px"><span class="t-hh" style="margin-top:0">Waiting for you</span><span class="t-row"><span class="pill"><i class="dot" style="background:#fff"></i>Accept route</span><span class="pill"><i class="dot" style="background:#a984ff"></i>How many per call?</span><span class="pill"><i class="dot" style="background:#fff"></i>Resend route</span><span class="walk">walk them ›</span></span></div>
+        <p class="note">The opened planet lists what waits for you. Click one chip to go to that decision, or <b>walk them</b> to visit all, one by one.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">2</b>Answer, then Done, next</span><div class="fig"><span class="bar"><span><b>API</b> · waiting for you</span><span class="stepper"><i>‹</i>2 of 3<i>›</i></span><span class="x2">×</span></span><div class="card sm">
+            <p class="meta"><span class="zc">API</span><i class="dot" style="background:#a984ff"></i>your choice</p>
+            <p class="st">How many addresses may one request invite?</p>
+            <div class="fin walk"><span>2 of 3</span><span class="donebtn">Done, next ↵</span></div>
+          </div></div>
+        <p class="note">A line at the top counts your steps. Each card says where you are, “2 of 3”, and its button reads <b>Done, next</b>. A decision always comes before those that depend on it.</p>
+        <p class="note">Reject one, and the decisions that may be removed with it drop out of the walk. × stops the walk.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">3</b>After the last one</span><div class="fig"><span class="toast">API: you went through all 3.</span></div>
+        <p class="note">You are back at the planet, with its counts updated.</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ================= PART 5 ================= -->
+  <div class="part"><b>Part 5</b><h2>Finding your way</h2></div>
+  <p class="intro">Moving, searching, and stepping back.</p>
+
+  <section class="row">
+    <h3>Moving around</h3>
+    <p class="eg">The same list opens on the map from the <b>?</b> button at the bottom left.</p>
+    <ol class="tiles" style="grid-template-columns:1fr">
+      <li class="step"><div class="keys"><b>drag</b><span>turn the sky</span><b>shift + drag</b><span>move sideways</span><b>scroll</b><span>zoom; + and − do the same</span><b>click</b><span>fly to a planet; click again to open it</span><b>click the sun</b><span>open it</span><b>click a moon</b><span>open its card</span><b>Esc</b><span>one step back</span><b>/</b><span>search</span><b>E</b><span>links between planets on / off</span><b>P</b><span>percent approved on / off</span><b>Ctrl / Cmd + Z</b><span>undo</span><b>Enter</b><span>done; Shift + Enter: new line</span><b>point</b><span>everything stops</span></div>
+        <p class="note">Esc always goes one step back: it closes a box, then the card, then the opened planet, then returns to the whole system. At the top left, <span class="btn">← Whole system</span> does the same in one click. Inside an opened planet it reads <span class="btn">← API</span>.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="row">
+    <h3>Search</h3>
+    <p class="eg">The line at the top of the map. Example: you type “route”.</p>
+    <ol class="strip cols" style="--cols:1fr 1fr 1fr 1fr">
+      <li class="step">
+        <span class="dist"><b class="no">1</b>Type</span><div class="fig"><div class="q"><span>route</span><div class="hits"><div class="hit first"><i class="dot" style="background:#2fd97a"></i><span class="zc">API</span><span>Create route</span></div><div class="hit"><i class="dot" style="background:#fff"></i><span class="zc">API</span><span>Accept route</span></div><div class="hit"><i class="dot" style="background:#fff"></i><span class="zc">API</span><span>Resend route</span></div></div></div></div>
+        <p class="note">Press / or click the line. It searches the round on screen: zone names, decision titles, and the words of the sentences. Up to eight results show, each with its colour, its zone and its title.</p>
+        <p class="note">When one result is left, the map goes straight to it.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">2</b>Up and down arrows</span><div class="fig"><div class="q"><span>route</span><div class="hits"><div class="hit"><i class="dot" style="background:#2fd97a"></i><span class="zc">API</span><span>Create route</span></div><div class="hit first"><i class="dot" style="background:#fff"></i><span class="zc">API</span><span>Accept route</span></div><div class="hit"><i class="dot" style="background:#fff"></i><span class="zc">API</span><span>Resend route</span></div></div></div></div>
+        <p class="note">The arrows move the lit row through the list.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">3</b>Enter, or a click</span><div class="fig"><div class="q"><span class="empty">Search zones, decisions</span></div></div><div class="see"><span class="t-title">Accept route</span><span class="t-st">its card is open</span></div>
+        <p class="note">Enter picks the lit row; a click picks any row. You fly there. The search line empties, ready for next time, and the map stays where the pick took you.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">4</b>Clear the text</span><div class="fig"><div class="q"><span class="empty">Search zones, decisions</span></div></div><div class="see"><span class="t-st">back where you were</span></div>
+        <p class="note">Changed your mind? Delete the text, press ×, or press Esc. The map returns to the view you had before you searched.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="row">
+    <h3>Small helpers</h3>
+    <p class="eg">Each is one button or one key.</p>
+    <ol class="tiles wide">
+      <li class="step">
+        <span class="dist">Undo</span><div class="fig"><span class="btn">Undo</span></div>
+        <p class="note">At the top right, or Ctrl / Cmd + Z. Each press takes back your last step in this round: a mark, a choice, a comment, a new zone name, a setting.</p>
+      </li>
+      <li class="step">
+        <span class="dist">Percent approved</span>
+        <svg width="220" height="90" viewBox="0 0 220 90" aria-hidden="true">
+          <circle cx="60" cy="45" r="30" fill="#ff9d2e" filter="url(#glow)" opacity=".55"/><circle cx="60" cy="45" r="28" fill="url(#sun)"/>
+          <text x="60.500" y="37" text-anchor="middle" font-size="7" font-weight="600" letter-spacing="1" fill="#3d1c02" font-family="Avenir Next, Avenir, Segoe UI, sans-serif">APPROVED</text><text x="60" y="58" text-anchor="middle" font-size="18" fill="#3d1c02" font-family="Iowan Old Style, Palatino, Georgia, serif">53%</text>
+          <circle cx="160" cy="45" r="19" fill="url(#planet)"/><text x="160" y="50" text-anchor="middle" font-size="13" font-weight="700" fill="#fff" stroke="rgba(3,4,12,.8)" stroke-width="3" paint-order="stroke" font-family="Avenir Next, Avenir, Segoe UI, sans-serif">40%</text>
+        </svg>
+        <p class="note">Press P. The sun shows the share of approved decisions in the whole feature, and each planet the share in its zone. Here 10 of 19 are approved: 53%. P again hides it.</p>
+      </li>
+      <li class="step">
+        <span class="dist">The key</span><div class="fig"><span class="minib" style="border-color:var(--gold);color:var(--gold)">key</span></div>
+        <p class="note">At the bottom left. It lists every colour and shape of the sky with its word. It is open on your first visit.</p>
+      </li>
+      <li class="step">
+        <span class="dist">Draft saved</span><div class="fig"><span style="font-size:12px;color:var(--muted)">draft saved</span></div>
+        <p class="note">These words appear beside Undo once you have marked something. Your marks, comments and settings are kept in this browser, so a reload brings them back.</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ================= PART 6 ================= -->
+  <div class="part"><b>Part 6</b><h2>Sending your changes, and the settings</h2></div>
+  <p class="intro">What goes back to the agents, and how much room you give them.</p>
+
+  <section class="row">
+    <h3>Settings for the agents</h3>
+    <p class="eg">At the bottom right of the map. You can change them every round; they go to the agents with your changes.</p>
+    <ol class="tiles wide">
+      <li class="step">
+        <span class="dist">Agent runway</span><div class="fig"><span class="runway">Agent runway <span class="pips"><b class="on">1</b><b class="on">2</b><b class="on">3</b><b>4</b><b>5</b></span><span class="ulink">settings</span></span></div>
+        <p class="note">A scale from 1 to 5: how much freedom the agents have to build the map. The higher the number, the more they decide alone. Click a number to set it. Example: at 3 they hand you a choice such as “How many per call?”.</p>
+        <p class="note"><b>settings</b> opens the box with all three settings.</p>
+      </li>
+      <li class="step">
+        <span class="dist">The settings box</span><div class="fig"><div class="sheet">
+            <h4>Settings for the agents</h4><small>They travel with your saved reply.</small>
+            <div class="srow">Agent runway<small>how much freedom the agents have to build the map · 1: least · 5: most</small><div><span class="pips"><b class="on">1</b><b class="on">2</b><b class="on">3</b><b>4</b><b>5</b></span></div></div>
+            <div class="srow">Most new decisions per round<div><span class="numb"><i>−</i><b>8</b><i>+</i></span></div></div>
+            <div class="srow">Zones the agents may expand next<div><span class="tog on">All</span><span class="tog on">Security</span><span class="tog on">Email</span><span class="tog on">Database</span><span class="tog on">API</span><span class="tog on">Site</span></div></div>
+          </div></div>
+      </li>
+      <li class="step">
+        <span class="dist">The other two</span>
+        <p class="note"><b>Most new decisions per round</b>: a cap on how much the map may grow in one round, from 1 to 30. Lower it when a round brings more than you can read.</p>
+        <p class="note"><b>Zones the agents may expand next</b>: pick the zones they may add decisions to. <b>All</b> picks every zone. At least one zone always stays picked.</p>
+        <p class="note">A changed setting counts as a change of yours: the Send button says “settings changed”, and Undo takes it back.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="row">
+    <h3>Sending your changes</h3>
+    <p class="eg">Example: in round 4 you approved one decision and wrote one comment.</p>
+    <ol class="strip cols" style="--cols:1fr 1.2fr 1.2fr">
+      <li class="step">
+        <span class="dist"><b class="no">1</b>Look at the button</span><div class="fig"><span class="padb send" style=""><i class="pen" style="color:inherit">✎</i> Send changes →<small>1 approved · 1 comment</small></span></div>
+        <p class="note">At the top right of the map. Under its name it keeps count of what you did: approved, rejected, kept, chosen, asked for details, comments, zones renamed, settings changed. With nothing yet it says “nothing marked yet”.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">2</b>Press it</span><div class="fig"><div class="sheet">
+            <h4>Send your changes on round 4?</h4>
+            <p>Round 5 will be built from them.</p><p>1 approved · 1 comment</p>
+            <p style="margin-top:10px"><span class="btn main">Send</span> <span class="btn">Not yet</span></p>
+          </div></div>
+        <p class="note">The map asks once. <b>Send</b> sends everything you did in this round, in one go. <b>Not yet</b> closes the box and you carry on.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">3</b>Wait for the next round</span><div class="fig"><span class="padb send" style=""><i class="pen" style="color:inherit">✎</i> Changes sent ✓<small>waiting for round 5</small></span><span class="bar old"><span><b>Changes sent.</b> Waiting for round 5. Nothing can be marked now.</span></span></div>
+        <p class="note">Your turn is over. The map stays open for reading, and cards say “Changes sent. Nothing can be marked now.” When the agents answer, round 5 arrives and a fresh page of current changes starts on it.</p>
+      </li>
+    </ol>
+  </section>
 </main>
 </body>
 </html>
