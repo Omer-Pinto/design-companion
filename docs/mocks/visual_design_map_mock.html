@@ -1080,8 +1080,8 @@ function chrome() {
   const oc = $("#ocap"); oc.hidden = S.orbit == null;
   if (S.orbit != null) oc.innerHTML = `<span><b>Orbit ${S.orbit + 1}</b> · ${orbitSays(S.orbit)} · ${SC.zs.filter(x => x.depth === S.orbit).map(x => esc(x.title)).join(", ")}</span><button class="x2" data-act="orbitoff" aria-label="Show all orbits">×</button>`;
   // agent_runway and the other settings for the agents
-  const st = now().settings, pips = `<span class="pips" role="group" aria-label="Agent runway, 1 to 5">${[1, 2, 3, 4, 5].map(n => `<button data-slack="${n}" class="${n <= st.agent_runway ? "on" : ""}" ${ro ? "disabled" : ""} aria-pressed="${n === st.agent_runway}" title="${n === 1 ? "1: the agents ask you about everything" : n === 5 ? "5: the agents decide alone" : n}">${n}</button>`).join("")}</span>`;
-  $("#slack").innerHTML = `<span title="How much the agents decide alone"><span class="cap2">Agent runway</span></span>${pips}<button class="link${S.set ? " on" : ""}" data-act="set" aria-expanded="${S.set}">settings</button>`;
+  const st = now().settings, pips = `<span class="pips" role="group" aria-label="Agent runway, 1 to 5">${[1, 2, 3, 4, 5].map(n => `<button data-slack="${n}" class="${n <= st.agent_runway ? "on" : ""}" ${ro ? "disabled" : ""} aria-pressed="${n === st.agent_runway}" title="${n === 1 ? "1: least freedom" : n === 5 ? "5: most freedom" : n}">${n}</button>`).join("")}</span>`;
+  $("#slack").innerHTML = `<span title="How much freedom the agents have to build the map"><span class="cap2">Agent runway</span></span>${pips}<button class="link${S.set ? " on" : ""}" data-act="set" aria-expanded="${S.set}">settings</button>`;
   const set = $("#set"); set.hidden = !S.set;
   if (S.set) {
     const mx = st.max_new_per_round ?? DEF.max_new_per_round, ex = st.expand_zones || now().zones.map(x => x.id);
@@ -1135,7 +1135,7 @@ function zoneStats() {
   const WAITROW = `<div class="zsec"><span class="k">Waiting for you</span><div class="zrow">${wait.length ? zchips(wait, S.zmore) + `<button class="link" data-act="zwalk">walk them ›</button>` : `<span class="none">nothing</span>`}</div></div>`, ZENDROW = `<div class="zend"><textarea id="znote" rows="1" aria-label="Comment on this zone" placeholder="Say something about this zone…" ${ro ? "readonly" : ""}>${esc(c)}</textarea><button class="donebtn" data-act="done">Done ↵</button></div>`;
   el.innerHTML = `<div class="ss zs">
     <div><p class="k${done ? " done" : ""}" id="zstate">${done ? "Done" : "In process"}</p>
-      <span class="zname"><input id="zname" value="${esc(z.title)}" size="${Math.max(4, z.title.length)}" maxlength="40" spellcheck="false" aria-label="The name of this zone" title="${ro ? "" : "Click to rename this zone"}" ${ro ? "readonly" : ""}>${ro ? "" : `<label for="zname"><span class="prop">proposed</span>${z.raw.from_human.rename ? `was ${esc(z.raw.title)}` : "rename"}</label>`}</span></div>
+      <span class="zname"><input id="zname" value="${esc(z.title)}" size="${Math.max(4, z.title.length)}" maxlength="40" spellcheck="false" aria-label="The name of this zone" title="${ro ? "" : "Click to rename this zone"}" ${ro ? "readonly" : ""}>${ro ? "" : `<label for="zname">${z.raw.from_human.rename ? `was ${esc(z.raw.title)}` : "rename"}</label>`}</span></div>
     ${parts(i, z.id, s)}
     ${bars(z.id, i, 380, 66)}
     ${past() ? "" : WAITROW}
