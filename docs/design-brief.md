@@ -237,6 +237,20 @@ Rules for the map:
 - `restored_from` is `{ "round": 3, "note": "..." }` when the round was brought back from an old one (A7).
 - IDs never change.
 
+Rules that compare two places in the map. A check of the schema alone (each field by itself) passes a map that breaks them, so they need a check of their own:
+
+1. Every id named in `depends_on` is a decision in the map.
+2. No `depends_on` names a prototype (B23).
+3. Decisions never depend on each other in a circle (B18).
+4. `recommended` is one of the decision's own options.
+5. Only a fork has options.
+6. Every decision's `zone` is a zone in the map.
+7. No two decisions share an id.
+8. Every key of `depends_why` is also in that decision's `depends_on`.
+9. A zone whose `state` is `complete` holds only approved decisions (B14).
+10. Every id the `report` lists as added, changed or back for approval is in the map; every id it lists as removed is not.
+11. In the `zones` phase the map holds no decisions (A8).
+
 ### The reply (human)
 
 ```json
