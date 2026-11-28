@@ -44,7 +44,8 @@ Last updated 2026-11-27. This is the decision document of the application that r
 | B1 | A round is checked by AI, not by a script that tries to check everything: a map changes a lot between rounds, and the change depends on the human's notes. | ruled |
 | B2 | Basic mode: a verifier agent checks each round before the human sees it. It is a one-off agent with no memory and a skill of its own. It runs the Pydantic check of the map's class, checks the rules a schema cannot say (for example, nothing depends on a prototype), and checks that the human's review was carried out. It returns approve, or reject with comments. | ruled |
 | B3 | Advanced mode: the seats of the quorum check each other, and Dragonpit's code checks the output against the class. | ruled |
-
+| B4 | The rules that compare two places in the map (the numbered list in `docs/design-brief.md`, "Rules for the map") are written as code inside the map's Pydantic class, so one check covers the field types and the rules. Checked with a Python expert agent: accepted practice in Pydantic. Each fault must name its place in the map. | ruled |
+| B5 | In Advanced mode Dragonpit itself enforces the rules of B4. With the fix of C4, Dragonpit checks the output of a predefined class by calling Pydantic on the class at the closing output check, so the rule code inside the class runs with the type check, and Dragonpit knows nothing about the rules. A broken map goes back to the proposer by the mechanism Dragonpit already has. No checker seat and no change of protocol. | ruled |
 ## C. Advanced mode (Dragonpit)
 
 | # | Decision | Tag |
