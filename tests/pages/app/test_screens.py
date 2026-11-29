@@ -1,0 +1,198 @@
+"""Each screen of the app page, opened headless against the skeleton server; each button's call is watched."""
+import json
+import urllib.request
+from pathlib import Path
+from urllib.parse import quote
+
+
+SHOTS = Path("/private/tmp/claude-501/-Users-omerpinto-code-dynamic-design-map/8906b7cd-84a9-4f98-a5c3-9cb32b86e5dd/scratchpad")
+PROJECT = "/tmp"
+
+
+def open_design(page, server_url, design):
+    page.goto(f"{server_url}/app/?project={quote(PROJECT, safe='')}&design={design}")
+    page.wait_for_selector("#strip:not([hidden])")
+
+
+def api(server_url, path):
+    return json.load(urllib.request.urlopen(f"{server_url}/api{path}?project={quote(PROJECT, safe='')}"))
+
+
+def shot(page, name):
+    if SHOTS.is_dir():
+        page.screenshot(path=str(SHOTS / f"2D-{name}.png"))
+
+
+def calls(page):
+    seen = []
+    page.on("request", lambda r: seen.append((r.method, r.url.split("?")[0].split("/api")[-1])) if "/api/" in r.url and r.method != "GET" else None)
+    return seen
+
+
+def test_first_screen_lists_designs_and_starts_a_new_one(page, server_url):
+    page.goto(f"{server_url}/app/")
+    page.fill("#folder", PROJECT)
+    page.click("#open")
+    page.wait_for_selector("#found a")
+    assert "Team invitations by email" in page.inner_text("#found")
+    shot(page, "first")
+    page.fill("#name", "My feature")
+    page.fill("#feature", "Do a thing")
+    page.click("#start")
+    page.wait_for_selector("#basic")
+    assert "design=my-feature" in page.url
+    assert api(server_url, "/designs/my-feature/state")["feature"] == "Do a thing"
+
+
+def test_missing_folder_is_said(page, server_url):
+    page.goto(f"{server_url}/app/")
+    page.fill("#folder", "/nope/not/here")
+    page.click("#open")
+    page.wait_for_selector("#found .bad")
+
+
+def test_mode_screen_basic_picks_advanced_is_off(page, server_url):
+    page.goto(f"{server_url}/app/")
+    page.fill("#folder", PROJECT)
+    page.click("#open")
+    page.fill("#name", "Mode one")
+    page.click("#start")
+    page.wait_for_selector("#basic")
+    assert page.is_disabled("#advanced")
+    assert "not available yet" in page.inner_text("#main")
+    assert page.inner_text(".step.now") == "Running mode"
+    shot(page, "mode")
+    seen = calls(page)
+    page.click("#basic")
+    page.wait_for_selector("text=No round yet")
+    assert ("PUT", "/designs/mode-one/mode") in seen
+    assert api(server_url, "/designs/mode-one/state")["mode"] == "basic"
+
+
+def test_zones_table_actions_save_the_whole_changes(page, server_url):
+    open_design(page, server_url, "zones-sample")
+    rows = page.locator("tr[data-zone]")
+    assert rows.count() == 5
+    assert page.inner_text(".step.now") == "Zones"
+    assert page.locator("#run").is_visible() and page.inner_text("#accept") == "Accept Zones"
+    shot(page, "zones")
+    # delete
+    page.locator("tr[data-zone=sec] .delete").click()
+    assert rows.count() == 4
+    # edit
+    page.locator("tr[data-zone=mail] .edit").click()
+    page.fill(".et", "Mailing")
+    page.fill(".es", "How mail goes")
+    page.click(".ok-edit")
+    assert "Mailing" in page.inner_text("tr[data-zone=mail]")
+    # add
+    page.fill("#new-title", "Billing")
+    page.fill("#new-summary", "Who pays")
+    page.click("#add")
+    assert page.locator("tr[data-zone=billing]").count() == 1
+    page.fill("#comments", "Looks good")
+    page.locator("#comments").blur()
+    page.wait_for_timeout(300)
+    saved = api(server_url, "/designs/zones-sample/steps/zones/changes")
+    zc = {z["id"]: z for z in saved["zones"]}
+    assert zc["sec"]["delete"] is True
+    assert zc["mail"]["rename"] == "Mailing" and zc["mail"]["summary"] == "How mail goes"
+    assert zc["general"]["comment"] == "Looks good"
+    assert saved["new_zones"] == [{"id": "billing", "title": "Billing", "summary": "Who pays"}]
+    # a reload shows the same
+    page.reload()
+    page.wait_for_selector("tr[data-zone]")
+    assert page.locator("tr[data-zone=sec]").count() == 0
+    assert "Mailing" in page.inner_text("tr[data-zone=mail]")
+    assert page.locator("tr[data-zone=billing]").count() == 1
+    assert page.input_value("#comments") == "Looks good"
+
+
+def test_run_round_shows_running_then_the_new_round_without_reload(page, server_url):
+    open_design(page, server_url, "zones-sample")
+    seen = calls(page)
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    assert ("POST", "/designs/zones-sample/steps/zones/run") in seen
+    run = page.inner_text("#running")
+    assert "Running" in run and "claude --resume 00000000-0000-4000-8000-000000000001" in run
+    assert "Reading the project" in run
+    assert page.is_disabled("#run") and page.is_disabled("#accept")
+    shot(page, "running")
+    page.wait_for_selector("#running", state="detached", timeout=8000)
+    assert api(server_url, "/designs/zones-sample/status")["latest_round"]["zones"] == 2
+    assert page.locator("tr[data-zone]").count() == 5
+
+
+def test_stop_calls_the_server(page, server_url):
+    open_design(page, server_url, "zones-sample")
+    seen = calls(page)
+    page.click("#run")
+    page.click("#stop")
+    page.wait_for_selector("#running:has-text('Stopped')")
+    assert ("POST", "/designs/zones-sample/steps/zones/stop") in seen
+
+
+def test_failed_round_shows_its_faults(page, server_url):
+    open_design(page, server_url, "failed-sample")
+    page.wait_for_selector("#faults")
+    assert "depends on db-cache" in page.inner_text("#faults")
+    assert page.locator("#faults li").count() == 2
+
+
+def test_accept_and_back(page, server_url):
+    open_design(page, server_url, "zones-sample")
+    seen = calls(page)
+    page.click("#accept")
+    page.wait_for_selector("iframe#map")
+    assert ("POST", "/designs/zones-sample/steps/zones/accept") in seen
+    page.click("#back")
+    page.wait_for_selector("tr[data-zone]")
+    assert ("POST", "/designs/zones-sample/steps/zones/reopen") in seen
+    assert api(server_url, "/designs/zones-sample/state")["step"] == "zones"
+
+
+def test_map_step_strip_and_iframe(page, server_url):
+    open_design(page, server_url, "team-invitations")
+    page.wait_for_selector("iframe#map")
+    assert page.locator("#run").count() == 0
+    assert page.inner_text("#accept") == "Accept map"
+    assert "design=team-invitations" in page.get_attribute("iframe#map", "src")
+    page.wait_for_timeout(500)
+    box = page.locator("iframe#map").bounding_box()
+    assert box["height"] > 900 and box["width"] == 1600
+    assert page.locator("#strip").bounding_box()["height"] < 60
+    # the sessions place lists the open and the closed steps with their commands
+    page.click("#sessions-box summary")
+    text = page.inner_text("#sessions")
+    assert "claude --resume 00000000-0000-4000-8000-000000000001" in text
+    assert "claude --resume 00000000-0000-4000-8000-000000000002" in text
+    assert "no session yet" in text
+    shot(page, "map")
+
+
+def test_tasks_screen(page, server_url):
+    open_design(page, server_url, "tasks-sample")
+    assert page.inner_text(".step.now") == "Task breakdown"
+    seen = calls(page)
+    page.check("input[value=flat]")
+    page.fill("#comments", "fewer tasks")
+    page.locator("#comments").blur()
+    page.wait_for_timeout(300)
+    assert api(server_url, "/designs/tasks-sample/steps/tasks/changes") == {"layout": "flat", "comment": "fewer tasks"}
+    assert ("PUT", "/designs/tasks-sample/steps/tasks/changes") in seen
+    shot(page, "tasks")
+    page.click("#run")
+    page.wait_for_selector("#stop")
+    assert ("POST", "/designs/tasks-sample/steps/tasks/run") in seen
+
+
+def test_done_screen_links_to_both_results(page, server_url):
+    open_design(page, server_url, "done-sample")
+    assert page.locator("a.result").count() == 2
+    shot(page, "done")
+    seen = []
+    page.on("request", lambda r: seen.append(r.url) if "/result" in r.url and "/api/" in r.url else None)
+    page.click("a.result[data-step=tasks]")
+    page.wait_for_url("**/results/done-sample/tasks.html")
+    assert any("/steps/tasks/result" in u for u in seen)
