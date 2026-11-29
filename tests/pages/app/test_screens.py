@@ -248,3 +248,58 @@ def test_sessions_closed_by_default_and_closes_on_outside_click(page, server_url
     page.click("#sessions-box summary")
     page.locator("iframe#map").click(position={"x": 800, "y": 500})  # focus moves into the map
     assert not page.locator("#sessions").is_visible()
+
+
+def _put_bodies(page):
+    bodies = []
+    page.on("request", lambda r: bodies.append(r.post_data_json) if r.method == "PUT" and r.url.endswith(("/changes", "/changes?project=" + quote(PROJECT, safe=""))) else None)
+    return bodies
+
+
+def test_saved_zones_changes_pass_the_real_reply_class(page, server_url):
+    from design_companion.model.reply import Reply
+
+    open_design(page, server_url, "zones-sample")
+    bodies = _put_bodies(page)
+    page.locator("tr[data-zone=sec] .delete").click()
+    page.wait_for_timeout(300)
+    saved = Reply.model_validate(bodies[-1])
+    assert saved.round == 1 and saved.sent_by == "human"
+
+
+def test_saved_zones_changes_pass_the_real_reply_class_with_no_round(page, server_url):
+    from design_companion.model.reply import Reply
+
+    page.goto(f"{server_url}/app/")
+    page.fill("#folder", PROJECT)
+    page.click("#open")
+    page.fill("#name", "No round reply")
+    page.click("#start")
+    page.click("#basic")
+    page.wait_for_selector("#add")
+    bodies = _put_bodies(page)
+    page.fill("#new-title", "Billing")
+    page.click("#add")
+    page.wait_for_timeout(300)
+    saved = Reply.model_validate(bodies[-1])
+    assert saved.round == 0 and saved.map_id == "no-round-reply" and saved.settings.agent_runway == 3
+
+
+def test_screen_is_read_only_while_running(page, server_url):
+    open_design(page, server_url, "zones-sample")
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    for sel in ("#comments", "#add", "#new-title", "tr[data-zone=mail] .edit", "tr[data-zone=mail] .delete"):
+        assert page.is_disabled(sel)
+    page.wait_for_selector("#running", state="detached", timeout=8000)
+    assert page.is_enabled("#comments") and page.is_enabled("#add")  # a comment cannot be typed while running, so none is lost
+
+
+def test_zone_name_without_latin_letters_is_still_added(page, server_url):
+    open_design(page, server_url, "zones-sample")
+    page.fill("#new-title", "חיוב")
+    page.click("#add")
+    page.fill("#new-title", "請求")
+    page.click("#add")
+    ids = [z["id"] for z in api(server_url, "/designs/zones-sample/steps/zones/changes")["new_zones"]]
+    assert ids == ["zone", "zone-2"]

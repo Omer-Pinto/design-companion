@@ -17,9 +17,15 @@ def merge(last: Map, reply: Reply) -> tuple[dict, dict]:
         raise MergeError(f"the reply is for {reply.map_id} round {reply.round}, the map is {last.map_id} round {last.round}")
     decisions = {d.id: d.model_copy(deep=True) for d in last.decisions}
     zones = {z.id: z.model_copy() for z in last.zones}
+    ids = [c.id for c in reply.decisions]
+    if len(ids) != len(set(ids)):
+        raise MergeError("the reply names a decision twice")
     for c in reply.decisions:
         if c.id not in decisions:
             raise MergeError(f"the reply names decision {c.id}, which is not in the map")
+    zids = [z.id for z in reply.zones]
+    if len(zids) != len(set(zids)):
+        raise MergeError("the reply names a zone twice")
     for z in reply.zones:
         if z.id not in zones:
             raise MergeError(f"the reply names zone {z.id}, which is not in the map")
@@ -46,6 +52,8 @@ def merge(last: Map, reply: Reply) -> tuple[dict, dict]:
             raise MergeError(f"{c.id} is a {d.kind}: it cannot take the mark {c.mark}")
         if c.mark == "approve" and d.status == "fork" and c.choice is None:  # with a choice, the approve is ignored
             raise MergeError(f"{c.id} is a fork: it takes a choice, not an approval")
+        if c.mark == "needs_details" and c.choice is not None:
+            raise MergeError(f"{c.id} cannot take both a choice and the mark needs_details")
         if c.mark == "approve" and c.choice is None:
             d.status = "approved"
         elif c.mark == "needs_details":  # status stays; the worker writes the details
@@ -77,9 +85,6 @@ def merge(last: Map, reply: Reply) -> tuple[dict, dict]:
             if x not in candidates and x not in kept and x not in removed:
                 candidates[x] = None
                 todo.append(x)
-    for k in kept:
-        if k not in candidates and not _under(k, decisions, removed):
-            raise MergeError(f"{k} is not a candidate for removal: there is nothing to keep it from")
     work["candidates_for_removal"] = list(candidates)
 
     zone_report: dict[str, ZoneReport] = {}
@@ -118,23 +123,10 @@ def merge(last: Map, reply: Reply) -> tuple[dict, dict]:
     new = {
         "map_id": last.map_id, "title": last.title, "phase": last.phase, "round": last.round + 1, "sent_by": "agents",
         "settings": last.settings.model_dump(mode="json") | reply.settings.model_dump(mode="json", include=reply.settings.model_fields_set),
-        "restored_from": reply.restored_from.model_dump() if reply.restored_from else None,
+        "restored_from": None,  # only the store's restore marks a brought-back round
         "report": Report(summary="", zones=list(zone_report.values())).model_dump(mode="json"),
         "zones": [z.model_dump() for z in zones.values()],
         "decisions": [d.model_dump(mode="json") for d in decisions.values()],
     }
     return new, work
 
-
-def _under(k: str, decisions: dict, removed: list[str]) -> bool:
-    """Whether k hangs, at any depth, under a removed decision."""
-    seen: set[str] = set()
-    todo = [k]
-    while todo:
-        for dep in decisions[todo.pop()].depends_on:
-            if dep in removed:
-                return True
-            if dep in decisions and dep not in seen:
-                seen.add(dep)
-                todo.append(dep)
-    return False

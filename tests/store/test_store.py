@@ -58,7 +58,6 @@ def test_interrupted_round_write_is_never_a_round(tmp_path, monkeypatch):
         d.write_round("zones", {"round": 2})
     monkeypatch.undo()
     assert d.rounds("zones") == [1]
-    assert d.state()["steps"]["zones"]["round"] == 1
     assert [p.name for p in (d.dir / "zones").iterdir()] == ["round-001.json"]  # no temp file left
 
 
@@ -81,7 +80,6 @@ def test_bring_a_round_back(tmp_path):
     assert r["title"] == "one" and r["round"] == 3 and r["restored_from"] == {"round": 1, "note": "two was worse"}
     assert d.read_changes("map") == {}
     assert d.read_round("map", 1) == {"round": 1, "title": "one"}  # the old round is untouched
-    assert d.state()["steps"]["map"]["round"] == 3
 
 
 def test_analysis(tmp_path):
@@ -107,3 +105,27 @@ def test_send_twice_is_refused(tmp_path):
     with pytest.raises(StoreError):
         d.send("map")
     assert d.read_review("map", 1)["decisions"]
+
+
+def test_send_moves_the_marks_in_one_step_and_empty_marks_make_an_empty_review(tmp_path):
+    d = Design.create(tmp_path, "a", "A", "i")
+    d.write_round("map", {"round": 1})
+    d.save_changes("map", {"x": 1})
+    assert d.send("map") == 1
+    assert d.read_review("map", 1) == {"x": 1} and not (d.dir / "map" / "changes.json").exists()
+    d.write_round("map", {"round": 2})
+    d.send("map")
+    assert d.read_review("map", 2) == {}
+
+
+def test_stale_fault_file_does_not_stick_to_a_good_round(tmp_path):
+    d = Design.create(tmp_path, "a", "A", "i")
+    (d.dir / "map" / "fault-001.json").write_text('["old"]')
+    d.write_round("map", {"round": 1})
+    assert d.read_faults("map", 1) == []
+
+
+def test_half_made_design_can_be_created_again(tmp_path):
+    (tmp_path / store.DESIGN_DIR / "a" / "zones").mkdir(parents=True)
+    d = Design.create(tmp_path, "a", "A", "i")
+    assert d.state()["title"] == "A"

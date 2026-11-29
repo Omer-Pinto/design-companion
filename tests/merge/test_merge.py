@@ -74,9 +74,21 @@ def test_keep_keeps_what_hangs_only_under_it():
     assert work["candidates_for_removal"] == ["v"]  # z hangs only under y; v also hangs under x
 
 
-def test_keep_on_a_decision_that_is_no_candidate_is_refused():
-    with pytest.raises(MergeError, match="not a candidate"):
-        run([dec("x")], [{"id": "x", "mark": "keep"}])
+def test_a_leftover_keep_is_ignored():
+    last, new, work = run([dec("x")], [{"id": "x", "mark": "keep"}])
+    assert work["candidates_for_removal"] == []
+
+
+def test_same_id_twice_is_refused():
+    with pytest.raises(MergeError, match="twice"):
+        run([dec("x")], [{"id": "x", "mark": "approve"}, {"id": "x", "comment": "c"}])
+    with pytest.raises(MergeError, match="twice"):
+        merge(Map.model_validate(make([dec("x")], zones=ZONES)), reply(zones=[{"id": "a"}, {"id": "a"}]))
+
+
+def test_needs_details_with_a_choice_is_refused():
+    with pytest.raises(MergeError, match="needs_details"):
+        run([dec("x", **FORK)], [{"id": "x", "mark": "needs_details", "choice": "o1"}])
 
 
 def test_fork_choice_becomes_the_decision():
@@ -137,7 +149,7 @@ def test_settings_round_and_per_round_fields_are_renewed():
     new, _ = merge(last, reply(settings={"agent_runway": 5, "max_new_per_round": 2},
                                restored_from={"round": 1, "note": "back"}))
     assert new["settings"] == {"agent_runway": 5, "max_new_per_round": 2, "expand_zones": None}
-    assert new["restored_from"] == {"round": 1, "note": "back"}
+    assert new["restored_from"] is None
     assert new["report"] == {"summary": "", "progress": None, "zones": []}
     assert by_id(new, "x")["from_agents"] == {"change": None, "change_note": "", "reply": ""}
     ok(new, last)

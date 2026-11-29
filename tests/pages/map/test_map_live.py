@@ -228,16 +228,22 @@ def test_while_a_round_runs_nothing_can_be_marked_and_the_new_round_arrives_by_i
 
 
 def test_marking_is_off_when_the_page_opens_on_a_running_round(page, server_url):
+    open_page(page, live_url(server_url, "sel=api-accept&key=0"))
+    page.click("[data-mark=approve]")
+    saved(page, server_url, lambda c: "api-accept" in ids(c))
     api(page, server_url, "/steps/map/run", "post")
     open_page(page, live_url(server_url, "sel=api-accept&key=0"))
     assert page.locator("[data-mark]:not([disabled])").count() == 0
     assert page.locator("#slack .pips button:not([disabled])").count() == 0
     assert "Changes sent" in page.inner_text("#old")
     page.press("body", "Control+z")  # the key does not undo either
-    assert ids(api(page, server_url, "/steps/map/changes")) == {}
+    assert "api-accept" in ids(api(page, server_url, "/steps/map/changes"))
 
 
 def test_marking_is_off_and_says_why_when_the_run_is_stopped(page, server_url):
+    open_page(page, live_url(server_url, "sel=api-accept&key=0"))
+    page.click("[data-mark=approve]")
+    saved(page, server_url, lambda c: "api-accept" in ids(c))
     api(page, server_url, "/steps/map/run", "post")
     api(page, server_url, "/steps/map/stop", "post")
     assert api(page, server_url, "/status")["state"] == "stopped"
@@ -246,7 +252,7 @@ def test_marking_is_off_and_says_why_when_the_run_is_stopped(page, server_url):
     assert page.locator("#slack .pips button:not([disabled])").count() == 0
     assert "stopped: run the round again to continue" in page.inner_text("#draft")
     page.press("body", "Control+z")
-    assert ids(api(page, server_url, "/steps/map/changes")) == {}
+    assert "api-accept" in ids(api(page, server_url, "/steps/map/changes"))
 
 
 @pytest.mark.parametrize("design", ["done-sample", "tasks-sample"])
@@ -300,3 +306,53 @@ def test_without_a_design_in_the_address_the_page_is_the_demo(page, server_url):
     assert calls == []
     open_page(page, live_url(server_url, "key=0"))
     assert not page.is_visible(".seg")
+
+
+def send_changes(page):
+    page.click("#save")
+    page.click("[data-act=send]")
+
+
+def test_after_a_failed_run_round_a_second_send_really_calls_the_server(page, server_url):
+    open_page(page, live_url(server_url, "sel=api-accept&key=0"))
+    page.click("[data-mark=approve]")
+    saved(page, server_url, lambda c: "api-accept" in ids(c))
+    runs = []
+
+    def run(route):
+        runs.append(1)
+        route.fulfill(status=500, json={"error": "no worker"}) if len(runs) == 1 else route.continue_()
+    page.route("**/steps/map/run*", run)
+    send_changes(page)
+    page.wait_for_function("document.querySelector('#draft').textContent.includes('not sent')")
+    send_changes(page)
+    page.wait_for_function("document.querySelector('#savet').textContent.includes('Changes sent')")
+    assert len(runs) == 2
+
+
+def test_a_double_click_on_send_calls_the_server_once_and_shows_no_error(page, server_url):
+    open_page(page, live_url(server_url, "sel=api-accept&key=0"))
+    page.click("[data-mark=approve]")
+    saved(page, server_url, lambda c: "api-accept" in ids(c))
+    runs = []
+
+    def run(route):
+        runs.append(1)
+        time.sleep(0.5)
+        route.continue_()
+    page.route("**/steps/map/run*", run)
+    page.click("#save")
+    page.evaluate("() => { const b = document.querySelector('[data-act=send]'); b.click(); b.click(); }")
+    page.wait_for_function("document.querySelector('#savet').textContent.includes('Changes sent')")
+    assert len(runs) == 1 and "not sent" not in page.inner_text("#draft")
+
+
+def test_in_the_demo_ctrl_z_still_undoes_a_mark_after_changes_sent(page, server_url):
+    open_page(page, f"{server_url}/map/#sel=api-accept&key=0")
+    page.click("[data-mark=approve]")
+    assert page.inner_text("#cnt") == "1 approved"
+    send_changes(page)
+    page.wait_for_function("document.querySelector('#savet').textContent.includes('Changes sent')")
+    assert "1 approved" in page.inner_text("#pop")
+    page.press("body", "Control+z")  # as in the mock: the last mark is undone
+    assert "nothing marked yet" in page.inner_text("#pop")

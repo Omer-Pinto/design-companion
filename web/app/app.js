@@ -24,6 +24,9 @@ function toast(msg) { const t = $("toast") || document.body.appendChild(h("div",
 
 let state, status, seen = "";
 let saving = Promise.resolve();
+const DEFAULT_SETTINGS = { agent_runway: 3 }; // the map's default runway, used when no round exists yet
+// While a round runs the server refuses edits, so the screen is read-only.
+const lock = (box) => { if (status.state === "running") box.querySelectorAll("input,textarea,button").forEach((e) => (e.disabled = true)); return box; };
 
 // ---------- first screen ----------
 async function first() {
@@ -62,7 +65,7 @@ function strip() {
   const row = h("div", { class: "row" }, h("b", { text: state.title }), steps);
   if (i > 1) row.append(h("button", { id: "back", disabled: busy ? "" : null, text: "Back", title: "Reopen the step before", onclick: () => act("POST", `${D}/steps/${ORDER[i - 1]}/reopen`) }));
   if (cur === "zones" || cur === "tasks") row.append(h("button", { id: "run", disabled: busy ? "" : null, text: "Run Round", onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/run`); } }));
-  if (working) row.append(h("button", { id: "accept", class: "go", disabled: busy ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: () => act("POST", `${D}/steps/${cur}/accept`) }));
+  if (working) row.append(h("button", { id: "accept", class: "go", disabled: busy ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
   const ids = ["zones", "map", "tasks"].map((s) => [s, state.steps[s]]);
   row.append(h("details", { id: "sessions-box" }, h("summary", { text: "Sessions" }), h("div", { id: "sessions" }, ids.map(([s, v]) =>
     h("div", {}, h("b", { text: `${s} (${v.status}) ` }), v.session_id ? h("code", { text: v.session_id }) : h("span", { class: "muted", text: "no session yet" }), " ", v.reattach_command ? [h("code", { class: "reattach", text: v.reattach_command }), " ", copyBtn(v.reattach_command)] : null)))));
@@ -102,7 +105,9 @@ async function zones() {
   const box = h("div", { class: "box stack" }, h("h2", { text: "Zones" }));
   // No round yet: an empty table, so zones can still be added (sent as new_zones).
   const [round, saved] = await Promise.all([n ? call("GET", `${D}/steps/zones/rounds/${n}`) : { content: { zones: [] } }, call("GET", `${D}/steps/zones/changes`)]);
-  const ch = { ...saved, round: n, zones: saved.zones || [], new_zones: saved.new_zones || [] };
+  // Built here, never copied from a blank answer: the checked Reply class needs every one of these.
+  const ch = { map_id: round.content.map_id || design, round: n || 0, sent_by: "human", settings: round.content.settings || DEFAULT_SETTINGS, comment: saved.comment || "", zones: saved.zones || [], new_zones: saved.new_zones || [], decisions: saved.decisions || [] };
+  if (saved.restored_from) ch.restored_from = saved.restored_from;
   const save = () => (saving = call("PUT", `${D}/steps/zones/changes`, ch).catch(() => {}));
   const zc = (id) => { let z = ch.zones.find((x) => x.id === id); if (!z) ch.zones.push((z = { id })); return z; };
   const body = h("tbody");
@@ -138,8 +143,8 @@ async function zones() {
   };
   const nt = h("input", { id: "new-title", placeholder: "New zone name" }), ns = h("input", { id: "new-summary", placeholder: "What it covers" });
   const add = h("button", { id: "add", text: "Add", onclick: () => {
-    const base = nt.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    if (!base) return;
+    if (!nt.value.trim()) return;
+    const base = nt.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "zone"; // no Latin letters or digits: zone, zone-2, ...
     const taken = new Set([...round.content.zones, ...ch.new_zones].map((z) => z.id));
     let id = base;
     for (let k = 2; taken.has(id); k++) id = `${base}-${k}`;
@@ -151,19 +156,20 @@ async function zones() {
   draw();
   box.append(h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Name" }), h("th", { text: "Description" }), h("th"))), body),
     h("div", {}, nt, " ", ns, " ", add), comment);
-  return box;
+  return lock(box);
 }
 
 async function tasks() {
   const box = h("div", { class: "box stack" }, h("h2", { text: "Task breakdown" }));
-  const ch = await call("GET", `${D}/steps/tasks/changes`);
+  const saved = await call("GET", `${D}/steps/tasks/changes`);
+  const ch = { layout: saved.layout, comment: saved.comment || "" };
   const save = () => (saving = call("PUT", `${D}/steps/tasks/changes`, ch).catch(() => {}));
   const radio = (v, label) => h("label", {}, h("input", { type: "radio", name: "layout", value: v, ...(ch.layout === v ? { checked: "" } : {}), onchange: () => { ch.layout = v; save(); } }), ` ${label}  `);
   const comment = h("textarea", { id: "comments", placeholder: "Comments for the agents", onchange: () => { ch.comment = comment.value; save(); } });
   comment.value = ch.comment || "";
   box.append(h("div", {}, radio("waves", "Wave system"), radio("flat", "Flat list")), comment);
   if (state.steps.tasks.has_result) box.append(resultLink("tasks", "Task breakdown result"));
-  return box;
+  return lock(box);
 }
 function resultLink(step, label) { return h("div", {}, h("a", { class: "result", "data-step": step, href: "#", text: label, onclick: async (e) => { e.preventDefault(); const r = await call("GET", `${D}/steps/${step}/result`); r.url ? (location.href = r.url) : toast("No result yet."); } })); }
 function done() {
@@ -196,4 +202,4 @@ async function refresh(force) {
 }
 
 if (!design) first();
-else refresh(true).then(() => setInterval(() => refresh(false).catch(() => {}), 1000));
+else refresh(true).then(function tick() { refresh(false).catch(() => {}).then(() => setTimeout(tick, 1000)); });

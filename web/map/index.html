@@ -408,7 +408,7 @@ const map = () => S.rounds[S.view];
 const past = () => S.view !== S.cur;
 // live: why marking is off while no round runs (null: marking is on); `closed` is set by live.js when the map step is not the open step
 const offWhy = (run, closed) => (run === "stopped" ? "stopped: run the round again to continue" : closed);
-const readOnly = () => past() || S.sent || !!S.off;   // an old round, or a round whose reply was sent: the turn is over
+const readOnly = () => past() || S.sent || S.sending || !!S.off;   // an old round, or a round whose reply was sent: the turn is over
 // what a moon looks like: its status, with your own answer on top. In an old round only your rejection shows on the map; the rest of your answers are on the cards.
 const look = d => { const h = d.from_human; return h.mark === "reject" || d.status === "rejected" ? "rejected" : !past() && (h.mark === "approve" || h.choice) ? "approved" : d.status; };
 const noted = d => d.from_human.mark === "needs_details" || d.from_human.comment.trim() !== "";
@@ -1065,9 +1065,11 @@ function loadDraft() {
 }
 async function send() {
   if (LV.on) {   // Send changes is Run Round: the last marks are saved first, then the round starts
-    try { liveSave(); await LV.settled(); if (S.err) throw new Error(S.err.replace(/^not saved: /, "")); ep++; await LV.run(); }
-    catch (e) { S.err = `not sent: ${e.message}`; S.pop = null; chrome(); return; }
-    S.err = null;
+    if (S.sending) return;
+    S.sending = true;   // marking is off from here, and a second click does nothing
+    try { liveSave(); await LV.settled(); if (S.err && /^not saved/.test(S.err)) throw new Error(S.err.replace(/^not saved: /, "")); ep++; await LV.run(); }
+    catch (e) { S.sending = false; S.err = `not sent: ${e.message}`; S.pop = null; chrome(); return; }
+    S.sending = false; S.err = null;
   }
   S.sent = true; S.sel = null; S.zw = null; try { localStorage.removeItem(dkey()); } catch (_) {} S.drafted = false; S.pop = "save"; S.json = false; chrome(); }
 function tally() {
@@ -1240,7 +1242,7 @@ function mark(id, kind, value) {
   chrome();
 }
 function setting(k, v) { if (readOnly()) return; const m = now(), was = clone(m.settings); S.undo.push(() => (m.settings = was)); m.settings[k] = v; chrome(); }
-function undo() { if (S.sent || S.off) return; const u = S.undo.pop(); if (!u) return; u(); if (document.activeElement) document.activeElement.blur(); chrome(); }
+function undo() { if (LV.on && (S.sent || S.sending || S.off)) return; const u = S.undo.pop(); if (!u) return; u(); if (document.activeElement) document.activeElement.blur(); chrome(); }
 function select(id, snap, tab) {
   const q = id && SC.dec[id]; S.sel = q ? id : null; S.tab = tab || null; S.more = false;
   if (q && (S.focus !== q.z.id || S.core || deep() || cam.g.zoom < zoneZoom(q.z) * .7)) fly(q.z.id, snap); else chrome();

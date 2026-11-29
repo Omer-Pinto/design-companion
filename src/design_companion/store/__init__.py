@@ -2,7 +2,7 @@
 
 <project>/.design-companion/<design-id>/
     idea.txt            the idea, as typed
-    state.json          title, mode, current step, and per step: session, status, latest round, faults, process
+    state.json          title, mode, current step, and per step: session, status, faults, process
     analysis.json       the saved code analysis
     zones/ map/ tasks/  one folder per step:
         round-001.json    the round as it arrived (a failed round too: state says it failed)
@@ -63,14 +63,14 @@ class Design:
         if not _NAME.fullmatch(design_id):
             raise StoreError(f"not a simple design name: {design_id!r}")
         d = Path(project) / DESIGN_DIR / design_id
-        if d.exists():
+        if (d / "state.json").exists():
             raise StoreError(f"design {design_id!r} already exists")
         for step in STEPS:
-            (d / step).mkdir(parents=True)
+            (d / step).mkdir(parents=True, exist_ok=True)
         (d / "idea.txt").write_text(idea)
         _write(d / "state.json", {
             "title": title, "mode": None, "step": "mode",
-            "steps": {s: {"session_id": None, "status": "idle", "round": 0,
+            "steps": {s: {"session_id": None, "status": "idle",
                           "faults": [], "pid": None, "started_at": None} for s in STEPS},
         })  # state.json goes last: it is what makes the folder a design
         return cls(project, design_id)
@@ -115,8 +115,9 @@ class Design:
         n = max(self.rounds(step), default=0) + 1
         if faults:
             _write(self._step_dir(step) / f"fault-{n:03d}.json", faults)
+        else:  # a fault file left by a round that never got written
+            (self._step_dir(step) / f"fault-{n:03d}.json").unlink(missing_ok=True)
         _write(self._step_dir(step) / f"round-{n:03d}.json", content)
-        self.update_step(step, round=n)
         return n
 
     def read_round(self, step: str, n: int) -> dict:
@@ -152,8 +153,12 @@ class Design:
             raise StoreError(f"step {step} has no round to answer")
         if (self._step_dir(step) / f"review-{n:03d}.json").exists():
             raise StoreError(f"round {n} of step {step} was already answered")
-        _write(self._step_dir(step) / f"review-{n:03d}.json", self.read_changes(step))
-        (self._step_dir(step) / "changes.json").unlink(missing_ok=True)
+        changes = self._step_dir(step) / "changes.json"
+        review = self._step_dir(step) / f"review-{n:03d}.json"
+        if changes.exists():
+            os.replace(changes, review)  # one step: a crash cannot leave the marks to go out twice
+        else:
+            _write(review, {})
         return n
 
     def restore(self, step: str, n: int, note: str) -> int:
@@ -163,8 +168,8 @@ class Design:
         new_round = old | {"restored_from": {"round": n, "note": note}}
         if "round" in old:
             new_round["round"] = new
-        (self._step_dir(step) / "changes.json").unlink(missing_ok=True)
         self.write_round(step, new_round)
+        (self._step_dir(step) / "changes.json").unlink(missing_ok=True)
         return new
 
     # code analysis
