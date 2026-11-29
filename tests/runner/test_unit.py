@@ -22,10 +22,9 @@ def test_command_per_model():
     assert "--fallback-model" not in opus and opus[opus.index("--model") + 1] == r.OPUS
 
 
-def test_command_resume_and_skills():
-    cmd = r.build_command("hi", "abc", ("one", "two"))
-    assert cmd[cmd.index("--resume") + 1] == "abc"
-    assert cmd[cmd.index("--append-system-prompt") + 1] == "one\n\ntwo"
+def test_command_resume():
+    cmd = r.build_command("hi", "abc")
+    assert cmd[cmd.index("--resume") + 1] == "abc" and "--append-system-prompt" not in cmd
 
 
 def test_clean_env(monkeypatch):

@@ -40,7 +40,7 @@ def build_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k not in NOT_PASSED_DOWN}
 
 
-def build_command(prompt: str, session_id: str | None = None, skills: tuple[str, ...] = (),
+def build_command(prompt: str, session_id: str | None = None,
                   model: str = FABLE, add_dirs: tuple[str, ...] = (), allowed_tools: tuple[str, ...] = ()) -> list[str]:
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
            "--model", model]
@@ -48,8 +48,6 @@ def build_command(prompt: str, session_id: str | None = None, skills: tuple[str,
         cmd += ["--fallback-model", OPUS]
     if session_id:
         cmd += ["--resume", session_id]
-    if skills:
-        cmd += ["--append-system-prompt", "\n\n".join(skills)]
     # Added only, no permission mode. The flags take lists, so one `--flag=value` each: they cannot swallow what follows.
     cmd += [f"--add-dir={x}" for x in add_dirs] + [f"--allowedTools={x}" for x in allowed_tools]
     return cmd
@@ -76,12 +74,12 @@ def live_line(tool: str, args: dict, project: Path | None = None) -> str:
     return "Working"
 
 
-def run(project: Path, prompt: str, *, session_id: str | None = None, skills: tuple[str, ...] = (),
+def run(project: Path, prompt: str, *, session_id: str | None = None,
         model: str = FABLE, add_dirs: tuple[str, ...] = (), allowed_tools: tuple[str, ...] = (),
         on_line: Callable[[str], None] | None = None, on_start: Callable[[int], None] | None = None) -> Result:
     """One call; returns when it ends. on_start gets the process number as soon as it exists."""
     errors = tempfile.TemporaryFile("w+")  # a file, so a chatty stderr cannot block the call
-    p = subprocess.Popen(build_command(prompt, session_id, skills, model, add_dirs, allowed_tools), cwd=project, env=build_env(),
+    p = subprocess.Popen(build_command(prompt, session_id, model, add_dirs, allowed_tools), cwd=project, env=build_env(),
                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True, start_new_session=True)
     final: dict = {}
     sid = session_id
@@ -113,8 +111,8 @@ def run(project: Path, prompt: str, *, session_id: str | None = None, skills: tu
                   permission_denials=final.get("permission_denials", []), exit_code=code)
 
 
-def start(project: Path, prompt: str, skills: tuple[str, ...] = (), **kw) -> Result:
-    return run(project, prompt, skills=skills, **kw)
+def start(project: Path, prompt: str, **kw) -> Result:
+    return run(project, prompt, **kw)
 
 
 def continue_session(project: Path, session_id: str, prompt: str, **kw) -> Result:

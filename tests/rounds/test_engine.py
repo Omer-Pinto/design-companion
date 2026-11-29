@@ -265,3 +265,47 @@ def test_stop_before_the_pid_is_stored_stops_the_call(design, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         go(design, call)
     assert stopped == [88]
+
+
+def _hidden(n):
+    dec = {"id": "d1", "zone": "z1", "kind": "ordinary", "title": "T", "statement": "S", "details": "", "depends_on": [],
+           "status": "pending", "from_agents": {}}
+    return zones_map(n, phase="design", decisions=[dec | {"statement": "other"}]), dec
+
+
+def test_hidden_change_is_still_a_fault_after_a_failed_round(design):
+    bad, dec = _hidden(2)
+    design.update_state(step="map")
+    design.write_round("map", zones_map(1, phase="design", decisions=[dec]))
+    assert go(design, hand_in_caller(bad), "map") == 2 and design.read_faults("map", 2)
+    bad3, _ = _hidden(3)
+    call = hand_in_caller(bad3)
+    assert go(design, call, "map") == 3
+    assert design.read_faults("map", 3) and design.state()["steps"]["map"]["status"] == "failed"
+    v = dict(fields(call.calls[0]["prompt"]))  # the worker is told to build on the same round the check compares with
+    assert v["Last round"] == str(design.dir / "map" / "round-001.json")
+
+
+def test_recovery_does_not_store_a_round_twice(design):
+    p = design.dir.parents[1]
+    design.write_round("zones", zones_map(1))
+    rounds._set(design, "zones", status="running", pid=999999, session_id="s1")
+    (design.dir / "zones" / "incoming.json").write_text(json.dumps(zones_map(1)))  # stored, then the server died
+    assert rounds.recover(p, call=hand_in_caller(None)) == {"d/zones": "served"}
+    assert design.rounds("zones") == [1] and design.state()["steps"]["zones"]["status"] == "idle"
+    assert not (design.dir / "zones" / "incoming.json").exists() and not (design.dir / "zones" / "review-001.json").exists()
+
+
+def test_hand_in_not_utf8_is_a_fault_not_a_crash(design):
+    p = design.dir.parents[1]
+    rounds._set(design, "zones", status="running", pid=999999, session_id="s1")
+    (design.dir / "zones" / "incoming.json").write_bytes(b"\xff\xfe\x00{")
+    assert rounds.recover(p, skills=TEST_SKILLS, call=hand_in_caller(None)) == {"d/zones": "reran"}
+    assert design.state()["steps"]["zones"]["status"] == "stopped"
+    base = hand_in_caller(None)
+
+    def bad(project, prompt, **kw):
+        (design.dir / "zones" / "incoming.json").write_bytes(b"\xff\xfe")
+        return base(project, prompt, **kw)
+
+    assert go(design, bad) == 1 and design.read_faults("zones", 1)  # judged as a fault and sent back, no exception

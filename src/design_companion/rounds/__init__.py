@@ -51,6 +51,11 @@ def step_rounds(d: Design, step: str) -> list[int]:
     return [n for n in d.rounds(step) if n > base]
 
 
+def _last_good(d: Design, step: str) -> int | None:
+    """F17's last good round: the newest of the session with no fault file. The worker builds on it and the checks compare with it."""
+    return next((n for n in reversed(step_rounds(d, step)) if not d.read_faults(step, n)), None)
+
+
 def _round_path(d: Design, step: str, n: int) -> Path:
     return d.dir / step / f"round-{n:03d}.json"
 
@@ -69,11 +74,12 @@ def build_instruction(d: Design, step: str, *, skills: Path = SKILLS, review: Pa
                       notes: tuple[str, ...] = ()) -> str:
     """The lines of skills/CONTRACT.md, in its order, then free text."""
     mine = step_rounds(d, step)
-    last = _round_path(d, step, mine[-1]) if mine else None
+    good = _last_good(d, step)
+    last = _round_path(d, step, good) if good else None
     before = {"map": "zones", "tasks": "map"}.get(step)
     start = d.rounds(before)[-1:] if before else []
-    if last and review is None and (d.dir / step / f"review-{mine[-1]:03d}.json").exists():
-        review = d.dir / step / f"review-{mine[-1]:03d}.json"
+    if last and review is None and (d.dir / step / f"review-{good:03d}.json").exists():
+        review = d.dir / step / f"review-{good:03d}.json"
     check, merge = _programs()
     lines = [
         "Do one round of a design. Read the Skill file first and follow it.",
@@ -97,11 +103,11 @@ def build_instruction(d: Design, step: str, *, skills: Path = SKILLS, review: Pa
 
 def _faults_of(d: Design, step: str, path: Path) -> tuple[dict, list[str]]:
     """The hand-in's content and its faults (none = good)."""
-    raw = path.read_text()
+    raw = path.read_bytes()
     try:
         content = json.loads(raw)
-    except json.JSONDecodeError as e:
-        return {"hand_in": raw}, [f"the hand-in file is not JSON: {e}"]
+    except ValueError as e:  # not JSON, or not UTF-8
+        return {"hand_in": raw.decode(errors="replace")}, [f"the hand-in file is not JSON: {e}"]
     if not isinstance(content, dict):
         return {"hand_in": content}, ["the hand-in file must be a JSON object"]
     if step == "tasks":
@@ -110,9 +116,9 @@ def _faults_of(d: Design, step: str, path: Path) -> tuple[dict, list[str]]:
     n = max(d.rounds(step), default=0) + 1
     if new and new.round != n:
         faults.append(f"round: is {new.round}, but the round to write is {n}")
-    mine = step_rounds(d, step)
-    if new and mine and not d.read_faults(step, mine[-1]):  # a failed last round is no base to compare with
-        last, _ = load(str(_round_path(d, step, mine[-1])))
+    good = _last_good(d, step)
+    if new and good:
+        last, _ = load(str(_round_path(d, step, good)))
         if last:
             faults += map(str, compare_rounds(last, new))
     return content, faults
@@ -158,7 +164,7 @@ def _run(d: Design, step: str, *, skills: Path, model: str, extra: str, notes: t
         session = result.session_id or session
         _set(d, step, session_id=session, pid=None)  # the call is over: a stop must not signal this number
         if not hand_in.exists():  # a stopped call also ends with code 0: only the file counts
-            _set(d, step, status="stopped", pid=None, recovered=False, error=result.result if result.is_error and not result.stopped else None)
+            _set(d, step, status="stopped", recovered=False, error=result.result if result.is_error and not result.stopped else None)
             return None
         content, faults = _faults_of(d, step, hand_in)
         if not faults or attempt == RETURNS:
@@ -213,11 +219,11 @@ def accept(project: Path, design_id: str, step: str) -> None:
     d = Design(project, design_id)
     if d.state()["step"] != step:
         raise RoundError(f"{step} is not the step the design is on")
-    if _get(d, step, "status") == "running":
-        raise RoundError("a round is running")
-    if not step_rounds(d, step):
-        raise RoundError("nothing to accept: the step has no round")
     with _lock:
+        if _get(d, step, "status") == "running":
+            raise RoundError("a round is running")
+        if not step_rounds(d, step):
+            raise RoundError("nothing to accept: the step has no round")
         _set(d, step, accepted=True)
         d.update_state(step=NEXT[step])
 
@@ -228,9 +234,9 @@ def reopen(project: Path, design_id: str, step: str) -> None:
     after = NEXT.get(step)
     if after is None or d.state()["step"] != after:
         raise RoundError(f"{step} is not the step before the current one")
-    if after != "done" and _get(d, after, "status") == "running":
-        raise RoundError("a round is running")
     with _lock:
+        if after != "done" and _get(d, after, "status") == "running":
+            raise RoundError("a round is running")
         _set(d, step, accepted=False)
         if after != "done":
             # its old rounds stay on disk; the new session's rounds are the ones numbered above this
@@ -277,6 +283,17 @@ def _serve(d: Design, step: str) -> bool:
     hand_in = d.dir / step / "incoming.json"
     if not hand_in.exists():
         return False
+    mine = step_rounds(d, step)
+    try:  # the server died after storing this very round: close the state, store nothing again
+        same = bool(mine) and json.loads(hand_in.read_bytes()) == d.read_round(step, mine[-1])
+    except ValueError:
+        same = False
+    if same:
+        hand_in.unlink()
+        faults = d.read_faults(step, mine[-1])
+        _set(d, step, status="failed" if faults else "idle", faults=faults, pid=None, recovered=False,
+             stop_requested=False, error=None)
+        return True
     content, faults = _faults_of(d, step, hand_in)
     if faults:
         return False
