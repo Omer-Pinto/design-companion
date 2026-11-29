@@ -235,9 +235,15 @@ def _run(d: Design, step: str, *, plugin: Path, model: str, extra: str, notes: t
     def ask(text: str, key: str = "session_id", who: str = ""):
         """One call, builder (the step's own session) or reviewer. `who` prefixes the live line on the tasks step."""
         session = _get(d, step, key)
-        result = call(d.dir.parents[1], text, session_id=session, model=model, on_start=started, plugin=plugin,
-                      on_line=on_line and (lambda line: on_line(who + line)),
-                      on_session=lambda sid: _set(d, step, **{key: sid}))  # the page shows it while the round runs
+        go = lambda sid: call(d.dir.parents[1], text, session_id=sid, model=model, on_start=started, plugin=plugin,
+                              on_line=on_line and (lambda line: on_line(who + line)),
+                              on_session=lambda new: _set(d, step, **{key: new}))  # the page shows it while the round runs
+        result = go(session)
+        if session and result.is_error and "No conversation found" in (result.result or "") and not _get(d, step, "stop_requested"):
+            # the session was cut off in its first seconds, before Claude Code saved it: nothing to continue
+            d.log(step, f"{who}The session could not be continued (it was cut off before it was saved): a new one is started")
+            session = None
+            result = go(None)
         _set(d, step, **{key: result.session_id or session}, pid=None)  # the call is over: a stop must not signal this number
         return result
 

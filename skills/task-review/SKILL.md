@@ -77,7 +77,7 @@ Write one JSON object to `Hand in`:
 }
 ```
 
-- `verdict`: `"fix"` when at least one decision is found short of what the plan claims, or one plan fault needs the builder. Otherwise `"good"`. A decision found `part` or `none` that the plan honestly says is `part` or `uncovered` (an open decision, for instance) does not by itself need a fix.
+- `verdict`: `"fix"` when at least one decision is found short of what the plan claims, or one plan fault needs the builder. Otherwise `"good"`. A decision found `part` or `none` that the plan honestly says is `part` or `none` (an open decision, for instance) does not by itself need a fix.
 - `decisions`: one entry for every decision of the map that is not rejected, in the map's order. `note` is empty when `claimed` and `found` agree and there is nothing to say. When they disagree, or the plan is honest but weak, the note says what is missing and where it belongs.
 - `plan_faults`: empty when there are none.
 - `fixed`: empty on the first pass.

@@ -16,12 +16,18 @@ It prints the address to open, for example `http://127.0.0.1:8765/app/`. It neve
 - The site has no login. Run it only on a network you trust: whoever reaches it can start sessions in any folder of this machine.
 - Claude Code (`claude`) must be installed and logged in for the user who starts the server.
 
-## Open a project
+## Run a design
 
-1. Type the full path of the project's folder and press Open. Its designs are listed.
-2. Start a new design: a name and the feature in a few lines. Pick Basic.
-3. Each step works the same way: **Run Round**, look at what came back, mark and comment, Run Round again, and **Accept** when it is good enough. Zones, then the design map, then the task breakdown.
-4. **Help** in the top strip explains everything on the map.
+1. Open the printed address in a browser. Type the full path of the project's folder on this machine's disk (it does not have to be a git repository) and press Open. Its designs are listed.
+2. Under "Start a new design" give a name and the feature in a few lines. Press Start, then Basic.
+3. **Zones:** press Run Round. Delete, edit or add zones, write a comment, run again if you want. Press Accept Zones.
+4. **Design map:** press Run Round for the first map (it reads the code first, so it is the longest). Then mark on the map and press "Send changes" for each next round. Press Accept map when it is good enough; open decisions may stay.
+5. **Task breakdown:** choose the wave system or a flat list and press Run Round. One agent writes the plan and a second reviews it; the page shows each step as it happens. Read the reviewer's verdict, then "Send back for fixes" with a comment, or Accept.
+6. **Done:** two links, the task breakdown page and the design map page.
+
+The top bar has **Back** (reopens the step before; the step you are on then starts again from the beginning), **Help** (the map, explained), **Sessions** and the **Log** (one line with its time for everything that ran).
+
+The address in the browser holds the project's folder and the design's name (`/app/?project=<folder>&design=<name>`), so it can be kept as a bookmark or opened from another machine.
 
 The site keeps nothing in memory. Close the browser or stop the server at any time; open the same address again and the design is where it was. A round that was cut off by a server stop is picked up when the server starts again.
 
@@ -34,13 +40,15 @@ Everything is in the project, under `.design-companion/<design name>/`:
 | `idea.txt` | the feature, as typed |
 | `state.json` | the step the design is on, and each step's session |
 | `zones/`, `map/`, `tasks/` | one folder per step: `round-001.json` (a round as it arrived), `review-001.json` (what you sent back on it), `changes.json` (marks not sent yet) |
-| `analysis/` | the code analysis of the map's first round |
+| `log.jsonl` | the log the top bar shows |
+| `analysis/` | what the map's agent learned about the code, as short text files |
+| `scratch/` | small programs an agent wrote for itself |
 | `design-map.html` | the accepted map as one page, with its full JSON inside. Opens from disk, no server needed |
 | `task-breakdown.html` | the accepted task breakdown as one page |
 
 ## Reattach to a session
 
-Each step has one Claude Code session, and its id stays visible under **Sessions** in the top strip, with the command beside it. To talk to that session yourself, run the command in the project's folder:
+Each agent is one Claude Code session (zones, map, and two for the task breakdown), and its id stays visible under **Sessions** in the top bar, with the command beside it. To talk to that session yourself, run the command in the project's folder:
 
 ```
 cd /path/of/the/project
@@ -54,7 +62,7 @@ Do not do this while a round is running on that step.
 ```
 uv run pytest                         # everything that needs no session (about 3 minutes; the page tests need Chrome)
 uv run pytest --ignore=tests/pages    # the fast part (2 seconds)
-uv run pytest -m real_claude          # the few tests that start real sessions; they cost usage
+uv run pytest -m real_claude          # the tests that start real sessions, the end-to-end ones in tests/e2e included; they cost usage
 ```
 
 The decisions behind all of this are in `docs/application-brief.md` (the application) and `docs/design-brief.md` (the map).

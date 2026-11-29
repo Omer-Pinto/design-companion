@@ -177,7 +177,11 @@ def test_a_good_first_verdict_is_one_call_each(design):
 
 @pytest.mark.parametrize("bad", [None, "not json", "[1]", json.dumps({"verdict": "maybe"}),
                                  json.dumps({"verdict": "fix", "decisions": "all"}), json.dumps({"verdict": "fix", "plan_faults": ["T1"]}),
-                                 json.dumps({"verdict": "good", "summary": 5})])
+                                 json.dumps({"verdict": "good", "summary": 5}),
+                                 # the word must agree with the lists
+                                 json.dumps({"verdict": "fix", "summary": "s", "decisions": []}),
+                                 json.dumps({"verdict": "good", "summary": "s", "decisions": [], "plan_faults": [{"where": "T1", "fault": "f", "fix": "x"}]}),
+                                 json.dumps({"verdict": "good", "summary": "s", "decisions": [{"decision": "d", "claimed": "full", "found": "part"}]})])
 def test_a_broken_verdict_stores_the_plan_without_review(design, bad):
     tasks_design(design)
     assert go(design, two_agents([{"p": 1}], [bad, bad]), "tasks") == 1
@@ -213,6 +217,14 @@ def test_the_verdict_class_names_the_field_that_is_wrong(design):
     assert "decisions.0.claimed" in call.calls[2]["prompt"].splitlines()[-1]
 
 
+def test_a_field_the_reviewer_adds_on_its_own_is_dropped_not_a_fault(design):
+    tasks_design(design)
+    extra = verdict("good", confidence="high", decisions=[{"decision": "d1", "claimed": "full", "found": "full", "seen_in": "T1"}])
+    call = two_agents([{"p": 1}], [extra])
+    assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "reviewer"]
+    assert design.read_round("tasks", 1)["review"] == verdict("good", decisions=[{"decision": "d1", "claimed": "full", "found": "full", "note": ""}]) | {"passes": 0}
+
+
 def test_two_bad_verdicts_store_the_plan_without_review(design):
     tasks_design(design)
     call = two_agents([{"p": 1}], [None, "[1]"])
@@ -224,8 +236,9 @@ def test_two_bad_verdicts_store_the_plan_without_review(design):
 
 def test_a_fix_that_cannot_be_read_keeps_the_plan_the_reviewer_read(design):
     tasks_design(design)
-    assert go(design, two_agents([{"p": 1}, [1]], [verdict("fix")]), "tasks") == 1
-    assert design.read_round("tasks", 1) == {"p": 1, "review": verdict("fix") | {"passes": 1}}
+    fix = verdict("fix", plan_faults=[{"where": "T1", "fault": "f", "fix": "x"}])
+    assert go(design, two_agents([{"p": 1}, [1]], [fix]), "tasks") == 1
+    assert design.read_round("tasks", 1) == {"p": 1, "review": fix | {"passes": 1}}
     assert design.state()["steps"]["tasks"]["status"] == "idle" and not (design.dir / "tasks" / "incoming.json").exists()
     assert any("could not be read" in l["text"] for l in design.read_log())
 
@@ -326,6 +339,23 @@ def test_no_hand_in_is_stopped_and_review_runs_again(design):
     assert go(design, call) == 2
     assert dict(fields(call.calls[1]["prompt"]))["Review"] == str(design.dir / "zones" / "review-001.json")
     assert call.calls[1]["session_id"] == "s1"
+
+
+def test_a_session_that_was_never_saved_is_replaced_by_a_new_one(design):
+    rounds._set(design, "zones", session_id="gone")
+    seen = []
+
+    def call(project, prompt, *, session_id=None, **kw):
+        seen.append(session_id)
+        if session_id == "gone":
+            return runner.Result(session_id=None, is_error=True, result="No conversation found with session ID: gone\n", models_used=[],
+                                 stopped=False, exit_code=1)
+        Path(dict(fields(prompt))["Hand in"]).write_text(json.dumps(zones_map(1)))
+        return runner.Result(session_id="new", is_error=False, result="ok", models_used=[], stopped=False, exit_code=0)
+
+    assert go(design, call) == 1 and seen == ["gone", None]
+    assert design.state()["steps"]["zones"]["session_id"] == "new"
+    assert any("a new one is started" in l["text"] for l in design.read_log())
 
 
 def test_refuses_while_running_and_wrong_step(design):
