@@ -283,7 +283,7 @@ Rules for the reply:
 - A decision's `mark`: `approve`, `reject`, `needs_details`, `keep` (on a candidate for removal), or null. On a prototype: `prototype_worked`, `prototype_failed`, `reject` (don't prototype), `keep`, or null. `choice` picks an option on a fork and needs no mark. `comment` is allowed with any mark or with none.
 - A zone's `comment` is the zone comment; on a done zone the page also sets `mark` to `reopen`. `rename` is a new title for the zone, or null. In the `zones` phase the same entry carries the review of the zone itself: `delete: true` deletes the zone, and `summary` is a new description for it (F8). A zone the human adds is listed in `new_zones` with its id, title and description (`summary`); the agents keep it.
 - The agents read only the latest round's map and the changes sent on it.
-- Proposed (not ruled): the reply may carry one general `comment` for the agents, beside the comments on zones and decisions. It is the comments box of zone selection. Like every comment it lives for one round (B13).
+- The reply may carry one general `comment` for the agents, beside the comments on zones and decisions. It is the comments box of zone selection. Like every comment it lives for one round (B13).
 
 ## For the next session
 

@@ -32,7 +32,7 @@ class Reply(Strict):
     sent_by: Literal["human"]
     settings: Settings
     restored_from: RestoredFrom | None = None
-    comment: str = ""  # one general comment for the agents (proposed)
+    comment: str = ""  # one general comment for the agents
     zones: list[ZoneChange] = []
     new_zones: list[NewZone] = []
     decisions: list[DecisionChange] = []
