@@ -1,5 +1,6 @@
 """Each screen of the app page, opened headless against the skeleton server; each button's call is watched."""
 import json
+import re
 import urllib.request
 from pathlib import Path
 from urllib.parse import quote
@@ -376,3 +377,124 @@ def test_map_step_with_no_map_round_shows_a_box_and_run_round(page, server_url):
     page.wait_for_selector("iframe#map", timeout=8000)
     assert page.locator("#run").count() == 0 and page.locator("#no-map").count() == 0
     assert page.inner_text("#accept") == "Accept map"
+
+
+# ---------- sub-wave 5B: Run Round after a stop, the verdict, the log, one-line running row ----------
+
+def test_the_map_step_shows_run_round_in_the_bar_when_stopped_or_failed(page, server_url):
+    open_design(page, server_url, "team-invitations")
+    page.wait_for_selector("iframe#map")
+    assert page.locator("#run").count() == 0  # idle: the bar is as before
+    api_post(server_url, "/designs/team-invitations/steps/map/run")
+    page.wait_for_selector("#running #stop")
+    assert page.locator("#run").count() == 0  # running: only Stop
+    page.click("#stop")
+    page.wait_for_selector("#running:has-text('Stopped')")
+    assert page.is_enabled("#run")
+    shot(page, "5B-stopped-bar")
+    seen = calls(page)
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    assert ("POST", "/designs/team-invitations/steps/map/run") in seen
+    open_design(page, server_url, "failed-sample")
+    page.wait_for_selector("#why-off")
+    assert page.is_enabled("#run")
+
+
+def test_the_running_row_stays_on_one_line_and_cuts_a_long_live_line(page, server_url):
+    long_line = "Reading the project: " + "a very long thing the worker does now " * 12
+
+    def long_status(route):
+        route.fulfill(json={**route.fetch().json(), "live_line": long_line})
+    page.route("**/designs/zones-sample/status*", long_status)
+    open_design(page, server_url, "zones-sample")
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    page.wait_for_function("document.querySelector('#live').textContent.length > 100")
+    assert page.locator("#running").bounding_box()["height"] < 36
+    assert page.locator("#live").evaluate("e => getComputedStyle(e).textOverflow") == "ellipsis"
+    assert page.locator("#live").evaluate("e => e.scrollWidth > e.clientWidth")
+    assert page.locator("#stop").bounding_box()["y"] < 60
+
+
+def api_post(server_url, path):
+    urllib.request.urlopen(urllib.request.Request(f"{server_url}/api{path}?project={quote(PROJECT, safe='')}", method="POST", data=b""))
+
+
+def test_the_tasks_screen_shows_the_reviewers_verdict_in_plain_lines(page, server_url):
+    open_design(page, server_url, "tasks-sample")
+    page.wait_for_selector("#verdict")
+    text = page.inner_text("#verdict")
+    assert "round 1" in text and "Two decisions are not covered" in text
+    section = lambda title: page.locator(f'#verdict .v-list:has(b:text-is("{title}"))').inner_text()  # noqa: E731
+    assert "api-rate" in section("Not covered") and "db-cache" in section("Not covered") and "email-bounce" not in section("Not covered")
+    assert "email-bounce" in section("Covered in part")
+    claims = section("The plan claims more than it does")
+    assert "api-rate" in claims and "email-bounce" in claims and "sec-token" not in claims
+    assert "T4" in section("The plan's faults") and "Move T4 after T2." in section("The plan's faults")
+    assert "T7 now covers import-report in full." in section("Already fixed")
+    assert "2 times" in page.inner_text("#v-passes")
+    href = page.get_attribute("#plan-link", "href")
+    assert page.inner_text("#plan-link") == "Read the whole plan"
+    assert href.startswith("/result-pages/tasks-sample/tasks.html?project=") and href.endswith("&round=latest")
+    assert page.inner_text("#run") == "Send back for fixes" and page.inner_text("#accept") == "Accept"
+    assert page.locator("input[value=waves]").is_visible() and page.locator("#comments").is_visible()
+    shot(page, "5B-tasks-verdict")
+    seen = calls(page)
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    assert ("POST", "/designs/tasks-sample/steps/tasks/run") in seen
+
+
+def test_a_good_verdict_and_a_missing_review_and_no_round_yet(page, server_url):
+    open_design(page, server_url, "tasks-good")
+    page.wait_for_selector("#verdict")
+    assert "Good." in page.inner_text("#v-summary") and "Every decision is covered" in page.inner_text("#v-summary")
+    assert page.locator("#verdict .v-list").count() == 0  # nothing to list
+    assert "No fixes went back" in page.inner_text("#v-passes")
+    open_design(page, server_url, "tasks-failed")  # its round has no `review`
+    page.wait_for_selector("#no-review")
+    assert "review" in page.inner_text("#no-review") and "missing" in page.inner_text("#no-review")
+    assert page.locator("#plan-link").count() == 1
+    # before the first round: as it was, and the button says Run Round
+    open_design(page, server_url, "tasks-good")
+    page.wait_for_selector("#verdict")
+    page.click("#back")
+    page.wait_for_selector("iframe#map")
+    page.click("#accept")
+    page.wait_for_selector("input[value=waves]")
+    assert page.locator("#verdict").count() == 0 and page.inner_text("#run") == "Run Round"
+
+
+def test_the_log_is_closed_newest_first_and_follows_the_polling(page, server_url):
+    open_design(page, server_url, "team-invitations")
+    page.wait_for_selector("iframe#map")
+    assert page.inner_text("#log-box summary") == "Log" and not page.locator("#log").is_visible()
+    assert page.inner_text("#log-last") == "Map round 4 arrived"  # the newest line, always beside it
+    page.click("#log-box summary")
+    page.wait_for_selector("#log", state="visible")
+    rows = page.locator("#log div")
+    assert rows.count() == 2 and "Map round 4 arrived" in rows.nth(0).inner_text() and "Map round 4 started" in rows.nth(1).inner_text()
+    assert re.match(r"\d\d:\d\d:\d\d ", rows.nth(0).inner_text())
+    shot(page, "5B-log-open")
+    # nothing of the map is covered: the point on the map's Send changes button belongs to the map
+    page.wait_for_timeout(300)
+    box = page.frame_locator("#map").locator("#save").bounding_box()
+    assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).tagName", [box["x"] + 20, box["y"] + 10]) == "IFRAME"
+    api_post(server_url, "/designs/team-invitations/steps/map/run")  # no reload: the polling brings the new lines
+    page.wait_for_function("document.querySelector('#log-last').textContent === 'Map round 5 started'")
+    assert page.locator("#log").is_visible() and "Map round 5 started" in page.locator("#log div").nth(0).inner_text()
+    page.wait_for_function("document.querySelector('#log-last').textContent === 'Map round 5 arrived'", timeout=8000)
+    assert page.locator("#log div").count() == 4 and page.locator("#log").is_visible()
+    page.click("#strip b")  # a click elsewhere closes it, like Sessions
+    page.wait_for_selector("#log", state="hidden")
+
+
+def test_the_log_newest_line_is_cut_with_three_dots(page, server_url):
+    def long_log(route):
+        route.fulfill(json={"lines": [{"at": "2026-11-29T10:00:00+00:00", "step": "map", "text": "Map round 9 failed its checks and went back by itself " * 6}]})
+    page.route("**/designs/team-invitations/log*", long_log)
+    open_design(page, server_url, "team-invitations")
+    page.wait_for_selector("#log-last:not(:empty)")
+    assert page.locator("#log-last").evaluate("e => getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth")
+    assert page.locator("#strip").bounding_box()["height"] < 60

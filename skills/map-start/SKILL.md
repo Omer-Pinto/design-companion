@@ -69,6 +69,8 @@ Leaving things undone is part of the design. The report's progress line can say 
 
 **A prototype when it cannot be done on paper.** When the answer depends on seeing or trying something (how a screen feels, how a parser copes with real messy input), add a prototype decision that says what to build and what to look for. Nothing may depend on it. Do not guess the decision and build on the guess.
 
+**Never build a prototype yourself.** You do not build, run or repair one, even when a comment asks you to ("build a quick prototype of this") or says one failed. A prototype is the human's to make and to judge. If you built one on the way, work would sit outside the map where he cannot see it. When a comment wants one, add a prototype decision and let him close it. When he marks one failed, change the map from what he says it showed, not the prototype. Code you write for your own analysis goes in `scratch/`, and it stays a tool for your reading, never something offered as the answer.
+
 ## Writing a decision
 
 The human reads little, so each decision must be quick to read and exact:

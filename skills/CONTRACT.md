@@ -1,12 +1,12 @@
 # How a worker is called
 
-This page is the agreement between the round engine (`src/design_companion/rounds/`) and the five skills. Both sides are written against it. Change it and both change.
+This page is the agreement between the round engine (`src/design_companion/rounds/`) and the six skills. Both sides are written against it. Change it and both change.
 
 ## The skills
 
-Each skill is one folder here with a `SKILL.md`: `map-structure`, `zones-planner`, `map-start`, `map-round`, `task-breakdown`. They stay in this repository. Nothing is installed in the picked project or in the personal skills folder.
+Each skill is one folder here with a `SKILL.md`: `map-structure`, `zones-planner`, `map-start`, `map-round`, `task-breakdown`, `task-review`. They stay in this repository. Nothing is installed in the picked project or in the personal skills folder.
 
-The application's folder (the repository root) is a Claude Code plugin folder, named `design-companion` (`.claude-plugin/plugin.json`). Every call is started with it (`--plugin-dir`), so the five skills are real skills of the session, named `design-companion:<name>`. The instruction names the skill to invoke and tells the worker to load it with the Skill tool before anything else. A continued session can invoke any skill, so a map worker that started with `map-start` is given `map-round` the same way.
+The application's folder (the repository root) is a Claude Code plugin folder, named `design-companion` (`.claude-plugin/plugin.json`). Every call is started with it (`--plugin-dir`), so the six skills are real skills of the session, named `design-companion:<name>`. The instruction names the skill to invoke and tells the worker to load it with the Skill tool before anything else. A continued session can invoke any skill, so a map worker that started with `map-start` is given `map-round` the same way.
 
 Every call also skips all permission checks (`--dangerously-skip-permissions`), because a session with no terminal cannot ask. The worker is told so, in the opening lines below.
 
@@ -15,7 +15,8 @@ Every call also skips all permission checks (`--dangerously-skip-permissions`), 
 | zones | every round | `zones-planner` |
 | map | the first | `map-start` |
 | map | every later one | `map-round` |
-| tasks | every round | `task-breakdown` |
+| tasks | every round | `task-breakdown` (the builder) |
+| tasks | after the builder, every pass | `task-review` (the reviewer) |
 
 The three map and zones skills tell the worker to load `design-companion:map-structure` too. It is the technical one: the map's elements, the rules, the two programs.
 

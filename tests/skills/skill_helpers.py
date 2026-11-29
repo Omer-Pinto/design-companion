@@ -54,6 +54,6 @@ def call(project: Path, text: str, session_id: str | None = None) -> runner.Resu
     assert not r.permission_denials, r.permission_denials
     if session_id is None:  # a fresh session must load its skills as real skills, through the Skill tool
         skill = re.search(r"^Skill: (.+)$", text, re.M).group(1)
-        needed = {skill} if skill.endswith("task-breakdown") else {skill, "design-companion:map-structure"}
+        needed = {skill} if skill.endswith(("task-breakdown", "task-review")) else {skill, "design-companion:map-structure"}
         assert needed <= set(r.skills_used), (needed, r.skills_used)
     return r

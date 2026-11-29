@@ -1,16 +1,16 @@
-"""The repository root is the plugin folder: its file, and the five skills with their front matter."""
+"""The repository root is the plugin folder: its file, and the six skills with their front matter."""
 import json
 
 from design_companion.runner import PLUGIN
 
-NAMES = ["map-structure", "zones-planner", "map-start", "map-round", "task-breakdown"]
+NAMES = ["map-structure", "zones-planner", "map-start", "map-round", "task-breakdown", "task-review"]
 
 
 def test_plugin_file():
     assert json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())["name"] == "design-companion"
 
 
-def test_five_skills_with_front_matter():
+def test_six_skills_with_front_matter():
     assert sorted(p.name for p in (PLUGIN / "skills").iterdir() if p.is_dir()) == sorted(NAMES)
     for name in NAMES:
         head = (PLUGIN / "skills" / name / "SKILL.md").read_text().split("---\n")

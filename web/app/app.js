@@ -22,7 +22,7 @@ async function call(method, path, body) {
 const D = `/designs/${enc(design || "")}`;
 function toast(msg) { const t = $("toast") || document.body.appendChild(h("div", { id: "toast", class: "bad", style: "position:fixed;bottom:8px;left:12px" })); t.textContent = msg; }
 
-let state, status, seen = "";
+let state, status, seen = "", logLines = [];
 let goodMap = true; // false only on the map step with no round that passed its checks
 let saving = Promise.resolve();
 const DEFAULT_SETTINGS = { agent_runway: 3 }; // the map's default runway, used when no round exists yet
@@ -67,19 +67,37 @@ function strip() {
   const busy = status.state === "running", blocked = busy || status.state === "failed", working = ["zones", "map", "tasks"].includes(cur);
   const row = h("div", { class: "row" }, h("b", { text: state.title }), steps);
   if (i > 1) row.append(h("button", { id: "back", disabled: blocked ? "" : null, text: "Back", title: "Reopen the step before", onclick: () => act("POST", `${D}/steps/${ORDER[i - 1]}/reopen`) }));
-  if (cur === "zones" || cur === "tasks" || !goodMap) row.append(h("button", { id: "run", disabled: busy ? "" : null, text: "Run Round", onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/run`); } }));
+  const again = cur === "map" && (status.state === "stopped" || status.state === "failed"); // the map page runs the round only after "Send changes"
+  const word = cur === "tasks" && state.steps.tasks.rounds.length ? "Send back for fixes" : "Run Round";
+  if (cur === "zones" || cur === "tasks" || !goodMap || again) row.append(h("button", { id: "run", disabled: busy ? "" : null, text: word, onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/run`); } }));
   if (working && goodMap) row.append(h("button", { id: "accept", class: "go", disabled: blocked ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
   row.append(h("a", { id: "help", href: "/help", target: "_blank", text: "Help", title: "The map, explained" }));
   const ids = ["zones", "map", "tasks"].map((s) => [s, state.steps[s]]);
+  const wasOpen = $("log-box")?.open;
   row.append(h("details", { id: "sessions-box" }, h("summary", { text: "Sessions" }), h("div", { id: "sessions" }, ids.map(([s, v]) =>
     h("div", {}, h("b", { text: `${s} (${v.status}) ` }), v.session_id ? h("code", { text: v.session_id }) : h("span", { class: "muted", text: "no session yet" }), " ", v.reattach_command ? [h("code", { class: "reattach", text: v.reattach_command }), " ", copyBtn(v.reattach_command)] : null)))));
-  el.replaceChildren(row);
+  // The log opens inside the bar (pushing the page down) so it never covers the map's own buttons.
+  const panel = h("div", { id: "log", hidden: wasOpen ? null : "" });
+  row.append(h("details", { id: "log-box", class: "pop", open: wasOpen ? "" : null, ontoggle: (e) => (panel.hidden = !e.target.open) }, h("summary", { text: "Log" })), h("span", { id: "log-last", class: "muted" }));
+  el.replaceChildren(row, panel);
+  drawLog();
   if (status.state !== "idle") el.append(running());
   el.hidden = false;
 }
 
+// The log: newest line first with its time; the newest line also stays beside the box.
+const clock = (at) => (isNaN(Date.parse(at)) ? "" : new Date(at).toTimeString().slice(0, 8));
+function drawLog() {
+  const box = $("log"), last = $("log-last"), newest = [...logLines].reverse();
+  if (!box || box.dataset.k === JSON.stringify(logLines)) return; // the open box keeps its scroll while nothing is new
+  box.dataset.k = JSON.stringify(logLines);
+  box.replaceChildren(...(newest.length ? newest.map((l) => h("div", {}, h("span", { class: "muted", text: `${clock(l.at)}  ` }), l.text)) : [h("span", { class: "muted", text: "Nothing yet." })]));
+  last.textContent = newest.length ? newest[0].text : "";
+  last.title = last.textContent;
+}
+
 function running() {
-  const s = status, box = h("div", { id: "running", class: "row" });
+  const s = status, box = h("div", { id: "running", class: `row${status.state === "running" ? " one" : ""}` });
   if (s.state === "running") {
     box.append(...[h("b", { class: "ok", text: "Running" }), h("span", { id: "elapsed", text: elapsed(s) }), s.session_id ? h("code", { text: s.session_id }) : null, s.reattach_command ? h("code", { class: "reattach", text: s.reattach_command }) : null, s.reattach_command ? copyBtn(s.reattach_command) : null, h("span", { id: "live", class: "muted", text: s.live_line || "" }), h("button", { id: "stop", text: "Stop", onclick: (e) => { e.target.disabled = true; act("POST", `${D}/steps/${s.step}/stop`); } })].filter((x) => x != null)); // DOM append writes "null" for a null
   } else if (s.state === "failed") {
@@ -89,7 +107,7 @@ function running() {
 }
 
 // Sessions stays shut unless clicked; any click elsewhere, leaving it, or focus going to the map iframe closes it.
-const closeSessions = (e) => { const d = $("sessions-box"); if (d && !(e && e.target instanceof Node && d.contains(e.target))) d.open = false; };
+const closeSessions = (e) => document.querySelectorAll("details.pop, #sessions-box").forEach((d) => { if (!(e && e.target instanceof Node && (d.contains(e.target) || (d.id === "log-box" && $("log").contains(e.target))))) d.open = false; });
 document.addEventListener("click", closeSessions);
 window.addEventListener("blur", () => closeSessions());
 document.addEventListener("mouseleave", () => closeSessions());
@@ -169,6 +187,13 @@ async function zones() {
 
 async function tasks() {
   const box = h("div", { class: "box stack" }, h("h2", { text: "Task breakdown" }));
+  // The newest good round is the plan plus the reviewer's verdict (`review`, which may be null or missing).
+  let n = 0, round = null;
+  for (const i of [...state.steps.tasks.rounds].reverse()) {
+    const r = await call("GET", `${D}/steps/tasks/rounds/${i}`);
+    if (!r.failed) { n = i; round = r.content; break; }
+  }
+  if (round) box.append(verdict(n, round.review));
   const saved = await call("GET", `${D}/steps/tasks/changes`);
   const ch = { layout: saved.layout || "waves", comment: saved.comment || "" };
   const save = () => (saving = call("PUT", `${D}/steps/tasks/changes`, ch).catch(() => {}));
@@ -178,6 +203,22 @@ async function tasks() {
   box.append(h("div", {}, radio("waves", "Wave system"), radio("flat", "Flat list")), comment);
   if (state.steps.tasks.has_result) box.append(resultLink("tasks", "Task breakdown result"));
   return lock(box);
+}
+function verdict(n, v) {
+  const list = (title, items) => items.length ? h("div", { class: "v-list" }, h("b", { text: title }), h("ul", {}, items.map((t) => h("li", { text: t })))) : null;
+  const dec = (f) => (v.decisions || []).filter(f), note = (x) => (x.note ? `: ${x.note}` : "");
+  const box = h("div", { id: "verdict", class: "stack" }, h("h3", { text: `The reviewer's verdict on round ${n}` }));
+  if (!v) box.append(h("p", { id: "no-review", class: "bad", text: "The review of this round is missing." }));
+  else box.append(
+    h("p", { id: "v-summary" }, h("b", { class: v.verdict === "good" ? "ok" : "bad", text: v.verdict === "good" ? "Good. " : "Asks for fixes. " }), v.summary || ""),
+    list("Not covered", dec((x) => x.found === "none").map((x) => x.decision + note(x))),
+    list("Covered in part", dec((x) => x.found === "part").map((x) => x.decision + note(x))),
+    list("The plan claims more than it does", dec((x) => x.claimed !== x.found).map((x) => `${x.decision}: the plan says ${x.claimed}, the reviewer finds ${x.found}`)),
+    list("The plan's faults", (v.plan_faults || []).map((f) => `${f.where}: ${f.fault} Fix: ${f.fix}`)),
+    list("Already fixed", v.fixed || []),
+    h("p", { id: "v-passes", class: "muted", text: v.passes ? `Fixes went back by themselves ${v.passes} time${v.passes > 1 ? "s" : ""}.` : "No fixes went back by themselves." }));
+  box.append(h("div", {}, h("a", { id: "plan-link", href: `/result-pages/${enc(design)}/tasks.html?project=${enc(project)}&round=latest`, target: "_blank", text: "Read the whole plan" })));
+  return box;
 }
 function resultLink(step, label) { return h("div", {}, h("a", { class: "result", "data-step": step, href: "#", text: label, onclick: async (e) => { e.preventDefault(); const r = await call("GET", `${D}/steps/${step}/result`); r.url ? (location.href = r.url) : toast("No result yet."); } })); }
 function done() {
@@ -203,6 +244,8 @@ async function hasGoodMap() {
 
 async function refresh(force) {
   status = await call("GET", `${D}/status`);
+  logLines = await fetch(`/api${D}/log?project=${enc(project)}`).then((r) => (r.ok ? r.json() : { lines: logLines })).then((j) => j.lines).catch(() => logLines);
+  drawLog();
   const sig = JSON.stringify([status.step, status.latest_round, status.state, status.faults]);
   if (force || sig !== seen) {
     seen = sig;

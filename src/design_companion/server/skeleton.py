@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as AnyHTTPException
 
-from .contract import (ROUTES, DesignList, DesignState, DesignSummary, LiveStatus, ModeChoice,
+from .contract import (ROUTES, DesignList, DesignState, DesignSummary, LiveStatus, Log, ModeChoice,
                        NewDesign, ProjectInfo, Restore, Round, Step, StepResult, StepState)
 
 WEB = Path(__file__).resolve().parents[3] / "web"
@@ -26,6 +26,20 @@ ORDER = ["mode", "zones", "map", "tasks", "done"]
 ROUND_SECONDS = 3  # the skeleton has no worker: a running round arrives by itself after this long
 SAMPLE_TASKS = {"layout": "waves", "waves": [{"id": "1", "name": "tokens", "tasks": [
     {"n": 1, "task": "One-time token", "covers": [{"decision": "sec-token", "how": "full"}]}]}]}
+# the reviewer's verdict of the contract: one that asks for fixes, one that is good
+REVIEW_FIX = {
+    "verdict": "fix", "passes": 2, "summary": "Two decisions are not covered and one is covered only in part. T4 runs too early.",
+    "decisions": [
+        {"decision": "api-rate", "claimed": "full", "found": "none", "note": "No task names it."},
+        {"decision": "email-bounce", "claimed": "full", "found": "part", "note": "Nothing handles a bounced mail."},
+        {"decision": "sec-token", "claimed": "full", "found": "full", "note": ""},
+        {"decision": "db-cache", "claimed": "none", "found": "none", "note": ""}],
+    "plan_faults": [{"where": "T4", "fault": "It runs before T2, whose table it needs.", "fix": "Move T4 after T2."}],
+    "fixed": ["T7 now covers import-report in full."]}
+REVIEW_GOOD = {"verdict": "good", "passes": 0, "summary": "Every decision is covered and the order is right.",
+               "decisions": [{"decision": "sec-token", "claimed": "full", "found": "full", "note": ""}],
+               "plan_faults": [], "fixed": []}
+LOG_AT = "2026-11-29T10:00:{:02d}+00:00"
 
 
 def _zones_round() -> dict:
@@ -47,7 +61,8 @@ def _samples() -> dict[str, dict]:
         # accepted zones, no map round yet: the map's first round has to be started from the frame
         at("map-first", "map", "accepted open not_started", rounds={"zones": [_zones_round()], "map": [], "tasks": []}),
         at("zones-sample", "zones", "open not_started not_started"),
-        at("tasks-sample", "tasks", "accepted accepted open"),
+        at("tasks-sample", "tasks", "accepted accepted open", rounds={**_sample()["rounds"], "tasks": [{**SAMPLE_TASKS, "review": REVIEW_FIX}]}),
+        at("tasks-good", "tasks", "accepted accepted open", rounds={**_sample()["rounds"], "tasks": [{**SAMPLE_TASKS, "review": REVIEW_GOOD}]}),
         at("done-sample", "done", "accepted accepted accepted"),
         at("failed-sample", "map", "accepted open not_started", state="failed",
            faults=["decisions.3.depends_on: depends on db-cache, which does not exist",
@@ -69,6 +84,8 @@ def _sample() -> dict:
         "rounds": {"zones": [zones_round], "map": copy.deepcopy(SAMPLE_ROUNDS), "tasks": [copy.deepcopy(SAMPLE_TASKS)]},
         "status": {"zones": "accepted", "map": "open", "tasks": "not_started"},
         "changes": {},
+        "log": [{"at": LOG_AT.format(1), "step": "map", "text": "Map round 4 started"},
+                {"at": LOG_AT.format(30), "step": "map", "text": "Map round 4 arrived"}],
     }
 
 
@@ -93,6 +110,9 @@ def create_app() -> FastAPI:
             arrive(d)
         return d
 
+    def note(d: dict, text: str) -> None:
+        d["log"].append({"at": datetime.now(timezone.utc).isoformat(), "step": d["step"], "text": text})
+
     def arrive(d: dict) -> None:
         """The next round of the running step: a copy of the latest one with the next number."""
         step, rounds = d["step"], d["rounds"][d["step"]]
@@ -104,6 +124,7 @@ def create_app() -> FastAPI:
         rounds.append(new)
         d["changes"].pop(step, None)
         d["state"] = "idle"
+        note(d, f"{step.capitalize()} round {len(rounds)} arrived")
 
     def session(step: str) -> str:
         return SESSION.format(["zones", "map", "tasks"].index(step) + 1)
@@ -190,6 +211,10 @@ def create_app() -> FastAPI:
     def get_status(design: str, project: str) -> LiveStatus:
         return status(get(design))
 
+    @app.get("/api/designs/{design}/log")
+    def get_log(design: str, project: str) -> Log:
+        return Log(lines=get(design)["log"])
+
     @app.get("/api/designs/{design}/steps/{step}/rounds/{n}")
     def get_round(design: str, step: Step, n: int, project: str) -> Round:
         return round_of(get(design), step, n)
@@ -230,6 +255,7 @@ def create_app() -> FastAPI:
         at_step(d, step)
         d["state"], d["started_at"] = "running", datetime.now(timezone.utc).isoformat()
         d["running_since"] = time.monotonic()
+        note(d, f"{step.capitalize()} round {len(d['rounds'][step]) + 1} started")
         return status(d)
 
     @app.post("/api/designs/{design}/steps/{step}/stop")
@@ -239,6 +265,7 @@ def create_app() -> FastAPI:
         if d["state"] != "running":
             raise HTTPException(409, "no round is running")
         d["state"] = "stopped"
+        note(d, f"{step.capitalize()} round {len(d['rounds'][step]) + 1} was stopped")
         return status(d)
 
     @app.post("/api/designs/{design}/steps/{step}/accept")

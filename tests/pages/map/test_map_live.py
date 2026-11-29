@@ -358,3 +358,74 @@ def test_in_the_demo_ctrl_z_still_undoes_a_mark_after_changes_sent(page, server_
     assert "1 approved" in page.inner_text("#pop")
     page.press("body", "Control+z")  # as in the mock: the last mark is undone
     assert "nothing marked yet" in page.inner_text("#pop")
+
+
+# ---------- sub-wave 5B: the tab title, the note, the runway after a send, the zone comment ----------
+
+def test_the_tab_shows_the_designs_title_and_the_demo_keeps_its_own(page, server_url):
+    open_page(page, live_url(server_url, "key=0"))
+    assert page.title() == "Team invitations by email"
+    page.goto(f"{server_url}/map/#key=0")
+    assert page.title() == "Visual design map · mock"
+
+
+def overlaps(a, b):
+    return a["x"] < b["x"] + b["width"] and b["x"] < a["x"] + a["width"] and a["y"] < b["y"] + b["height"] and b["y"] < a["y"] + a["height"]
+
+
+def test_the_stopped_note_does_not_cover_the_switch_or_undo(page, server_url):
+    api(page, server_url, "/steps/map/run", "post")
+    api(page, server_url, "/steps/map/stop", "post")
+    for width in (1600, 1100):
+        page.set_viewport_size({"width": width, "height": 800})
+        open_page(page, live_url(server_url, "key=0"))
+        assert "stopped: run the round again" in page.inner_text("#draft")
+        note = page.locator("#draft").bounding_box()
+        for sel in ("#find", ".sw", "#undo", "#save"):
+            assert not overlaps(note, page.locator(sel).bounding_box()), f"the note covers {sel} at {width}"
+        assert not any(overlaps(page.locator(a).bounding_box(), page.locator(b).bounding_box()) for a, b in (("#find", ".sw"), ("#find", "#undo")))
+
+
+def test_the_runway_sent_is_shown_while_the_round_runs_and_when_it_is_stopped(page, server_url):
+    emptied = {"map_id": DESIGN, "round": 4, "sent_by": "human", "settings": {}, "restored_from": None, "zones": [], "decisions": []}
+    # the real server empties the current changes when they are sent: the page must not fall back to the old value
+    sent = []
+    page.route("**/steps/map/changes*", lambda route: route.fulfill(json=emptied) if sent and route.request.method == "GET" else route.continue_())
+    open_page(page, live_url(server_url, "key=0"))
+    assert page.locator("#slack .pips button.on").count() == 3
+    page.click("[data-slack='5']")
+    saved(page, server_url, lambda c: c["settings"].get("agent_runway") == 5)
+    send_changes(page)
+    page.wait_for_function("document.querySelector('#savet').textContent.includes('Changes sent')")
+    assert page.locator("#slack .pips button.on").count() == 5
+    sent.append(1)
+    page.reload()  # opens on the running round, whose changes the server has emptied
+    page.wait_for_function("document.querySelector('#ttl').textContent.length > 0")
+    page.wait_for_timeout(900)
+    assert page.locator("#slack .pips button.on").count() == 5
+    api(page, server_url, "/steps/map/stop", "post")
+    page.reload()
+    page.wait_for_function("document.querySelector('#ttl').textContent.length > 0")
+    page.wait_for_timeout(900)
+    assert "stopped" in page.inner_text("#draft") and page.locator("#slack .pips button.on").count() == 5
+    # the round that comes after the stop starts from its own settings again
+    api(page, server_url, "/steps/map/run", "post")
+    page.wait_for_function("document.querySelectorAll('#rounds .stop').length === 5", timeout=8000)
+    assert page.locator("#slack .pips button.on").count() == 3
+
+
+def test_a_zones_comment_field_is_off_like_the_marks_when_nothing_can_be_marked(page, server_url):
+    open_page(page, live_url(server_url, "focus=api&core=1&key=0"))
+    page.wait_for_selector("#znote")
+    assert page.is_enabled("#znote")
+    api(page, server_url, "/steps/map/run", "post")
+    api(page, server_url, "/steps/map/stop", "post")
+    open_page(page, live_url(server_url, "focus=api&core=1&key=0"))
+    page.wait_for_selector("#znote")
+    assert page.is_disabled("#znote") and page.is_disabled(".zend .donebtn")
+    open_page(page, live_url(server_url, "focus=api&core=1&key=0", "done-sample"))  # the map was accepted
+    page.wait_for_selector("#znote")
+    assert page.is_disabled("#znote")
+    open_page(page, live_url(server_url, "focus=api&core=1&key=0", "failed-sample"))
+    page.wait_for_selector("#znote")
+    assert page.is_disabled("#znote")
