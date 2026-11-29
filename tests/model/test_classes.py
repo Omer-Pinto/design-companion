@@ -125,6 +125,14 @@ def test_added_removed_and_sent_back_must_be_named():
     ]
 
 
+def test_an_approved_decision_that_quietly_loses_its_approval_is_caught():
+    before, after = two_rounds()
+    after["decisions"][1]["status"] = "pending"
+    assert compare(before, after) == ["decisions.1: keep was approved and is now pending, but the report does not list it as changed"]
+    after["report"]["zones"][0]["changed"] = ["keep"]
+    assert compare(before, after) == []
+
+
 def test_the_human_approving_is_not_a_change():
     before, after = two_rounds()
     before["decisions"][0]["status"] = "pending"
