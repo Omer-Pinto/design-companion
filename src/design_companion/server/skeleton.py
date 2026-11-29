@@ -12,7 +12,7 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as AnyHTTPException
 
@@ -50,6 +50,8 @@ def _samples() -> dict[str, dict]:
         at("failed-sample", "map", "accepted open not_started", state="failed",
            faults=["decisions.3.depends_on: depends on db-cache, which does not exist",
                    "decisions.7: api-rate changed, but the report does not list it as changed"]),
+        at("zones-failed", "zones", "open not_started not_started", state="failed", faults=["zones.2: a zone has no title"]),
+        at("tasks-failed", "tasks", "accepted accepted open", state="failed", faults=["tasks.1.covers: no such decision"]),
     )}
 
 
@@ -259,6 +261,10 @@ def create_app() -> FastAPI:
         d = get(design)
         ready = d["status"][step] == "accepted" and step != "zones"
         return StepResult(step=step, url=f"/results/{design}/{step}.html" if ready else None)
+
+    @app.get("/help")
+    def help_page():
+        return FileResponse(WEB.parent / "docs" / "mocks" / "card-explained.html")
 
     @app.get("/")
     def home():

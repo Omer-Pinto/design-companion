@@ -4,7 +4,17 @@
 window.LIVE = (() => {
   const q = new URLSearchParams(location.search), design = q.get("design"), project = q.get("project") || "";
   const STEP = "/steps/map";
+  // The saved result page carries the accepted map in <script id="map-json">: every call is answered from it, nothing is sent anywhere.
+  const frozenEl = document.getElementById("map-json"), frozen = !!frozenEl;
+  const answer = path => {
+    const m = JSON.parse(frozenEl.textContent);
+    if (path === "/state") return { step: "done", steps: { map: { status: "accepted", rounds: [m.round] } } };
+    if (path === "/status") return { state: "idle", step: "done", latest_round: { map: m.round }, faults: [] };
+    if (path.endsWith("/changes")) return { map_id: m.map_id, round: m.round, sent_by: "human", settings: {}, restored_from: null, zones: [], decisions: [] };
+    return { failed: false, content: m };
+  };
   async function call(method, path, body) {
+    if (frozen) return answer(path);
     const r = await fetch(`/api/designs/${encodeURIComponent(design)}${path}?project=${encodeURIComponent(project)}`,
       body === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
@@ -31,6 +41,6 @@ window.LIVE = (() => {
   // saves go one after the other, so the last one made is the last one stored
   let chain = Promise.resolve();
   const save = body => (chain = chain.catch(() => {}).then(() => call("PUT", `${STEP}/changes`, body)));
-  return { on: !!design, load, save, status: () => call("GET", "/status"), run: () => call("POST", `${STEP}/run`),
+  return { on: !!design || frozen, frozen, load, save, status: () => call("GET", "/status"), run: () => call("POST", `${STEP}/run`),
     restore: (n, note) => call("POST", `${STEP}/rounds/${n}/restore`, { note }), settled: () => chain.catch(() => {}) };
 })();

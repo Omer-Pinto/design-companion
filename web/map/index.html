@@ -407,7 +407,7 @@ const S = { rounds: [...SRC, clone(SRC[SRC.length - 1])], cur: SRC.length, view:
 const map = () => S.rounds[S.view];
 const past = () => S.view !== S.cur;
 // live: why marking is off while no round runs (null: marking is on); `closed` is set by live.js when the map step is not the open step
-const offWhy = (run, closed) => (run === "stopped" ? "stopped: run the round again to continue" : closed);
+const offWhy = (run, closed) => (run === "stopped" ? "stopped: run the round again to continue" : run === "failed" ? "the last round failed: run the round again to continue" : closed);
 const readOnly = () => past() || S.sent || S.sending || !!S.off;   // an old round, or a round whose reply was sent: the turn is over
 // what a moon looks like: its status, with your own answer on top. In an old round only your rejection shows on the map; the rest of your answers are on the cards.
 const look = d => { const h = d.from_human; return h.mark === "reject" || d.status === "rejected" ? "rejected" : !past() && (h.mark === "approve" || h.choice) ? "approved" : d.status; };
@@ -1108,7 +1108,7 @@ function chrome() {
   if (!past() && S.sent) old.innerHTML = `<span><b>Changes sent.</b> Waiting for round ${m.round + 1}. Nothing can be marked now.</span>`;
   else if (ro) old.innerHTML = S.ask
     ? `<span>Why bring round ${m.round} back?</span><input id="why" maxlength="120" placeholder="One line, for the agents" aria-label="Reason"><button class="btn main" data-act="restore">Bring it back</button><button class="btn" data-act="ask">Cancel</button>`
-    : `<span><b>Round ${m.round}</b>, as it arrived · frozen</span><button class="btn" data-act="ask" ${LV.on && S.sent ? "disabled" : ""}>Bring it back</button><button class="btn main" data-act="now"><i class="pen">✎</i>Back to current changes</button>`;
+    : `<span><b>Round ${m.round}</b>, as it arrived · frozen</span>${LV.frozen ? "" : `<button class="btn" data-act="ask" ${LV.on && S.sent ? "disabled" : ""}>Bring it back</button><button class="btn main" data-act="now"><i class="pen">✎</i>Back to current changes</button>`}`;
   // the walk: through what a round changed, or through what waits for you in one zone
   const w = $("#walk"); w.hidden = !(S.tr || S.zw);
   if (S.zw) w.innerHTML = `<span><b>${esc(SC.zby[S.zw.zone].title)}</b> · waiting for you</span>${stepper(S.zw.i, walkIds().length)}<button class="x2" data-act="zwoff" aria-label="Stop the walk">×</button>`;
@@ -1224,7 +1224,7 @@ function renderCard() {
     <p class="st">${esc(d.statement)}</p>
     ${cause ? `<p class="pulled">It depends on ${chipOf(cause)}, which ${cause.from_human.mark === "reject" ? "you rejected" : "was rejected"}. ${kept ? "You asked the agents to keep it." : "The agents will likely remove it."}</p>` : ""}
     ${d.options.length ? `<div class="opts">${d.options.map(o => `<button class="opt${h.choice === o.id ? " on" : ""}" data-choice="${o.id}" ${ro ? "disabled" : ""} aria-pressed="${h.choice === o.id}">${esc(o.text)}${d.recommended === o.id ? "<small>recommended</small>" : ""}</button>`).join("")}</div>` : ""}
-    ${ro ? `<p class="ro">${past() ? `Round ${map().round}, as it arrived.${cur(d.id) && !S.sent ? ` <button class="link" data-act="markit">✎ Mark it in current changes ›</button>` : ""}` : (S.sent ? "Changes sent. Nothing can be marked now." : `Nothing can be marked now: ${S.off}.`)}</p>${said ? `${acts}${h.comment.trim() ? `<textarea rows="1" readonly aria-label="Your comment in that round">${esc(h.comment)}</textarea>` : ""}` : ""}` : `${acts}
+    ${ro ? `<p class="ro">${past() ? `Round ${map().round}, as it arrived.${cur(d.id) && !S.sent && !LV.frozen ? ` <button class="link" data-act="markit">✎ Mark it in current changes ›</button>` : ""}` : (S.sent ? "Changes sent. Nothing can be marked now." : `Nothing can be marked now: ${S.off}.`)}</p>${said ? `${acts}${h.comment.trim() ? `<textarea rows="1" readonly aria-label="Your comment in that round">${esc(h.comment)}</textarea>` : ""}` : ""}` : `${acts}
     <textarea id="note" rows="1" aria-label="Comment" placeholder="${ask || "Write a comment, with or without a button"}">${esc(h.comment)}</textarea>${ask ? `<p class="need" id="need" ${h.comment.trim() ? "hidden" : ""}>needs a comment</p>` : ""}`}
     <div class="fin"><span>${wi < 0 ? "" : `${wi + 1} of ${wl.length}`}</span><button class="donebtn" data-act="done" title="Enter">${wi < 0 || wi === wl.length - 1 ? "Done" : "Done, next"} ↵</button></div>
     <nav class="tabs">${tab("why", "Why")}${tab("round", "What changed", fa.change || fa.reply ? "<em>•</em>" : "")}${tab("links", "Links", ` <em>${ups.length + downs.length}</em>`)}</nav>
@@ -1463,7 +1463,7 @@ addEventListener("hashchange", () => {
 });
 (function start() {
   if (HASH.get("round")) S.view = clamp(+HASH.get("round") - 1, 0, S.cur - 1);
-  else if (HASH.get("tr") === "1" || HASH.has("walk") || HASH.has("kind") || HASH.get("pop") === "removed") S.view = S.cur - 1;
+  else if (LV.frozen || HASH.get("tr") === "1" || HASH.has("walk") || HASH.has("kind") || HASH.get("pop") === "removed") S.view = S.cur - 1;
   S.set0 = JSON.stringify(now().settings);
   DRAFT = LV.on || !["zc", "rename", "slack", "sent", "pop"].some(k => HASH.has(k)); if (DRAFT) loadDraft();
   if (LV.on) { lastSaved = JSON.stringify(replyObj()); S.drafted = marked(replyObj()); }
@@ -1490,7 +1490,7 @@ addEventListener("hashchange", () => {
   if (!location.hash && !CALM) { cam.zoom *= .62; cam.pitch = .95; }   // arrive from above
   S.faults = LV.on && boot.status.state === "failed" ? boot.status.faults : [];
   chrome(); requestAnimationFrame(frame);
-  if (LV.on) follow();
+  if (LV.on && !LV.frozen) follow();
 })();
 
 // ---------- live: follow the design's status, about once a second ----------

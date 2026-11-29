@@ -303,3 +303,44 @@ def test_zone_name_without_latin_letters_is_still_added(page, server_url):
     page.click("#add")
     ids = [z["id"] for z in api(server_url, "/designs/zones-sample/steps/zones/changes")["new_zones"]]
     assert ids == ["zone", "zone-2"]
+
+
+def test_a_failed_round_allows_only_run_round_on_every_screen(page, server_url):
+    for design in ("zones-failed", "tasks-failed", "failed-sample"):
+        open_design(page, server_url, design)
+        page.wait_for_selector("#why-off")
+        assert "Only Run Round works" in page.inner_text("#running")
+        assert page.locator("#back:not([disabled]), #accept:not([disabled])").count() == 0
+        if design != "failed-sample":  # the map step has its own Run Round, inside the map page
+            assert page.is_enabled("#run")
+            assert page.locator("#main input:not([disabled]), #main textarea:not([disabled]), #main button:not([disabled])").count() == 0
+        shot(page, design)
+
+
+def test_the_map_page_is_read_only_in_a_failed_round_and_says_why(page, server_url):
+    open_design(page, server_url, "failed-sample")
+    frame = page.frame_locator("#map")
+    frame.locator("#ttl").wait_for()
+    page.wait_for_timeout(1500)
+    assert frame.locator("[data-mark]:not([disabled])").count() == 0
+    assert "the last round failed: run the round again to continue" in frame.locator("#draft").inner_text()
+
+
+def test_tasks_screen_sends_exactly_layout_and_comment(page, server_url):
+    open_design(page, server_url, "tasks-sample")
+    sent = []
+    page.on("request", lambda r: sent.append(json.loads(r.post_data)) if r.method == "PUT" and "/changes" in r.url else None)
+    page.fill("#comments", "fewer")
+    page.locator("#comments").blur()
+    page.wait_for_timeout(300)
+    page.check("input[value=flat]")
+    page.wait_for_timeout(300)
+    assert sent == [{"layout": "waves", "comment": "fewer"}, {"layout": "flat", "comment": "fewer"}]
+
+
+def test_help_is_one_click_from_the_map(page, server_url):
+    open_design(page, server_url, "team-invitations")
+    assert page.get_attribute("#help", "href") == "/help"
+    with page.context.expect_page() as opened:
+        page.click("#help")
+    assert "The map, explained" in opened.value.title() or "explained" in opened.value.inner_text("body").lower()

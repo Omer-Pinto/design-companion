@@ -27,7 +27,8 @@ let saving = Promise.resolve();
 const DEFAULT_SETTINGS = { agent_runway: 3 }; // the map's default runway, used when no round exists yet
 // While a round runs the server refuses edits, so the screen is read-only.
 const elapsed = (s) => `${Math.max(0, Math.round((Date.now() - Date.parse(s.started_at)) / 1000))} s`;
-const lock = (box) => { if (status.state === "running") box.querySelectorAll("input,textarea,button").forEach((e) => (e.disabled = true)); return box; };
+// A failed round allows only Run Round, like a running one allows only Stop: the rest of the screen is read-only.
+const lock = (box) => { if (status.state === "running" || status.state === "failed") box.querySelectorAll("input,textarea,button").forEach((e) => (e.disabled = true)); return box; };
 
 // ---------- first screen ----------
 async function first() {
@@ -62,11 +63,12 @@ function strip() {
   const el = $("strip"), cur = state.step, i = ORDER.indexOf(cur);
   const idea = h("span", { class: "step past", text: "Idea" });
   const steps = h("div", { class: "steps" }, idea, STEPS.map(([k, label]) => h("span", { class: `step ${k === cur ? "now" : ORDER.indexOf(k) < i ? "past" : ""}`, "data-step": k, text: label })));
-  const busy = status.state === "running", working = ["zones", "map", "tasks"].includes(cur);
+  const busy = status.state === "running", blocked = busy || status.state === "failed", working = ["zones", "map", "tasks"].includes(cur);
   const row = h("div", { class: "row" }, h("b", { text: state.title }), steps);
-  if (i > 1) row.append(h("button", { id: "back", disabled: busy ? "" : null, text: "Back", title: "Reopen the step before", onclick: () => act("POST", `${D}/steps/${ORDER[i - 1]}/reopen`) }));
+  if (i > 1) row.append(h("button", { id: "back", disabled: blocked ? "" : null, text: "Back", title: "Reopen the step before", onclick: () => act("POST", `${D}/steps/${ORDER[i - 1]}/reopen`) }));
   if (cur === "zones" || cur === "tasks") row.append(h("button", { id: "run", disabled: busy ? "" : null, text: "Run Round", onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/run`); } }));
-  if (working) row.append(h("button", { id: "accept", class: "go", disabled: busy ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
+  if (working) row.append(h("button", { id: "accept", class: "go", disabled: blocked ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
+  row.append(h("a", { id: "help", href: "/help", target: "_blank", text: "Help", title: "The map, explained" }));
   const ids = ["zones", "map", "tasks"].map((s) => [s, state.steps[s]]);
   row.append(h("details", { id: "sessions-box" }, h("summary", { text: "Sessions" }), h("div", { id: "sessions" }, ids.map(([s, v]) =>
     h("div", {}, h("b", { text: `${s} (${v.status}) ` }), v.session_id ? h("code", { text: v.session_id }) : h("span", { class: "muted", text: "no session yet" }), " ", v.reattach_command ? [h("code", { class: "reattach", text: v.reattach_command }), " ", copyBtn(v.reattach_command)] : null)))));
@@ -80,7 +82,7 @@ function running() {
   if (s.state === "running") {
     box.append(h("b", { class: "ok", text: "Running" }), h("span", { id: "elapsed", text: elapsed(s) }), h("code", { text: s.session_id }), h("code", { class: "reattach", text: s.reattach_command }), copyBtn(s.reattach_command), h("span", { id: "live", class: "muted", text: s.live_line || "" }), h("button", { id: "stop", text: "Stop", onclick: () => act("POST", `${D}/steps/${s.step}/stop`) }));
   } else if (s.state === "failed") {
-    box.append(h("b", { class: "bad", text: "The round failed:" }), h("ul", { id: "faults", style: "margin:0" }, s.faults.map((f) => h("li", { text: f }))));
+    box.append(h("b", { class: "bad", text: "The round failed:" }), h("ul", { id: "faults", style: "margin:0" }, s.faults.map((f) => h("li", { text: f }))), h("span", { id: "why-off", class: "muted", text: "Nothing can be changed until the round runs again. Only Run Round works." }));
   } else box.append(h("b", { class: "muted", text: "Stopped. Run Round to continue." }));
   return box;
 }
@@ -162,7 +164,7 @@ async function zones() {
 async function tasks() {
   const box = h("div", { class: "box stack" }, h("h2", { text: "Task breakdown" }));
   const saved = await call("GET", `${D}/steps/tasks/changes`);
-  const ch = { layout: saved.layout, comment: saved.comment || "" };
+  const ch = { layout: saved.layout || "waves", comment: saved.comment || "" };
   const save = () => (saving = call("PUT", `${D}/steps/tasks/changes`, ch).catch(() => {}));
   const radio = (v, label) => h("label", {}, h("input", { type: "radio", name: "layout", value: v, ...(ch.layout === v ? { checked: "" } : {}), onchange: () => { ch.layout = v; save(); } }), ` ${label}  `);
   const comment = h("textarea", { id: "comments", placeholder: "Comments for the agents", onchange: () => { ch.comment = comment.value; save(); } });
