@@ -11,7 +11,7 @@ import pytest
 from design_companion import rounds, runner
 from design_companion.store import Design
 
-from helpers import TEST_SKILLS
+from helpers import TEST_PLUGIN
 
 pytestmark = pytest.mark.real_claude
 OPUS = runner.OPUS
@@ -30,7 +30,7 @@ def test_a_round_good_and_broken(d):
     p = d.dir.parents[1]
     d.save_changes("zones", {"comment": "first notes"})
     states = []
-    rounds.run_round(p, "d", "zones", skills=TEST_SKILLS, model=OPUS, on_line=lambda l: states.append(step(d)["status"]))
+    rounds.run_round(p, "d", "zones", plugin=TEST_PLUGIN, model=OPUS, on_line=lambda l: states.append(step(d)["status"]))
     assert states and set(states) == {"running"}  # during: running (the live line came while it ran)
     s = step(d)
     assert (s["status"], s["pid"], s["faults"]) == ("idle", None, []) and s["session_id"]
@@ -44,7 +44,7 @@ def test_a_round_good_and_broken(d):
         calls.append(a[1])
         return runner.run(*a, **kw)
 
-    n = rounds.run_round(p, "d", "zones", skills=TEST_SKILLS, model=OPUS, call=counting,
+    n = rounds.run_round(p, "d", "zones", plugin=TEST_PLUGIN, model=OPUS, call=counting,
                          extra='This is a test of the checker: hand in the map with a top-level field "bogus" set to 1. '
                                "Whatever fault lines you are told about, hand in the same map with that field again.")
     assert n == 2 and len(calls) == 3  # one call and exactly two returns
@@ -56,8 +56,8 @@ def test_a_round_good_and_broken(d):
 
 def engine_script(p, extra=""):
     code = ("import sys; from pathlib import Path; from design_companion import rounds; "
-            f"rounds.run_round(Path(sys.argv[1]), 'd', 'zones', skills=Path(sys.argv[2]), model='{OPUS}')")
-    return subprocess.Popen([sys.executable, "-c", code, str(p), str(TEST_SKILLS)], start_new_session=True)
+            f"rounds.run_round(Path(sys.argv[1]), 'd', 'zones', plugin=Path(sys.argv[2]), model='{OPUS}')")
+    return subprocess.Popen([sys.executable, "-c", code, str(p), str(TEST_PLUGIN)], start_new_session=True)
 
 
 def wait_for(cond, what, t=60):
@@ -83,7 +83,7 @@ def test_recovery_stop_accept_reopen(d):
     worker = step(d)["pid"]
     os.kill(eng.pid, signal.SIGKILL), eng.wait()
     assert runner.is_alive(worker) and step(d)["status"] == "running"
-    assert rounds.recover(p, skills=TEST_SKILLS, model=OPUS, call=counting) == {"d/zones": "waited"}
+    assert rounds.recover(p, plugin=TEST_PLUGIN, model=OPUS, call=counting) == {"d/zones": "waited"}
     assert pids == [] and d.rounds("zones") == [1] and step(d)["status"] == "idle"
     # (a served round has no session id: the runner gives it only when its call ends)
 
@@ -95,7 +95,7 @@ def test_recovery_stop_accept_reopen(d):
     os.killpg(worker, signal.SIGKILL)
     wait_for(lambda: not runner.is_alive(worker), "worker alive")
     assert not (d.dir / "zones" / "incoming.json").exists()
-    assert rounds.recover(p, skills=TEST_SKILLS, model=OPUS, call=counting) == {"d/zones": "reran"}
+    assert rounds.recover(p, plugin=TEST_PLUGIN, model=OPUS, call=counting) == {"d/zones": "reran"}
     assert len(pids) == 1 and "cut off" in pids[0]
     assert d.rounds("zones") == [1, 2] and step(d)["status"] == "idle" and step(d)["session_id"]
     sid = step(d)["session_id"]
@@ -104,7 +104,7 @@ def test_recovery_stop_accept_reopen(d):
     lines = []
     d.save_changes("zones", {"comment": "keep me"})
     threading.Thread(target=lambda: (wait_for(lambda: lines, "no line"), rounds.stop_round(p, "d", "zones")), daemon=True).start()
-    assert rounds.run_round(p, "d", "zones", skills=TEST_SKILLS, model=OPUS, on_line=lines.append) is None
+    assert rounds.run_round(p, "d", "zones", plugin=TEST_PLUGIN, model=OPUS, on_line=lines.append) is None
     assert step(d)["status"] == "stopped" and step(d)["stop_requested"] and d.read_review("zones", 2) == {"comment": "keep me"}
     rounds.accept(p, "d", "zones")
     assert d.state()["step"] == "map"
@@ -112,7 +112,22 @@ def test_recovery_stop_accept_reopen(d):
     assert d.state()["step"] == "zones" and step(d)["session_id"] == sid
     assert d.state()["steps"]["map"]["session_id"] is None
     seen = []
-    n = rounds.run_round(p, "d", "zones", skills=TEST_SKILLS, model=OPUS,
+    n = rounds.run_round(p, "d", "zones", plugin=TEST_PLUGIN, model=OPUS,
                          call=lambda *a, **kw: (seen.append((a[1], kw["session_id"])), runner.run(*a, **kw))[1])
     assert n == 3 and seen[0][1] == sid and "review-002.json" in seen[0][0]
     assert step(d)["session_id"] == sid and step(d)["status"] == "idle"
+
+
+def test_a_zones_round_loads_the_real_skill(d):
+    p = d.dir.parents[1]
+    results = []
+
+    def keep(*a, **kw):
+        results.append(runner.run(*a, **kw))
+        return results[-1]
+
+    rounds.run_round(p, "d", "zones", model=OPUS, call=keep)  # the real plugin folder: the default
+    r = results[0]
+    assert "design-companion:zones-planner" in r.skills
+    assert "design-companion:zones-planner" in r.skills_used
+    assert r.permission_denials == []

@@ -9,7 +9,7 @@ You split a feature into zones: areas of the design, such as a database, an API,
 
 ## Before anything
 
-Read `../map-structure/SKILL.md`, next to this folder (the instruction gives this skill's full path). It explains the map file, the two programs and what the check refuses. In the zones phase the map is the same file with `phase: "zones"`, no decisions, and a report that is its `summary` alone.
+Load the skill `design-companion:map-structure` with the Skill tool. It explains the map file, the two programs and what the check refuses. In the zones phase the map is the same file with `phase: "zones"`, no decisions, and a report that is its `summary` alone.
 
 The instruction gives you the paths. You write one file, the `Hand in`, and nothing else.
 

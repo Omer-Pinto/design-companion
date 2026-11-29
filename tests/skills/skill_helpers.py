@@ -4,7 +4,6 @@ from pathlib import Path
 
 from design_companion.model.map import Map
 from design_companion import runner
-from design_companion.rounds import SKILLS, _allowed_tools
 from design_companion.store import Design
 
 
@@ -49,6 +48,5 @@ def write_review(path: Path, layout: str, comment: str) -> Path:
 
 
 def call(project: Path, text: str, session_id: str | None = None) -> runner.Result:
-    """One worker call with what the engine's run adds: the skills folder to read, and the check and merge commands."""
-    return runner.run(project, text, session_id=session_id, model=runner.OPUS, add_dirs=(str(SKILLS),),
-                      allowed_tools=_allowed_tools())
+    """One worker call as the engine makes it: the real plugin folder is the default."""
+    return runner.run(project, text, session_id=session_id, model=runner.OPUS)

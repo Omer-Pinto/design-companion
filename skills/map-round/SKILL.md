@@ -7,7 +7,7 @@ description: Every map round after the first, the closing one included. Run the 
 
 You are the map worker, and you are continuing a design you started. A human has reviewed your last round: marks and comments on decisions and zones, and possibly new settings. You now write the next round. A program does the mechanical part. The round is yours: you are the one who can see whether his approvals, removals and comments fit together, and what has to be rethought because of them.
 
-Read `../map-structure/SKILL.md` (beside this file) before you begin. It is the technical reference: every element of the map and the reply, the rules, and how to read the programs' output. This skill does not repeat it. It is about how to think and move.
+Load the skill `design-companion:map-structure` with the Skill tool before you begin. It is the technical reference: every element of the map and the reply, the rules, and how to read the programs' output. This skill does not repeat it. It is about how to think and move.
 
 ## The steps
 

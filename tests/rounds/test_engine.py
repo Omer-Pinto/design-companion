@@ -8,24 +8,25 @@ from design_companion import rounds
 from design_companion.rounds import RoundError, run_round
 from design_companion.store import Design
 
-from helpers import TEST_SKILLS, hand_in_caller, zones_map
+from helpers import TEST_PLUGIN, hand_in_caller, zones_map
 
 
 def go(d, call, step="zones", **kw):
-    return run_round(d.dir.parents[1], "d", step, skills=TEST_SKILLS, call=call, **kw)
+    return run_round(d.dir.parents[1], "d", step, plugin=TEST_PLUGIN, call=call, **kw)
 
 
 def fields(prompt):
-    return [l.split(": ", 1) for l in prompt.splitlines() if ": " in l and l.split(": ")[0][:1].isupper()]
+    return [l.split(": ", 1) for l in prompt.splitlines()[2:] if ": " in l and l.split(": ")[0][:1].isupper()]
 
 
 def test_instruction_lines_in_contract_order(design):
-    text = rounds.build_instruction(design, "zones", skills=TEST_SKILLS)
+    text = rounds.build_instruction(design, "zones", plugin=TEST_PLUGIN)
     names = [n for n, _ in fields(text)]
     assert names == ["Skill", "Project", "Design folder", "Feature", "Round to write", "Last round", "Review",
                      "Start from", "Hand in", "Open work", "Check", "Merge"]
     v = dict(fields(text))
-    assert v["Skill"] == str(TEST_SKILLS / "zones-planner" / "SKILL.md")
+    assert v["Skill"] == "design-companion:zones-planner"
+    assert text.startswith("You are running with all permissions") and text.splitlines()[0].endswith("Write only inside the design folder.")
     assert v["Project"] == str(design.dir.parents[1]) and v["Design folder"] == f"{design.dir}/"
     assert (v["Round to write"], v["Last round"], v["Review"], v["Start from"]) == ("1", "none", "none", "none")
     assert v["Hand in"] == str(design.dir / "zones" / "incoming.json")
@@ -33,7 +34,7 @@ def test_instruction_lines_in_contract_order(design):
 
 
 def test_skill_per_step_and_round(design):
-    skill = lambda step: dict(fields(rounds.build_instruction(design, step)))["Skill"].split("/")[-2]
+    skill = lambda step: dict(fields(rounds.build_instruction(design, step)))["Skill"].split(":")[-1]
     assert skill("zones") == "zones-planner" and skill("tasks") == "task-breakdown" and skill("map") == "map-start"
     design.write_round("map", zones_map(1))
     assert skill("map") == "map-round"
@@ -162,7 +163,7 @@ def test_accept_and_reopen(design):
     # the step after starts again: no last round, map-start, numbers keep climbing
     rounds.accept(p, "d", "zones")
     v = dict(fields(rounds.build_instruction(design, "map")))
-    assert (v["Last round"], v["Round to write"], v["Skill"].split("/")[-2]) == ("none", "3", "map-start")
+    assert (v["Last round"], v["Round to write"], v["Skill"].split(":")[-1]) == ("none", "3", "map-start")
     with pytest.raises(RoundError):
         rounds.reopen(p, "d", "map")  # only the step before the current one
 
@@ -180,7 +181,7 @@ def test_recovery_reruns_once_then_stops(design):
     p = design.dir.parents[1]
     rounds._set(design, "zones", status="running", pid=999999, session_id="s1")
     call = hand_in_caller(zones_map(1))
-    assert rounds.recover(p, skills=TEST_SKILLS, call=call) == {"d/zones": "reran"}
+    assert rounds.recover(p, plugin=TEST_PLUGIN, call=call) == {"d/zones": "reran"}
     assert len(call.calls) == 1 and "cut off" in call.calls[0]["prompt"] and call.calls[0]["session_id"] == "s1"
     assert design.rounds("zones") == [1]
     # a second death: the state says running and that it already ran again
@@ -194,21 +195,19 @@ def test_recovery_after_our_stop_does_not_rerun(design):
     assert rounds.recover(design.dir.parents[1]) == {"d/zones": "stopped"}
 
 
-def test_worker_gets_the_skills_folder_and_the_two_programs(design):
+def test_worker_gets_the_plugin_folder(design):
     call = hand_in_caller(zones_map(1))
     go(design, call)
-    check, merge = [dict(fields(call.calls[0]["prompt"]))[k] for k in ("Check", "Merge")]
-    assert call.calls[0]["add_dirs"] == (str(TEST_SKILLS),)
-    assert call.calls[0]["allowed_tools"] == (f"Bash({check}:*)", f"Bash({merge}:*)")
+    assert call.calls[0]["plugin"] == TEST_PLUGIN
 
 
 def test_failed_last_round_faults_go_in_the_next_instruction(design):
     go(design, hand_in_caller(zones_map(1, bogus=1), zones_map(1, bogus=1), zones_map(1, bogus=1)))
     assert design.state()["steps"]["zones"]["status"] == "failed"
-    text = rounds.build_instruction(design, "zones", skills=TEST_SKILLS)
+    text = rounds.build_instruction(design, "zones", plugin=TEST_PLUGIN)
     assert "The last round failed these checks; fix them in this round:\n- " in text and "bogus" in text
     design.write_round("zones", zones_map(2))
-    assert "failed these checks" not in rounds.build_instruction(design, "zones", skills=TEST_SKILLS)
+    assert "failed these checks" not in rounds.build_instruction(design, "zones", plugin=TEST_PLUGIN)
 
 
 def test_second_run_round_on_a_running_step_is_refused(design):
@@ -300,7 +299,7 @@ def test_hand_in_not_utf8_is_a_fault_not_a_crash(design):
     p = design.dir.parents[1]
     rounds._set(design, "zones", status="running", pid=999999, session_id="s1")
     (design.dir / "zones" / "incoming.json").write_bytes(b"\xff\xfe\x00{")
-    assert rounds.recover(p, skills=TEST_SKILLS, call=hand_in_caller(None)) == {"d/zones": "reran"}
+    assert rounds.recover(p, plugin=TEST_PLUGIN, call=hand_in_caller(None)) == {"d/zones": "reran"}
     assert design.state()["steps"]["zones"]["status"] == "stopped"
     base = hand_in_caller(None)
 

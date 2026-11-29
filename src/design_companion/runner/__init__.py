@@ -12,6 +12,7 @@ from pathlib import Path
 FABLE = "claude-fable-5-2"
 OPUS = "claude-opus-5-5"
 DESIGN_DIR = ".design-companion"
+PLUGIN = Path(__file__).parents[3]  # the repository root is the plugin folder: its skills/ are the five skills
 
 # Only these: the rest of the owner's CLAUDE_* and ANTHROPIC_* variables are his settings and stay.
 NOT_PASSED_DOWN = {
@@ -32,6 +33,8 @@ class Result:
     models_used: list[str]
     stopped: bool
     permission_denials: list = field(default_factory=list)  # as Claude Code reports them
+    skills: list[str] = field(default_factory=list)  # the skills the session announced when it started
+    skills_used: list[str] = field(default_factory=list)  # the skills it invoked, through the Skill tool
     exit_code: int | None = None
 
 
@@ -41,15 +44,14 @@ def build_env() -> dict[str, str]:
 
 
 def build_command(prompt: str, session_id: str | None = None,
-                  model: str = FABLE, add_dirs: tuple[str, ...] = (), allowed_tools: tuple[str, ...] = ()) -> list[str]:
+                  model: str = FABLE, plugin: Path = PLUGIN) -> list[str]:
+    # One `--flag=value` for the list-valued flag: it cannot swallow what follows. No terminal, so no permission checks.
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
-           "--model", model]
+           "--model", model, f"--plugin-dir={plugin}", "--dangerously-skip-permissions"]
     if model != OPUS:
         cmd += ["--fallback-model", OPUS]
     if session_id:
         cmd += ["--resume", session_id]
-    # Added only, no permission mode. The flags take lists, so one `--flag=value` each: they cannot swallow what follows.
-    cmd += [f"--add-dir={x}" for x in add_dirs] + [f"--allowedTools={x}" for x in allowed_tools]
     return cmd
 
 
@@ -69,20 +71,24 @@ def live_line(tool: str, args: dict, project: Path | None = None) -> str:
         return "Searching"
     if tool == "Bash":
         return "Running a command"
+    if tool == "Skill":
+        return f"Loading the skill {str(args.get('skill', '')).removeprefix('design-companion:')}".strip()
     if tool in ("Task", "Agent"):
         return "Asking a helper"
     return "Working"
 
 
 def run(project: Path, prompt: str, *, session_id: str | None = None,
-        model: str = FABLE, add_dirs: tuple[str, ...] = (), allowed_tools: tuple[str, ...] = (),
+        model: str = FABLE, plugin: Path = PLUGIN,
         on_line: Callable[[str], None] | None = None, on_start: Callable[[int], None] | None = None) -> Result:
     """One call; returns when it ends. on_start gets the process number as soon as it exists."""
     errors = tempfile.TemporaryFile("w+")  # a file, so a chatty stderr cannot block the call
-    p = subprocess.Popen(build_command(prompt, session_id, model, add_dirs, allowed_tools), cwd=project, env=build_env(),
+    p = subprocess.Popen(build_command(prompt, session_id, model, plugin), cwd=project, env=build_env(),
                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True, start_new_session=True)
     final: dict = {}
     sid = session_id
+    announced: list[str] = []
+    used: list[str] = []
     try:
         if on_start:
             on_start(p.pid)
@@ -92,12 +98,16 @@ def run(project: Path, prompt: str, *, session_id: str | None = None,
             except json.JSONDecodeError:
                 continue
             sid = event.get("session_id", sid)
+            if event.get("type") == "system" and event.get("subtype") == "init":
+                announced = event.get("skills", [])
             if event.get("type") == "result":
                 final = event
-            elif event.get("type") == "assistant" and on_line:
+            elif event.get("type") == "assistant":
                 for block in event["message"]["content"]:
                     if block.get("type") == "tool_use":
-                        on_line(live_line(block["name"], block.get("input", {}), project))
+                        if block["name"] == "Skill":
+                            used.append(block.get("input", {}).get("skill", ""))
+                        on_line and on_line(live_line(block["name"], block.get("input", {}), project))
         code = p.wait()
     finally:  # never leave a call running, whatever happened above
         if p.poll() is None:
@@ -108,7 +118,8 @@ def run(project: Path, prompt: str, *, session_id: str | None = None,
                   is_error=bool(final.get("is_error", True)) or code != 0,
                   result=final.get("result") or errors.read()[-500:],
                   models_used=list(final.get("modelUsage", {})), stopped=p.pid in _stopped,
-                  permission_denials=final.get("permission_denials", []), exit_code=code)
+                  permission_denials=final.get("permission_denials", []), skills=announced, skills_used=used,
+                  exit_code=code)
 
 
 def start(project: Path, prompt: str, **kw) -> Result:

@@ -4,7 +4,7 @@ from pathlib import Path
 from design_companion import runner
 
 SAMPLE = Path(__file__).parents[1] / "sample_project"
-TEST_SKILLS = Path(__file__).parent / "skills"
+TEST_PLUGIN = Path(__file__).parent / "plugin"  # same name as the real plugin, tiny skills
 
 
 def zones_map(n: int, **more) -> dict:

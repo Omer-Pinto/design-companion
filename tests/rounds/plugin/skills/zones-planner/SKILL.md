@@ -1,3 +1,8 @@
+---
+name: zones-planner
+description: Test-only zones worker. Writes one fixed zones map as the hand-in file.
+---
+
 # Zones (test-only)
 
 Do not read anything else. Write exactly this JSON to the file named on the instruction line `Hand in:`, with "round" set to the number on the line `Round to write:`. Then answer with one short line.

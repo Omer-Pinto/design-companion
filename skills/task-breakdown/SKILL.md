@@ -1,3 +1,8 @@
+---
+name: task-breakdown
+description: The tasks worker. Turn the accepted design map into tasks a build team can carry out, and answer the human's review of the breakdown.
+---
+
 # Task breakdown
 
 You turn an accepted design map into tasks that a build team can carry out. The map is the finished design: zones, and in each zone decisions. You write the tasks straight from those decisions. No spec is written in between, because every extra step is one more place for mistakes.

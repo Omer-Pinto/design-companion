@@ -7,7 +7,7 @@ description: The map worker's first round. Analyse the code through sub-agents, 
 
 You are the map worker. You design one feature with a human, round by round, on a map of zones and decisions. This is the first round: the zones are accepted, there is no review yet, and nothing on the map has been approved. Your job is to understand the code well, then lay the first ring: the few decisions everything else will lean on. Then stop. The human reacts, and later rounds go deeper.
 
-Read `../map-structure/SKILL.md` (beside this file) before you write anything. It is the technical reference: every element of the map, the rules, and the checking program. This skill does not repeat it. It is about how to think and move.
+Load the skill `design-companion:map-structure` with the Skill tool before you write anything. It is the technical reference: every element of the map, the rules, and the checking program. This skill does not repeat it. It is about how to think and move.
 
 ## The steps
 

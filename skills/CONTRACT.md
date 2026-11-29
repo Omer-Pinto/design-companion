@@ -6,7 +6,9 @@ This page is the agreement between the round engine (`src/design_companion/round
 
 Each skill is one folder here with a `SKILL.md`: `map-structure`, `zones-planner`, `map-start`, `map-round`, `task-breakdown`. They stay in this repository. Nothing is installed in the picked project or in the personal skills folder.
 
-A skill is not pasted into the call. The engine's instruction names the skill file by its full path and tells the worker to read it first. Why: a continued session keeps the system prompt of its first call, so a map worker that started with `map-start` could never be given `map-round` that way.
+The application's folder (the repository root) is a Claude Code plugin folder, named `design-companion` (`.claude-plugin/plugin.json`). Every call is started with it (`--plugin-dir`), so the five skills are real skills of the session, named `design-companion:<name>`. The instruction names the skill to invoke and tells the worker to load it with the Skill tool before anything else. A continued session can invoke any skill, so a map worker that started with `map-start` is given `map-round` the same way.
+
+Every call also skips all permission checks (`--dangerously-skip-permissions`), because a session with no terminal cannot ask. The worker is told so, in the opening lines below.
 
 | Step | Round | Skill named in the instruction |
 |---|---|---|
@@ -15,13 +17,13 @@ A skill is not pasted into the call. The engine's instruction names the skill fi
 | map | every later one | `map-round` |
 | tasks | every round | `task-breakdown` |
 
-The three map and zones skills tell the worker to read `map-structure` too. It is the technical one: the map's elements, the rules, the two programs.
+The three map and zones skills tell the worker to load `design-companion:map-structure` too. It is the technical one: the map's elements, the rules, the two programs.
 
 ## What the engine tells the worker, every round
 
-One instruction text with these lines, always in this order, each on its own line as `Name: value`:
+One instruction text. It opens with the lines that say the worker runs with all permissions, that it uses them only to help the owner reach a sound design with real engineering depth and care for the small details, and that it writes only inside the design folder. Then one line telling the worker to load the skill of the `Skill` line with the Skill tool first and follow it. Then these lines, always in this order, each on its own line as `Name: value`:
 
-- `Skill`: full path of the step's `SKILL.md`.
+- `Skill`: the skill to invoke, as `design-companion:<name>`.
 - `Project`: the picked project folder. It is also the folder the call runs in.
 - `Design folder`: `<project>/.design-companion/<design>/`. The worker writes only inside it.
 - `Feature`: full path of the idea text.

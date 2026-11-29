@@ -43,8 +43,13 @@ def test_is_alive():
     assert not r.is_alive(p.pid)
 
 
-def test_command_adds_folders_and_tools_without_swallowing_the_prompt():
-    cmd = r.build_command("hi", add_dirs=("/s",), allowed_tools=("Bash(a b:*)", "Bash(c:*)"))
+def test_command_loads_the_plugin_and_skips_permission_checks():
+    cmd = r.build_command("hi", plugin=Path("/p"))
     assert cmd[:3] == ["claude", "-p", "hi"]
-    assert cmd[-3:] == ["--add-dir=/s", "--allowedTools=Bash(a b:*)", "--allowedTools=Bash(c:*)"]
-    assert "--permission-mode" not in cmd and "--add-dir" not in r.build_command("hi")
+    assert "--plugin-dir=/p" in cmd and "--dangerously-skip-permissions" in cmd
+    assert not [c for c in cmd if c.startswith(("--add-dir", "--allowedTools", "--permission-mode"))]
+    assert f"--plugin-dir={r.PLUGIN}" in r.build_command("hi")
+
+
+def test_live_line_for_a_skill():
+    assert r.live_line("Skill", {"skill": "design-companion:map-round"}) == "Loading the skill map-round"
