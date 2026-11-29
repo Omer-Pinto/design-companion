@@ -150,7 +150,3 @@ Decision `import-skip-bad-rows` (approved): "A bad row is skipped and listed; th
 - T4 "Print the import report": changes `notes/cli.py`. Covers `import-report` full.
 
 Both tasks name `import-report`: T4 builds what the person sees, T3 builds the data it shows. T4 is full because with T3's data it leaves nothing of the decision unbuilt.
-
-## Tuning notes
-
-- 2026-11-29, after the first real runs: in one run of two the worker handed in the same number of tasks after a comment that asked to split one. Section 6 now makes it check every ask of the comment against the file before handing in.
