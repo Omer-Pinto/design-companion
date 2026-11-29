@@ -107,9 +107,14 @@ class Design:
     def rounds(self, step: str) -> list[int]:
         return sorted(int(p.stem[6:]) for p in self._step_dir(step).glob("round-[0-9][0-9][0-9]*.json"))
 
-    def write_round(self, step: str, content: dict) -> int:
-        """Store the next round as given (valid or not: checking is the round engine's job); returns its number."""
+    def write_round(self, step: str, content: dict, faults: list | None = None) -> int:
+        """Store the next round as given (valid or not: checking is the round engine's job); returns its number.
+
+        Faults of a failed round go in fault-NNN.json beside it (written first: a round never shows without them).
+        """
         n = max(self.rounds(step), default=0) + 1
+        if faults:
+            _write(self._step_dir(step) / f"fault-{n:03d}.json", faults)
         _write(self._step_dir(step) / f"round-{n:03d}.json", content)
         self.update_step(step, round=n)
         return n
@@ -119,6 +124,12 @@ class Design:
             return _read(self._step_dir(step) / f"round-{n:03d}.json")
         except FileNotFoundError:
             raise StoreError(f"no round {n} in step {step}") from None
+
+    def read_faults(self, step: str, n: int) -> list:
+        try:
+            return _read(self._step_dir(step) / f"fault-{n:03d}.json")
+        except FileNotFoundError:
+            return []
 
     def read_review(self, step: str, n: int) -> dict:
         return _read(self._step_dir(step) / f"review-{n:03d}.json")
@@ -139,6 +150,8 @@ class Design:
         n = max(self.rounds(step), default=0)
         if not n:
             raise StoreError(f"step {step} has no round to answer")
+        if (self._step_dir(step) / f"review-{n:03d}.json").exists():
+            raise StoreError(f"round {n} of step {step} was already answered")
         _write(self._step_dir(step) / f"review-{n:03d}.json", self.read_changes(step))
         (self._step_dir(step) / "changes.json").unlink(missing_ok=True)
         return n

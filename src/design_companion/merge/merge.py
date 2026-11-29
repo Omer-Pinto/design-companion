@@ -32,6 +32,8 @@ def merge(last: Map, reply: Reply) -> tuple[dict, dict]:
     work: dict = {"report": "write the report: summary, progress, and each zone's summary and lists",
                   "comments_to_answer": [], "needs_details": [], "finished_prototypes": [], "candidates_for_removal": [],
                   "dangling_links": [], "zone_comments": [], "reopened_zones": []}
+    if reply.comment:
+        work["general_comment"] = reply.comment
     removed: list[str] = []
     changed: list[str] = []
     kept: set[str] = set()
@@ -42,9 +44,9 @@ def merge(last: Map, reply: Reply) -> tuple[dict, dict]:
             work["comments_to_answer"].append({"id": c.id, "comment": c.comment})
         if c.mark in ("approve", "needs_details") and proto or c.mark in ("prototype_worked", "prototype_failed") and not proto:
             raise MergeError(f"{c.id} is a {d.kind}: it cannot take the mark {c.mark}")
-        if c.mark == "approve" and d.status == "fork":
+        if c.mark == "approve" and d.status == "fork" and c.choice is None:  # with a choice, the approve is ignored
             raise MergeError(f"{c.id} is a fork: it takes a choice, not an approval")
-        if c.mark == "approve":
+        if c.mark == "approve" and c.choice is None:
             d.status = "approved"
         elif c.mark == "needs_details":  # status stays; the worker writes the details
             work["needs_details"].append({"id": c.id, "comment": c.comment})
@@ -115,7 +117,7 @@ def merge(last: Map, reply: Reply) -> tuple[dict, dict]:
 
     new = {
         "map_id": last.map_id, "title": last.title, "phase": last.phase, "round": last.round + 1, "sent_by": "agents",
-        "settings": reply.settings.model_dump(mode="json"),
+        "settings": last.settings.model_dump(mode="json") | reply.settings.model_dump(mode="json", include=reply.settings.model_fields_set),
         "restored_from": reply.restored_from.model_dump() if reply.restored_from else None,
         "report": Report(summary="", zones=list(zone_report.values())).model_dump(mode="json"),
         "zones": [z.model_dump() for z in zones.values()],

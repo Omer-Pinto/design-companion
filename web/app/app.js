@@ -78,9 +78,15 @@ function running() {
     box.append(h("b", { class: "ok", text: "Running" }), h("span", { id: "elapsed", text: `${secs} s` }), h("code", { text: s.session_id }), h("code", { class: "reattach", text: s.reattach_command }), copyBtn(s.reattach_command), h("span", { id: "live", class: "muted", text: s.live_line || "" }), h("button", { id: "stop", text: "Stop", onclick: () => act("POST", `${D}/steps/${s.step}/stop`) }));
   } else if (s.state === "failed") {
     box.append(h("b", { class: "bad", text: "The round failed:" }), h("ul", { id: "faults", style: "margin:0" }, s.faults.map((f) => h("li", { text: f }))));
-  } else box.append(h("b", { class: "muted", text: "Stopped" }));
+  } else box.append(h("b", { class: "muted", text: "Stopped. Run Round to continue." }));
   return box;
 }
+
+// Sessions stays shut unless clicked; any click elsewhere, leaving it, or focus going to the map iframe closes it.
+const closeSessions = (e) => { const d = $("sessions-box"); if (d && !(e && e.target instanceof Node && d.contains(e.target))) d.open = false; };
+document.addEventListener("click", closeSessions);
+window.addEventListener("blur", () => closeSessions());
+document.addEventListener("mouseleave", () => closeSessions());
 
 async function act(method, path, body) { await call(method, path, body); await refresh(true); }
 
@@ -94,12 +100,10 @@ function mode() {
 async function zones() {
   const n = status.latest_round.zones;
   const box = h("div", { class: "box stack" }, h("h2", { text: "Zones" }));
-  if (!n) return box.append(h("p", { class: "muted", text: "No round yet. Run Round to get the first zones." })), box;
-  const [round, saved] = await Promise.all([call("GET", `${D}/steps/zones/rounds/${n}`), call("GET", `${D}/steps/zones/changes`)]);
+  // No round yet: an empty table, so zones can still be added (sent as new_zones).
+  const [round, saved] = await Promise.all([n ? call("GET", `${D}/steps/zones/rounds/${n}`) : { content: { zones: [] } }, call("GET", `${D}/steps/zones/changes`)]);
   const ch = { ...saved, round: n, zones: saved.zones || [], new_zones: saved.new_zones || [] };
   const save = () => (saving = call("PUT", `${D}/steps/zones/changes`, ch).catch(() => {}));
-  // The general comment rides as a zone change with the id "general" (the reply shape has no other free comment).
-  const general = () => ch.zones.find((z) => z.id === "general");
   const zc = (id) => { let z = ch.zones.find((x) => x.id === id); if (!z) ch.zones.push((z = { id })); return z; };
   const body = h("tbody");
   const draw = () => {
@@ -124,7 +128,11 @@ async function zones() {
     const t = h("input", { class: "et", value: title }), s = h("input", { class: "es", value: summary });
     tr.replaceChildren(h("td", {}, t), h("td", {}, s), h("td", { class: "act" }, h("button", { class: "ok-edit", text: "OK", onclick: () => {
       if (isNew) Object.assign(ch.new_zones.find((z) => z.id === id), { title: t.value, summary: s.value });
-      else Object.assign(zc(id), { rename: t.value, summary: s.value });
+      else {
+        const o = round.content.zones.find((z) => z.id === id), c = zc(id); // only what changed; the other stays null
+        c.rename = t.value !== o.title ? t.value : null;
+        c.summary = s.value !== o.summary ? s.value : null;
+      }
       save(); draw();
     } }), " ", h("button", { text: "Cancel", onclick: draw })));
   };
@@ -132,14 +140,14 @@ async function zones() {
   const add = h("button", { id: "add", text: "Add", onclick: () => {
     const base = nt.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     if (!base) return;
-    ch.new_zones.push({ id: base, title: nt.value.trim(), summary: ns.value });
+    const taken = new Set([...round.content.zones, ...ch.new_zones].map((z) => z.id));
+    let id = base;
+    for (let k = 2; taken.has(id); k++) id = `${base}-${k}`;
+    ch.new_zones.push({ id, title: nt.value.trim(), summary: ns.value });
     nt.value = ns.value = ""; save(); draw();
   } });
-  const comment = h("textarea", { id: "comments", placeholder: "Comments for the agents", onchange: () => {
-    const g = general(); if (g) g.comment = comment.value; else ch.zones.push({ id: "general", comment: comment.value });
-    save();
-  } });
-  comment.value = general()?.comment || "";
+  const comment = h("textarea", { id: "comments", placeholder: "Comments for the agents", onchange: () => { ch.comment = comment.value; save(); } });
+  comment.value = ch.comment || "";
   draw();
   box.append(h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Name" }), h("th", { text: "Description" }), h("th"))), body),
     h("div", {}, nt, " ", ns, " ", add), comment);

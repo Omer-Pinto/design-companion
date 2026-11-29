@@ -237,6 +237,26 @@ def test_marking_is_off_when_the_page_opens_on_a_running_round(page, server_url)
     assert ids(api(page, server_url, "/steps/map/changes")) == {}
 
 
+def test_marking_is_off_and_says_why_when_the_run_is_stopped(page, server_url):
+    api(page, server_url, "/steps/map/run", "post")
+    api(page, server_url, "/steps/map/stop", "post")
+    assert api(page, server_url, "/status")["state"] == "stopped"
+    open_page(page, live_url(server_url, "sel=api-accept&key=0"))
+    assert page.locator("[data-mark]:not([disabled])").count() == 0
+    assert page.locator("#slack .pips button:not([disabled])").count() == 0
+    assert "stopped: run the round again to continue" in page.inner_text("#draft")
+    page.press("body", "Control+z")
+    assert ids(api(page, server_url, "/steps/map/changes")) == {}
+
+
+@pytest.mark.parametrize("design", ["done-sample", "tasks-sample"])
+def test_marking_is_off_and_says_why_when_the_map_was_accepted(page, server_url, design):
+    open_page(page, live_url(server_url, "sel=api-accept&key=0", design))
+    assert page.locator("[data-mark]:not([disabled])").count() == 0
+    assert page.locator("#slack .pips button:not([disabled])").count() == 0
+    assert "the map was accepted" in page.inner_text("#draft")
+
+
 def test_a_failed_round_is_shown_with_its_faults(page, server_url):
     open_page(page, live_url(server_url, "key=0", "failed-sample"))
     text = page.inner_text("#faults")

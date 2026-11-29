@@ -64,7 +64,7 @@ def test_mode_screen_basic_picks_advanced_is_off(page, server_url):
     shot(page, "mode")
     seen = calls(page)
     page.click("#basic")
-    page.wait_for_selector("text=No round yet")
+    page.wait_for_selector("#add")
     assert ("PUT", "/designs/mode-one/mode") in seen
     assert api(server_url, "/designs/mode-one/state")["mode"] == "basic"
 
@@ -97,7 +97,7 @@ def test_zones_table_actions_save_the_whole_changes(page, server_url):
     zc = {z["id"]: z for z in saved["zones"]}
     assert zc["sec"]["delete"] is True
     assert zc["mail"]["rename"] == "Mailing" and zc["mail"]["summary"] == "How mail goes"
-    assert zc["general"]["comment"] == "Looks good"
+    assert "general" not in zc and saved["comment"] == "Looks good"
     assert saved["new_zones"] == [{"id": "billing", "title": "Billing", "summary": "Who pays"}]
     # a reload shows the same
     page.reload()
@@ -162,6 +162,7 @@ def test_map_step_strip_and_iframe(page, server_url):
     box = page.locator("iframe#map").bounding_box()
     assert box["height"] > 900 and box["width"] == 1600
     assert page.locator("#strip").bounding_box()["height"] < 60
+    shot(page, "map-fixed")
     # the sessions place lists the open and the closed steps with their commands
     page.click("#sessions-box summary")
     text = page.inner_text("#sessions")
@@ -196,3 +197,54 @@ def test_done_screen_links_to_both_results(page, server_url):
     page.click("a.result[data-step=tasks]")
     page.wait_for_url("**/results/done-sample/tasks.html")
     assert any("/steps/tasks/result" in u for u in seen)
+
+
+def test_edit_sends_only_what_changed(page, server_url):
+    open_design(page, server_url, "zones-sample")
+    page.locator("tr[data-zone=mail] .edit").click()
+    page.fill(".et", "Mailing")
+    page.click(".ok-edit")
+    page.wait_for_timeout(300)
+    zc = {z["id"]: z for z in api(server_url, "/designs/zones-sample/steps/zones/changes")["zones"]}
+    assert zc["mail"]["rename"] == "Mailing" and zc["mail"]["summary"] is None
+
+
+def test_new_zone_id_never_clashes(page, server_url):
+    open_design(page, server_url, "zones-sample")
+    for _ in range(2):
+        page.fill("#new-title", "Mail")  # "mail" is already a zone id
+        page.click("#add")
+    ids = [z["id"] for z in api(server_url, "/designs/zones-sample/steps/zones/changes")["new_zones"]]
+    assert ids == ["mail-2", "mail-3"]
+
+
+def test_zones_without_a_round_can_still_add_and_comment(page, server_url):
+    page.goto(f"{server_url}/app/")
+    page.fill("#folder", PROJECT)
+    page.click("#open")
+    page.fill("#name", "Empty zones")
+    page.click("#start")
+    page.click("#basic")
+    page.wait_for_selector("#add")
+    assert page.locator("tr[data-zone]").count() == 0 and page.locator("#run").is_visible()
+    page.fill("#new-title", "Billing")
+    page.click("#add")
+    page.fill("#comments", "start here")
+    page.locator("#comments").blur()
+    page.wait_for_timeout(300)
+    saved = api(server_url, "/designs/empty-zones/steps/zones/changes")
+    assert [z["id"] for z in saved["new_zones"]] == ["billing"] and saved["comment"] == "start here"
+    shot(page, "zones-empty")
+
+
+def test_sessions_closed_by_default_and_closes_on_outside_click(page, server_url):
+    open_design(page, server_url, "team-invitations")
+    page.wait_for_selector("iframe#map")
+    assert not page.locator("#sessions").is_visible()
+    page.click("#sessions-box summary")
+    assert page.locator("#sessions").is_visible()
+    page.click("#strip b")
+    assert not page.locator("#sessions").is_visible()
+    page.click("#sessions-box summary")
+    page.locator("iframe#map").click(position={"x": 800, "y": 500})  # focus moves into the map
+    assert not page.locator("#sessions").is_visible()

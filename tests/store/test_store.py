@@ -89,3 +89,21 @@ def test_analysis(tmp_path):
     assert d.read_analysis() is None
     d.save_analysis({"files": 3})
     assert d.read_analysis() == {"files": 3}
+
+
+def test_faults_of_a_failed_round_are_kept_beside_it(tmp_path):
+    d = Design.create(tmp_path, "a", "A", "i")
+    d.write_round("map", {"round": 1}, faults=["bad"])
+    d.write_round("map", {"round": 2})
+    assert d.rounds("map") == [1, 2]
+    assert (d.read_faults("map", 1), d.read_faults("map", 2)) == (["bad"], [])
+
+
+def test_send_twice_is_refused(tmp_path):
+    d = Design.create(tmp_path, "a", "A", "i")
+    d.write_round("map", {"round": 1})
+    d.save_changes("map", {"decisions": [{"id": "D", "mark": "approve"}]})
+    d.send("map")
+    with pytest.raises(StoreError):
+        d.send("map")
+    assert d.read_review("map", 1)["decisions"]

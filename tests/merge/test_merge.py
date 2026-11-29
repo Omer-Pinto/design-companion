@@ -180,3 +180,19 @@ def test_program(tmp_path, capsys):
     paths[1].write_text(reply([{"id": "nope"}]).model_dump_json())
     assert main([str(p) for p in paths]) == 1
     assert "nope" in capsys.readouterr().err
+
+
+def test_approve_with_a_choice_on_a_fork_applies_the_choice():
+    _, new, _ = run([dec("x", **FORK)], [{"id": "x", "mark": "approve", "choice": "o2"}])
+    assert (by_id(new, "x")["statement"], by_id(new, "x")["status"]) == ("two", "approved")
+
+
+def test_settings_the_reply_does_not_carry_are_kept():
+    last = Map.model_validate(make([], settings={"agent_runway": 2, "max_new_per_round": 4}))
+    new, _ = merge(last, reply(settings={"agent_runway": 5}))
+    assert new["settings"] == {"agent_runway": 5, "max_new_per_round": 4, "expand_zones": None}
+
+
+def test_general_comment_reaches_the_worker():
+    assert run([], comment="hello")[2]["general_comment"] == "hello"
+    assert "general_comment" not in run([])[2]
