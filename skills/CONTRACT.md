@@ -64,7 +64,7 @@ The tasks step is the work of two agents, each a session of its own (`docs/appli
 
 One run of the step, in order: the builder writes the plan; the reviewer writes its verdict; if the verdict asks for fixes, the builder is called again on its own session with one more line, `Verdict: <path>`, and the reviewer then reviews again. Fixes go back at most two times. Then the engine stores the plan and the last verdict together as the round, whatever the verdict says.
 
-The reviewer's instruction has the same opening lines and these named lines: `Skill`, `Project`, `Design folder`, `Start from` (the accepted map), `Plan` (the builder's hand-in file), `Last verdict` (its own verdict of the pass before, or `none`), `Hand in` (the verdict file). The reviewer writes nothing else and never edits the plan.
+The reviewer's instruction has the same opening lines and these named lines: `Skill`, `Project`, `Design folder`, `Start from` (the accepted map), `Plan` (the builder's hand-in file), `Last verdict` (its own verdict of the pass before, or `none`), `Review` (the human's review the builder was given for this run: the same file as the builder's `Review` line, or `none`), `Plan before` (the last good tasks round, the plan the human's comment is about, or `none`), `Hand in` (the verdict file). The reviewer writes nothing else and never edits the plan. When the human sent a comment, the reviewer also checks that every ask of it was carried out; an ask that was not is a plan fault, so the builder gets it back by itself.
 
 The verdict file is one JSON object:
 

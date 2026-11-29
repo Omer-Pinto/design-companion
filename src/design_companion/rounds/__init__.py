@@ -81,6 +81,14 @@ def _programs() -> tuple[str, str]:
     return f"{py} -m design_companion.model.check", f"{py} -m design_companion.merge"
 
 
+def _review_file(d: Design, step: str, review: Path | None) -> Path | None:
+    """The human's review the builder is given: the one passed in, else the stored one of the last good round."""
+    good = last_good(d, step)
+    if good and review is None and (d.dir / step / f"review-{good:03d}.json").exists():
+        return d.dir / step / f"review-{good:03d}.json"
+    return review
+
+
 def build_instruction(d: Design, step: str, *, review: Path | None = None,
                       notes: tuple[str, ...] = ()) -> str:
     """The lines of skills/CONTRACT.md, in its order, then free text."""
@@ -89,8 +97,7 @@ def build_instruction(d: Design, step: str, *, review: Path | None = None,
     last = _round_path(d, step, good) if good else None
     before = {"map": "zones", "tasks": "map"}.get(step)
     start = [n for n in [last_good(d, before)] if n] if before else []
-    if last and review is None and (d.dir / step / f"review-{good:03d}.json").exists():
-        review = d.dir / step / f"review-{good:03d}.json"
+    review = _review_file(d, step, review)
     check, merge = _programs()
     lines = [
         *OPENING,
@@ -112,9 +119,9 @@ def build_instruction(d: Design, step: str, *, review: Path | None = None,
     return "\n".join(lines + list(notes))
 
 
-def reviewer_instruction(d: Design, plan: Path, last: Path | None) -> str:
-    """The reviewer's lines of skills/CONTRACT.md."""
-    start = last_good(d, "map")
+def reviewer_instruction(d: Design, plan: Path, last: Path | None, review: Path | None = None) -> str:
+    """The reviewer's lines of skills/CONTRACT.md. `review` is the human's review the builder was given for this run."""
+    start, good = last_good(d, "map"), last_good(d, "tasks")
     return "\n".join([
         *OPENING,
         "Skill: design-companion:task-review",
@@ -123,6 +130,8 @@ def reviewer_instruction(d: Design, plan: Path, last: Path | None) -> str:
         f"Start from: {_round_path(d, 'map', start) if start else 'none'}",
         f"Plan: {plan}",
         f"Last verdict: {last or 'none'}",
+        f"Review: {review or 'none'}",
+        f"Plan before: {_round_path(d, 'tasks', good) if good else 'none'}",
         f"Hand in: {d.dir / 'tasks' / 'verdict.json'}",
     ])
 
@@ -132,7 +141,12 @@ def _read_verdict(path: Path) -> dict | None:
         v = json.loads(path.read_text())
     except (OSError, ValueError):
         return None
-    return v if isinstance(v, dict) and v.get("verdict") in ("good", "fix") else None
+    dicts = lambda x: isinstance(x, list) and all(isinstance(i, dict) for i in x)
+    # the pages and the log read these fields as they are: a verdict of another shape is no verdict
+    ok = (isinstance(v, dict) and v.get("verdict") in ("good", "fix") and isinstance(v.get("summary", ""), str)
+          and dicts(v.get("decisions", [])) and dicts(v.get("plan_faults", []))
+          and isinstance(v.get("fixed", []), list) and all(isinstance(i, str) for i in v.get("fixed", [])))
+    return v if ok else None
 
 
 def _found(v: dict) -> str:
@@ -227,7 +241,7 @@ def _run(d: Design, step: str, *, plugin: Path, model: str, extra: str, notes: t
             return None
         content, faults = _faults_of(d, step, hand_in)
         if tasks and not faults:
-            return _review(d, content, ask, stopped, base)
+            return _review(d, content, ask, stopped, base, _review_file(d, step, review))
         if not faults or attempt == RETURNS:
             return _publish(d, step, content, faults, _get(d, step, "session_id"))
         if _get(d, step, "stop_requested"):
@@ -238,7 +252,7 @@ def _run(d: Design, step: str, *, plugin: Path, model: str, extra: str, notes: t
     raise AssertionError("unreachable")
 
 
-def _review(d: Design, plan: dict, ask: Callable, stopped: Callable, base: str) -> int | None:
+def _review(d: Design, plan: dict, ask: Callable, stopped: Callable, base: str, review: Path | None) -> int | None:
     """D5, D6: the reviewer reads the plan; fixes go back to the builder up to RETURNS times; then plan and last verdict are stored."""
     hand_in, verdict, before = d.dir / "tasks" / "incoming.json", d.dir / "tasks" / "verdict.json", d.dir / "tasks" / "verdict-last.json"
     passes, last = 0, None
@@ -246,7 +260,7 @@ def _review(d: Design, plan: dict, ask: Callable, stopped: Callable, base: str) 
         d.log("tasks", "The reviewer started" if not passes else f"The reviewer started again (pass {passes + 1})")
         if last:  # the reviewer's own words of the pass before stay readable beside the new ones
             os.replace(verdict, before)
-        result = ask(reviewer_instruction(d, hand_in, before if last else None), "reviewer_session_id", "Reviewer: ")
+        result = ask(reviewer_instruction(d, hand_in, before if last else None, review), "reviewer_session_id", "Reviewer: ")
         if result.stopped or _get(d, "tasks", "stop_requested"):
             stopped(result)
             return None
@@ -263,9 +277,11 @@ def _review(d: Design, plan: dict, ask: Callable, stopped: Callable, base: str) 
         if not hand_in.exists() or _get(d, "tasks", "stop_requested"):
             stopped(result)
             return None
-        plan, faults = _faults_of(d, "tasks", hand_in)
-        if faults:
-            return _publish(d, "tasks", plan, faults, _get(d, "tasks", "session_id"))
+        fixed, faults = _faults_of(d, "tasks", hand_in)
+        if faults:  # the plan the reviewer read is not thrown away for a fix that cannot be read
+            d.log("tasks", "The builder's fix could not be read: the plan is shown as the reviewer last read it")
+            return _publish(d, "tasks", plan | {"review": last | {"passes": passes}}, [], _get(d, "tasks", "session_id"))
+        plan = fixed
 
 
 def run_round(project: Path, design_id: str, step: str, *, plugin: Path = runner.PLUGIN, model: str = runner.FABLE,

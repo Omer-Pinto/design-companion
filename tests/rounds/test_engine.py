@@ -144,7 +144,8 @@ def test_fix_twice_then_stored_with_the_last_verdict(design):
     assert b["Skill"] == "design-companion:task-breakdown" and "Verdict" not in b
     assert r["Skill"] == "design-companion:task-review" and r["Plan"] == b["Hand in"] and r["Hand in"] == vf
     assert r["Start from"] == "none" and r["Last verdict"] == "none" and r["Project"] == b["Project"]
-    assert list(r) == ["Skill", "Project", "Design folder", "Start from", "Plan", "Last verdict", "Hand in"]
+    assert list(r) == ["Skill", "Project", "Design folder", "Start from", "Plan", "Last verdict", "Review", "Plan before", "Hand in"]
+    assert r["Review"] == "none" and r["Plan before"] == "none"
     assert call.calls[2]["v"]["Verdict"] == vf and call.calls[2]["session_id"] == "b1"
     assert call.calls[3]["v"]["Last verdict"] == str(design.dir / "tasks" / "verdict-last.json") and call.calls[3]["session_id"] == "r1"
     stored = design.read_round("tasks", 1)
@@ -152,6 +153,17 @@ def test_fix_twice_then_stored_with_the_last_verdict(design):
     s = design.state()["steps"]["tasks"]
     assert (s["status"], s["session_id"], s["reviewer_session_id"], s["pid"]) == ("idle", "b1", "r1", None)
     assert sorted(p.name for p in (design.dir / "tasks").iterdir()) == ["round-001.json"]
+
+
+def test_the_reviewer_is_given_the_comment_and_the_plan_before(design):
+    tasks_design(design)
+    design.write_round("tasks", {"p": 0, "review": None})
+    design.save_changes("tasks", {"layout": "flat", "comment": "split T1"})
+    call = two_agents([{"p": 1}], [verdict("good")])
+    assert go(design, call, "tasks") == 2
+    b, r = call.calls[0]["v"], call.calls[1]["v"]
+    assert b["Review"] == r["Review"] == str(design.dir / "tasks" / "review-001.json")
+    assert r["Plan before"] == b["Last round"] == str(design.dir / "tasks" / "round-001.json")
 
 
 def test_a_good_first_verdict_is_one_call_each(design):
@@ -163,13 +175,23 @@ def test_a_good_first_verdict_is_one_call_each(design):
     assert [c["session_id"] for c in call.calls[2:]] == ["b1", "r1"]
 
 
-@pytest.mark.parametrize("bad", [None, "not json", "[1]", json.dumps({"verdict": "maybe"})])
+@pytest.mark.parametrize("bad", [None, "not json", "[1]", json.dumps({"verdict": "maybe"}),
+                                 json.dumps({"verdict": "fix", "decisions": "all"}), json.dumps({"verdict": "fix", "plan_faults": ["T1"]}),
+                                 json.dumps({"verdict": "good", "summary": 5})])
 def test_a_broken_verdict_stores_the_plan_without_review(design, bad):
     tasks_design(design)
     assert go(design, two_agents([{"p": 1}], [bad]), "tasks") == 1
     assert design.read_round("tasks", 1) == {"p": 1, "review": None}
     assert design.state()["steps"]["tasks"]["status"] == "idle"
     assert any("no usable verdict" in l["text"] for l in design.read_log())
+
+
+def test_a_fix_that_cannot_be_read_keeps_the_plan_the_reviewer_read(design):
+    tasks_design(design)
+    assert go(design, two_agents([{"p": 1}, [1]], [verdict("fix")]), "tasks") == 1
+    assert design.read_round("tasks", 1) == {"p": 1, "review": verdict("fix") | {"passes": 1}}
+    assert design.state()["steps"]["tasks"]["status"] == "idle" and not (design.dir / "tasks" / "incoming.json").exists()
+    assert any("could not be read" in l["text"] for l in design.read_log())
 
 
 def test_stop_during_the_reviewer_leaves_the_step_stopped(design):

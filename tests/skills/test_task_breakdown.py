@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from design_companion import rounds, runner
 from design_companion.rounds import build_instruction
 
 from skill_helpers import accepted_map, call, new_design, write_review
@@ -67,14 +68,17 @@ def test_waves_review_and_flat(setup, tmp_path):
     assert plan_tasks == {(t["place"]["wave"], t["place"]["part"], t["place"]["n"]) for t in one["tasks"]}
 
     # round 2, a comment on one task
-    target = next(t for t in one["tasks"] if "import-empty-title" in covered(t))
+    # a task that builds the rule, not one of the test tasks: splitting a test task is a different ask
+    target = next(t for t in one["tasks"] if "import-empty-title" in covered(t) and "test" not in t["title"].lower())
     d.write_round("tasks", one)
+    d.update_state(step="tasks")  # the product's own flow: builder with the comment, the reviewer, the builder again on "fix"
+    rounds._set(d, "tasks", session_id=a.session_id)
     write_review(design / "tasks" / "review-001.json", "waves",
-                 f"Task {target['id']} ({target['title']}): split it into two tasks, one for the rule itself "
-                 "and one for its own tests. Leave everything else as it is.")
-    b = call(p, build_instruction(d, "tasks"), a.session_id)
-    assert not b.is_error, b.result
-    two = hand_in(design)
+                 f"Task {target['id']} ({target['title']}): split it into two tasks, each with a "
+                 "part of its work. Leave everything else as it is.")
+    assert rounds.run_round(p, "bulk", "tasks", model=runner.OPUS) == 2
+    two = d.read_round("tasks", 2)
+    print("REVIEW PASSES:", two["review"] and two["review"]["passes"], "VERDICT:", two["review"] and two["review"]["verdict"])
     check_tasks(two, ids)
     assert len(two["tasks"]) > len(one["tasks"])
     assert sum("import-empty-title" in covered(t) for t in two["tasks"]) >= 2
