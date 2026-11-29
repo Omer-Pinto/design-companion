@@ -1,3 +1,6 @@
 .DS_Store
 .devflow-visual/
 .claude/settings.json
+.venv/
+__pycache__/
+.pytest_cache/
