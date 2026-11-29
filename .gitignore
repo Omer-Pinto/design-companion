@@ -4,3 +4,4 @@
 .venv/
 __pycache__/
 .pytest_cache/
+scripts/proof_headless_findings.json
