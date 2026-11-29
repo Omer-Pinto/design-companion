@@ -163,8 +163,12 @@ class Design:
             raise StoreError(f"round {n} of step {step} was already answered")
         if changes.exists():
             os.replace(changes, review)  # one step: a crash cannot leave the marks to go out twice
-        else:
+        elif step == "tasks":
             _write(review, {})
+        else:  # nothing was marked: still a whole reply, the merge program needs its fields
+            last = self.read_round(step, n)
+            _write(review, {"map_id": last.get("map_id") or self.dir.name, "round": n, "sent_by": "human",
+                            "settings": last.get("settings") or {"agent_runway": 3}, "restored_from": None, "zones": [], "decisions": []})
         return n
 
     def restore(self, step: str, n: int, note: str) -> int:

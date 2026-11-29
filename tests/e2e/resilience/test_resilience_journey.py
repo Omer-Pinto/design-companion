@@ -107,9 +107,7 @@ def test_running_view_stop_strip_back_and_nothing_outside_the_design_folder(site
     m = st["steps"]["map"]
     assert m["session_id"] is None and m["status"] == "idle" and m["base_round"] == 2 and m["accepted"] is False, f"phase 5: {m}"
     assert (ddir / "map" / "round-001.json").exists() and (ddir / "map" / "round-002.json").exists()  # old rounds stay on disk
-    # a comment first: a round sent with no change at all gets an empty review that the merge program refuses (reported as a fault of the application)
-    comment(page, "Keep the zones as they are; only say in each description what it leaves out.")
-    page.click("#run")  # a zones round on the reopened session
+    page.click("#run")  # a zones round on the reopened session, with nothing marked: the review is still a whole reply
     page.wait_for_selector("#running #stop")
     s = wait_not_running(site, project, DESIGN, ZONES_WAIT)
     assert s["state"] == "idle" and s["latest_round"]["zones"] == 2, f"phase 5: {s}"

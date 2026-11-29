@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from design_companion import store
+from design_companion.model.reply import Reply
 from design_companion.store import Design, StoreError, list_designs
 
 
@@ -113,9 +114,14 @@ def test_send_moves_the_marks_in_one_step_and_empty_marks_make_an_empty_review(t
     d.save_changes("map", {"x": 1})
     assert d.send("map") == 1
     assert d.read_review("map", 1) == {"x": 1} and not (d.dir / "map" / "changes.json").exists()
-    d.write_round("map", {"round": 2})
-    d.send("map")
-    assert d.read_review("map", 2) == {}
+    d.write_round("map", {"round": 2, "map_id": "m", "settings": {"agent_runway": 4}})
+    d.send("map")  # nothing marked: still a whole reply, which the merge program can read
+    assert d.read_review("map", 2) == {"map_id": "m", "round": 2, "sent_by": "human", "settings": {"agent_runway": 4}, "restored_from": None,
+                                       "zones": [], "decisions": []}
+    Reply.model_validate(d.read_review("map", 2))
+    d.write_round("tasks", {"p": 1})
+    d.send("tasks")
+    assert d.read_review("tasks", 1) == {}
 
 
 def test_stale_fault_file_does_not_stick_to_a_good_round(tmp_path):

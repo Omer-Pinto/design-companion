@@ -22,7 +22,7 @@ async function call(method, path, body) {
 const D = `/designs/${enc(design || "")}`;
 function toast(msg) { const t = $("toast") || document.body.appendChild(h("div", { id: "toast", class: "bad", style: "position:fixed;bottom:8px;left:12px" })); t.textContent = msg; }
 
-let state, status, seen = "", logLines = [];
+let state, status, seen = "", logLines = [], shown = null; // shown: the session id the top bar was last drawn with
 let goodMap = true; // false only on the map step with no round that passed its checks
 let saving = Promise.resolve();
 const DEFAULT_SETTINGS = { agent_runway: 3 }; // the map's default runway, used when no round exists yet
@@ -61,6 +61,7 @@ async function first() {
 const copyBtn = (cmd) => h("button", { class: "copy", text: "Copy", onclick: () => navigator.clipboard?.writeText(cmd).catch(() => {}) });
 
 function strip() {
+  shown = status.session_id;
   const el = $("strip"), cur = state.step, i = ORDER.indexOf(cur);
   const idea = h("span", { class: "step past", text: "Idea" });
   const steps = h("div", { class: "steps" }, idea, STEPS.map(([k, label]) => h("span", { class: `step ${k === cur ? "now" : ORDER.indexOf(k) < i ? "past" : ""}`, "data-step": k, text: label })));
@@ -289,6 +290,7 @@ async function refresh(force) {
     strip();
     await render();
   } else if (status.state === "running") {
+    if (status.session_id !== shown) strip();  // the session names itself a moment after the round starts
     $("elapsed").textContent = elapsed(status);
     $("live").textContent = status.live_line || "";
   }
