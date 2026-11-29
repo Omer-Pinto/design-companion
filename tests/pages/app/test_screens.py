@@ -427,10 +427,13 @@ def test_the_tasks_screen_shows_the_reviewers_verdict_in_plain_lines(page, serve
     text = page.inner_text("#verdict")
     assert "round 1" in text and "Two decisions are not covered" in text
     section = lambda title: page.locator(f'#verdict .v-list:has(b:text-is("{title}"))').inner_text()  # noqa: E731
-    assert "api-rate" in section("Not covered") and "db-cache" in section("Not covered") and "email-bounce" not in section("Not covered")
-    assert "email-bounce" in section("Covered in part")
+    assert "null" not in text  # an empty list leaves nothing on the screen
+    # a decision is named by its zone and its own sentence; one the map does not have keeps its id
+    rate = "API: A team may create at most 100 invitations per hour."
+    assert rate in section("Not covered") and "db-cache" in section("Not covered") and "api-rate" not in section("Not covered")
+    assert len(page.locator('#verdict .v-list:has(b:text-is("Covered in part")) li').all()) == 1
     claims = section("The plan claims more than it does")
-    assert "api-rate" in claims and "email-bounce" in claims and "sec-token" not in claims
+    assert rate in claims and "the reviewer finds none" in claims
     assert "T4" in section("The plan's faults") and "Move T4 after T2." in section("The plan's faults")
     assert "T7 now covers import-report in full." in section("Already fixed")
     assert "2 times" in page.inner_text("#v-passes")

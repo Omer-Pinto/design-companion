@@ -193,7 +193,7 @@ async function tasks() {
     const r = await call("GET", `${D}/steps/tasks/rounds/${i}`);
     if (!r.failed) { n = i; round = r.content; break; }
   }
-  if (round) box.append(verdict(n, round.review));
+  if (round) box.append(verdict(n, round.review, await decisionNames()));
   const saved = await call("GET", `${D}/steps/tasks/changes`);
   const ch = { layout: saved.layout || "waves", comment: saved.comment || "" };
   const save = () => (saving = call("PUT", `${D}/steps/tasks/changes`, ch).catch(() => {}));
@@ -204,19 +204,30 @@ async function tasks() {
   if (state.steps.tasks.has_result) box.append(resultLink("tasks", "Task breakdown result"));
   return lock(box);
 }
-function verdict(n, v) {
+// A decision is shown by its zone and its own sentence, as on the map; its id only when the map does not have it.
+async function decisionNames() {
+  for (const i of [...state.steps.map.rounds].reverse()) {
+    const r = await call("GET", `${D}/steps/map/rounds/${i}`);
+    if (r.failed) continue;
+    const zone = Object.fromEntries((r.content.zones || []).map((z) => [z.id, z.title]));
+    return Object.fromEntries((r.content.decisions || []).map((d) => [d.id, `${zone[d.zone] || d.zone}: ${d.statement}`]));
+  }
+  return {};
+}
+function verdict(n, v, names = {}) {
+  const name = (x) => names[x.decision] || x.decision;
   const list = (title, items) => items.length ? h("div", { class: "v-list" }, h("b", { text: title }), h("ul", {}, items.map((t) => h("li", { text: t })))) : null;
-  const dec = (f) => (v.decisions || []).filter(f), note = (x) => (x.note ? `: ${x.note}` : "");
+  const dec = (f) => (v.decisions || []).filter(f), note = (x) => (x.note ? ` ${x.note}` : "");
   const box = h("div", { id: "verdict", class: "stack" }, h("h3", { text: `The reviewer's verdict on round ${n}` }));
   if (!v) box.append(h("p", { id: "no-review", class: "bad", text: "The review of this round is missing." }));
-  else box.append(
+  else box.append(...[
     h("p", { id: "v-summary" }, h("b", { class: v.verdict === "good" ? "ok" : "bad", text: v.verdict === "good" ? "Good. " : "Asks for fixes. " }), v.summary || ""),
-    list("Not covered", dec((x) => x.found === "none").map((x) => x.decision + note(x))),
-    list("Covered in part", dec((x) => x.found === "part").map((x) => x.decision + note(x))),
-    list("The plan claims more than it does", dec((x) => x.claimed !== x.found).map((x) => `${x.decision}: the plan says ${x.claimed}, the reviewer finds ${x.found}`)),
+    list("Not covered", dec((x) => x.found === "none").map((x) => name(x) + note(x))),
+    list("Covered in part", dec((x) => x.found === "part").map((x) => name(x) + note(x))),
+    list("The plan claims more than it does", dec((x) => x.claimed !== x.found).map((x) => `${name(x)} The plan says ${x.claimed}, the reviewer finds ${x.found}.`)),
     list("The plan's faults", (v.plan_faults || []).map((f) => `${f.where}: ${f.fault} Fix: ${f.fix}`)),
     list("Already fixed", v.fixed || []),
-    h("p", { id: "v-passes", class: "muted", text: v.passes ? `Fixes went back by themselves ${v.passes} time${v.passes > 1 ? "s" : ""}.` : "No fixes went back by themselves." }));
+    h("p", { id: "v-passes", class: "muted", text: v.passes ? `Fixes went back by themselves ${v.passes} time${v.passes > 1 ? "s" : ""}.` : "No fixes went back by themselves." })].filter(Boolean));
   box.append(h("div", {}, h("a", { id: "plan-link", href: `/result-pages/${enc(design)}/tasks.html?project=${enc(project)}&round=latest`, target: "_blank", text: "Read the whole plan" })));
   return box;
 }
