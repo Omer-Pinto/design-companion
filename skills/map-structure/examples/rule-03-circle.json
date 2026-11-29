@@ -1,0 +1,68 @@
+{
+  "map_id": "notes-import",
+  "title": "Notes import",
+  "phase": "design",
+  "round": 2,
+  "sent_by": "agents",
+  "settings": {
+    "agent_runway": 3,
+    "max_new_per_round": 6,
+    "expand_zones": null
+  },
+  "restored_from": null,
+  "report": {
+    "summary": "A small example.",
+    "progress": "Settling: one decision is open.",
+    "zones": []
+  },
+  "zones": [
+    {
+      "id": "api",
+      "title": "Api",
+      "summary": "One line.",
+      "state": "in_process"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "api-a",
+      "zone": "api",
+      "kind": "ordinary",
+      "title": "Api A",
+      "statement": "Statement of api-a.",
+      "details": "",
+      "depends_on": [
+        "api-b"
+      ],
+      "depends_why": {},
+      "status": "approved",
+      "options": [],
+      "recommended": null,
+      "from_agents": {
+        "change": null,
+        "change_note": "",
+        "reply": ""
+      }
+    },
+    {
+      "id": "api-b",
+      "zone": "api",
+      "kind": "ordinary",
+      "title": "Api B",
+      "statement": "Statement of api-b.",
+      "details": "",
+      "depends_on": [
+        "api-a"
+      ],
+      "depends_why": {},
+      "status": "approved",
+      "options": [],
+      "recommended": null,
+      "from_agents": {
+        "change": null,
+        "change_note": "",
+        "reply": ""
+      }
+    }
+  ]
+}

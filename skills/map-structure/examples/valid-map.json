@@ -1,0 +1,106 @@
+{
+  "map_id": "notes-import",
+  "title": "Notes import",
+  "phase": "design",
+  "round": 2,
+  "sent_by": "agents",
+  "settings": {
+    "agent_runway": 3,
+    "max_new_per_round": 6,
+    "expand_zones": null
+  },
+  "restored_from": null,
+  "report": {
+    "summary": "s",
+    "progress": null,
+    "zones": [
+      {
+        "zone": "api",
+        "summary": "What happened here.",
+        "added": [
+          "api-bad-rows"
+        ],
+        "changed": [],
+        "back_for_approval": [],
+        "removed": []
+      }
+    ]
+  },
+  "zones": [
+    {
+      "id": "api",
+      "title": "Api",
+      "summary": "One line.",
+      "state": "in_process"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "api-format",
+      "zone": "api",
+      "kind": "pivotal",
+      "title": "Api Format",
+      "statement": "Statement of api-format.",
+      "details": "",
+      "depends_on": [],
+      "depends_why": {},
+      "status": "approved",
+      "options": [],
+      "recommended": null,
+      "from_agents": {
+        "change": null,
+        "change_note": "",
+        "reply": ""
+      }
+    },
+    {
+      "id": "api-bad-rows",
+      "zone": "api",
+      "kind": "ordinary",
+      "title": "Api Bad Rows",
+      "statement": "Statement of api-bad-rows.",
+      "details": "",
+      "depends_on": [
+        "api-format"
+      ],
+      "depends_why": {
+        "api-format": "Rows are read in that format."
+      },
+      "status": "fork",
+      "options": [
+        {
+          "id": "o1",
+          "text": "One."
+        },
+        {
+          "id": "o2",
+          "text": "Two."
+        }
+      ],
+      "recommended": "o1",
+      "from_agents": {
+        "change": null,
+        "change_note": "",
+        "reply": ""
+      }
+    },
+    {
+      "id": "api-ui",
+      "zone": "api",
+      "kind": "prototype",
+      "title": "Api Ui",
+      "statement": "Statement of api-ui.",
+      "details": "",
+      "depends_on": [],
+      "depends_why": {},
+      "status": "pending",
+      "options": [],
+      "recommended": null,
+      "from_agents": {
+        "change": null,
+        "change_note": "",
+        "reply": ""
+      }
+    }
+  ]
+}

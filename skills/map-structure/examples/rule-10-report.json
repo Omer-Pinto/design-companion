@@ -1,0 +1,57 @@
+{
+  "map_id": "notes-import",
+  "title": "Notes import",
+  "phase": "design",
+  "round": 2,
+  "sent_by": "agents",
+  "settings": {
+    "agent_runway": 3,
+    "max_new_per_round": 6,
+    "expand_zones": null
+  },
+  "restored_from": null,
+  "report": {
+    "summary": "s",
+    "progress": null,
+    "zones": [
+      {
+        "zone": "api",
+        "summary": "What happened here.",
+        "added": [
+          "api-nope"
+        ],
+        "changed": [],
+        "back_for_approval": [],
+        "removed": []
+      }
+    ]
+  },
+  "zones": [
+    {
+      "id": "api",
+      "title": "Api",
+      "summary": "One line.",
+      "state": "in_process"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "api-a",
+      "zone": "api",
+      "kind": "ordinary",
+      "title": "Api A",
+      "statement": "Statement of api-a.",
+      "details": "",
+      "depends_on": [],
+      "depends_why": {},
+      "status": "approved",
+      "options": [],
+      "recommended": null,
+      "from_agents": {
+        "change": null,
+        "change_note": "",
+        "reply": ""
+      }
+    }
+  ]
+}
