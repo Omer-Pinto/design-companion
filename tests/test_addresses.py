@@ -1,0 +1,95 @@
+"""Every address of the contract answers with the shape the contract names.
+
+Called through the server's web address, as the pages call it.
+"""
+import pytest
+from fastapi.testclient import TestClient
+
+from design_companion.server.app import create_app
+from design_companion.server.contract import ROUTES, Refusal
+
+Q = {"project": "/tmp/some-project"}
+DESIGN = "team-invitations"  # the sample design: zones accepted, map open with 4 rounds
+MAP_CHANGES = {"map_id": DESIGN, "round": 4, "sent_by": "human", "settings": {}, "restored_from": None,
+               "zones": [], "decisions": [{"id": "sec-token", "mark": "approve", "choice": None, "comment": ""}]}
+
+# what each address needs to be called well: the step it is called on, its body,
+# and a call that must come first
+NEEDS = {
+    ("GET", "/api/project"): {"params": {"path": "/tmp"}},
+    ("POST", "/api/designs"): {"json": {"name": "Bulk import", "feature": "Import many notes."}},
+    ("PUT", "/api/designs/{design}/mode"): {"json": {"mode": "basic"}},
+    ("POST", "/api/designs/{design}/steps/{step}/rounds/{n}/restore"): {"json": {"note": "back to round 2"}},
+    ("PUT", "/api/designs/{design}/steps/{step}/changes"): {"json": MAP_CHANGES},
+    ("POST", "/api/designs/{design}/steps/{step}/stop"): {"first": "/steps/map/run"},
+    ("POST", "/api/designs/{design}/steps/{step}/reopen"): {"step": "zones"},
+}
+
+
+@pytest.fixture
+def client():
+    return TestClient(create_app())
+
+
+def address(path: str, step: str = "map") -> str:
+    return path.format(design=DESIGN, step=step, n=2)
+
+
+@pytest.mark.parametrize("method,path,takes,answers,what", ROUTES, ids=[f"{m} {p}" for m, p, *_ in ROUTES])
+def test_address_answers_with_its_shape(client, method, path, takes, answers, what):
+    needs = NEEDS.get((method, path), {})
+    assert (takes is None) == ("json" not in needs), "the contract and this test disagree on the body"
+    if "first" in needs:
+        assert client.post(f"/api/designs/{DESIGN}{needs['first']}", params=Q).status_code == 200
+    reply = client.request(method, address(path, needs.get("step", "map")),
+                           params=needs.get("params", Q), json=needs.get("json"))
+    assert reply.status_code == 200, reply.text
+    if answers is dict:
+        assert isinstance(reply.json(), dict)
+    else:
+        # the answer has exactly the fields of the contract's shape, with the right types
+        assert reply.json().keys() == answers.model_fields.keys()
+        answers.model_validate(reply.json(), strict=True)
+
+
+def test_no_address_outside_the_contract_and_none_missing(client):
+    served = {(m, r.path) for r in client.app.routes if r.path.startswith("/api") for m in r.methods}
+    assert served == {(m, p) for m, p, *_ in ROUTES}
+
+
+@pytest.mark.parametrize("method,url,code", [
+    ("GET", "/api/nope", 404),
+    ("GET", f"/api/designs/no-such-design/state?project=/tmp", 404),
+    ("GET", f"/api/designs/{DESIGN}/state", 422),  # the project folder is not named
+    ("GET", f"/api/designs/{DESIGN}/steps/map/rounds/99?project=/tmp", 404),
+    ("POST", f"/api/designs/{DESIGN}/steps/map/stop?project=/tmp", 409),  # nothing is running
+    ("DELETE", f"/api/designs/{DESIGN}/state?project=/tmp", 405),
+])
+def test_a_refusal_has_the_refusal_shape(client, method, url, code):
+    reply = client.request(method, url)
+    assert reply.status_code == code
+    assert reply.json().keys() == Refusal.model_fields.keys()
+    Refusal.model_validate(reply.json(), strict=True)
+
+
+def test_run_round_twice_is_refused_and_marking_is_off_while_running(client):
+    run = f"/api/designs/{DESIGN}/steps/map/run"
+    assert client.post(run, params=Q).json()["state"] == "running"
+    assert client.post(run, params=Q).status_code == 409
+    assert client.put(f"/api/designs/{DESIGN}/steps/map/changes", params=Q, json=MAP_CHANGES).status_code == 409
+
+
+def test_saved_changes_are_found_again_and_old_round_changes_are_refused(client):
+    url = f"/api/designs/{DESIGN}/steps/map/changes"
+    saved = client.put(url, params=Q, json=MAP_CHANGES)
+    assert saved.status_code == 200 and saved.json() == MAP_CHANGES
+    assert client.get(url, params=Q).json() == MAP_CHANGES
+    assert client.put(url, params=Q, json={**MAP_CHANGES, "round": 3}).status_code == 409
+
+
+def test_the_map_page_loads_from_the_server(client):
+    page = client.get("/map/")
+    assert page.status_code == 200 and "<script src=\"data.js\">" in page.text
+    for name in ("data.js", "rounds.js", "why-small.js", "data-large.js", "sky.js"):
+        assert client.get(f"/map/{name}").status_code == 200
+    assert client.get("/", follow_redirects=False).headers["location"] == "/map/"
