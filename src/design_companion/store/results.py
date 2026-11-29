@@ -44,6 +44,20 @@ def _map_page(m: dict) -> str:
     return html.replace("</head>", "<style>#pad,#undo,#save,#draft{display:none!important}</style>\n</head>", 1)
 
 
+def _review_html(r: dict | None, name) -> str:
+    """The reviewer's verdict, at the top of the page; a round without one shows nothing."""
+    if not r:
+        return ""
+    found = lambda x: x.get("claimed") != x.get("found") or x.get("note")
+    ds = "".join(f'<li data-decision="{esc(str(x.get("decision")))}">{name(x.get("decision", ""))}: the plan says {esc(str(x.get("claimed")))}, the reviewer found {esc(str(x.get("found")))}. {esc(x.get("note") or "")}</li>'
+                 for x in r.get("decisions") or [] if found(x))
+    fs = "".join(f'<li><code>{esc(str(x.get("where")))}</code> {esc(str(x.get("fault")))} <span class="muted">{esc(x.get("fix") or "")}</span></li>' for x in r.get("plan_faults") or [])
+    head = "The reviewer finds the plan good" if r.get("verdict") == "good" else "The reviewer asks for fixes"
+    return (f'<div class="review" data-verdict="{esc(str(r.get("verdict")))}"><h2>{head}</h2><p>{esc(r.get("summary") or "")}</p>'
+            + (f'<h3>Decisions the plan does not cover as it says</h3><ul>{ds}</ul>' if ds else "")
+            + (f'<h3>Faults in the plan</h3><ul>{fs}</ul>' if fs else "") + "</div>")
+
+
 def _tasks_page(m: dict, t: dict) -> str:
     titles = {d["id"]: d["title"] for d in m["decisions"]}
     name = lambda i: f"{esc(titles.get(i, i))} <code>{esc(i)}</code>"
@@ -61,7 +75,7 @@ def _tasks_page(m: dict, t: dict) -> str:
         summary = f'<p>{esc(k["summary"])}</p>' if k.get("summary") else ""
         return f'<div class="task" data-task="{esc(k["id"])}"><h4>{esc(k["id"])}: {esc(k["title"])}</h4>{summary}<p>{esc(k["target"])}</p>{files}<ul class="covers">{lines or "<li class=muted>covers no decision</li>"}</ul>{wait}</div>'
 
-    body, printed = "", set()
+    body, printed = _review_html(t.get("review"), name), set()
     if missing:
         body += '<h2>No task covers these decisions</h2>' + "".join(
             f'<div class="uncovered" data-decision="{esc(i)}">{name(i)}<br><span class="muted">{esc(why.get(i, "No task covers it."))}</span></div>' for i in missing)

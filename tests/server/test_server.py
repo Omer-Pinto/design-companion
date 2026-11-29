@@ -191,3 +191,13 @@ def test_accept_with_a_page_that_cannot_be_built_leaves_the_step_open(client, pr
     r = client.post(base + "/tasks/accept", params=q(project))
     assert r.status_code == 409 and "result page cannot be built" in r.json()["error"]
     assert d.state()["step"] == "tasks" and not d.state()["steps"]["tasks"].get("accepted")
+
+
+def test_the_log_link_answers_the_lines_oldest_first(client, project):
+    design = on_zones(client, project)
+    assert client.get(f"/api/designs/{design}/log", params=q(project)).json() == {"lines": []}
+    d = Design(project, design)
+    d.log("zones", "Zones round 1 started")
+    d.log(None, "second")
+    lines = client.get(f"/api/designs/{design}/log", params=q(project)).json()["lines"]
+    assert [(l["step"], l["text"]) for l in lines] == [("zones", "Zones round 1 started"), (None, "second")] and lines[0]["at"]

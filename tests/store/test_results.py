@@ -95,3 +95,18 @@ def test_a_title_holding_the_body_marker_is_not_filled_twice(design):
     design.write_round("tasks", breakdown())
     html = write_page(design, "tasks").read_text()
     assert html.count("T1: Read the file") == 1 and "x {{body}} y" in html
+
+
+def test_the_task_page_shows_the_reviewers_verdict_at_the_top_escaped(design):
+    design.write_round("map", VALID_MAP)
+    review = {"verdict": "fix", "summary": "Not <b>yet</b>.", "passes": 2, "fixed": [],
+              "decisions": [{"decision": "api-format", "claimed": "full", "found": "full", "note": ""},
+                            {"decision": "api-bad-rows", "claimed": "full", "found": "part", "note": "No <i>count</i>."}],
+              "plan_faults": [{"where": "T2", "fault": "Runs <early>.", "fix": "Move it."}]}
+    design.write_round("tasks", breakdown() | {"review": review})
+    html = write_page(design, "tasks").read_text()
+    assert html.index('class="review"') < html.index("No task covers these decisions")
+    assert "Not &lt;b&gt;yet&lt;/b&gt;." in html and "No &lt;i&gt;count&lt;/i&gt;." in html and "Runs &lt;early&gt;." in html
+    assert html.count("the reviewer found") == 1  # the agreeing decision is left out
+    design.write_round("tasks", breakdown() | {"review": None})
+    assert 'class="review"' not in write_page(design, "tasks").read_text()

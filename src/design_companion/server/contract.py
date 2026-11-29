@@ -96,6 +96,16 @@ class StepResult(BaseModel):
     url: str | None  # the result page of an accepted step, or null
 
 
+class LogLine(BaseModel):
+    at: str  # ISO time
+    step: Step | None
+    text: str  # one plain sentence
+
+
+class Log(BaseModel):
+    lines: list[LogLine]  # oldest first
+
+
 D = "/api/designs/{design}"
 S = D + "/steps/{step}"
 
@@ -107,6 +117,7 @@ ROUTES: list[tuple[str, str, type | None, type, str]] = [
     ("GET", D + "/state", None, DesignState, "where the design stands"),
     ("PUT", D + "/mode", ModeChoice, DesignState, "pick the running mode"),
     ("GET", D + "/status", None, LiveStatus, "live status, polled"),
+    ("GET", D + "/log", None, Log, "the design's log, oldest first"),
     ("GET", S + "/rounds/{n}", None, Round, "one round as it arrived"),
     ("POST", S + "/rounds/{n}/restore", Restore, Round, "bring an old round back as the latest"),
     ("GET", S + "/changes", None, dict, "the human's current changes (ChangesJson)"),

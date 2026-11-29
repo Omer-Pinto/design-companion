@@ -7,6 +7,7 @@ The agreement with the workers is skills/CONTRACT.md. The state of a step lives 
   base_round    rounds with a number up to this belong to an older session of the step (a reset); never deleted
   stop_requested  the human stopped the call: survives a server restart
   recovered     recovery already ran this round again once
+  reviewer_session_id  tasks only: the reviewer's own session (the builder's is session_id)
   error         why a call ended without a hand-in, when Claude Code said so
 """
 import json
@@ -22,7 +23,7 @@ from pathlib import Path
 from design_companion import runner
 from design_companion.model.check import load
 from design_companion.model.compare import compare_rounds
-from design_companion.store import STEPS, Design, list_designs
+from design_companion.store import NAMES, STEPS, Design, list_designs
 
 RETURNS = 2  # F5: a round that fails the checks goes back this many times
 NEXT = {"zones": "map", "map": "tasks", "tasks": "done"}
@@ -53,8 +54,21 @@ def last_good(d: Design, step: str) -> int | None:
     return next((n for n in reversed(step_rounds(d, step)) if not d.read_faults(step, n)), None)
 
 
+OPENING = (
+    "You are running with all permissions, so that nothing blocks you in a session with no terminal. "
+    "Use them only for this job: helping the owner reach a sound design, with real engineering depth and care for the small details. "
+    "Write only inside the design folder.",
+    "Do one round of a design. Load the skill named on the Skill line with the Skill tool before anything else, and follow it.",
+)
+
+
 def _round_path(d: Design, step: str, n: int) -> Path:
     return d.dir / step / f"round-{n:03d}.json"
+
+
+def _label(d: Design, step: str) -> str:
+    """'Map round 5': the round being written, for the log."""
+    return f"{NAMES[step]} round {max(d.rounds(step), default=0) + 1}"
 
 
 def _skill(step: str, first: bool) -> str:
@@ -79,10 +93,7 @@ def build_instruction(d: Design, step: str, *, review: Path | None = None,
         review = d.dir / step / f"review-{good:03d}.json"
     check, merge = _programs()
     lines = [
-        "You are running with all permissions, so that nothing blocks you in a session with no terminal. "
-        "Use them only for this job: helping the owner reach a sound design, with real engineering depth and care for the small details. "
-        "Write only inside the design folder.",
-        "Do one round of a design. Load the skill named on the Skill line with the Skill tool before anything else, and follow it.",
+        *OPENING,
         f"Skill: design-companion:{_skill(step, not good)}",
         f"Project: {d.dir.parents[1]}",
         f"Design folder: {d.dir}/",
@@ -99,6 +110,38 @@ def build_instruction(d: Design, step: str, *, review: Path | None = None,
     if mine and (faults := d.read_faults(step, mine[-1])):
         notes += ("The last round failed these checks; fix them in this round:", *(f"- {f}" for f in faults))
     return "\n".join(lines + list(notes))
+
+
+def reviewer_instruction(d: Design, plan: Path, last: Path | None) -> str:
+    """The reviewer's lines of skills/CONTRACT.md."""
+    start = last_good(d, "map")
+    return "\n".join([
+        *OPENING,
+        "Skill: design-companion:task-review",
+        f"Project: {d.dir.parents[1]}",
+        f"Design folder: {d.dir}/",
+        f"Start from: {_round_path(d, 'map', start) if start else 'none'}",
+        f"Plan: {plan}",
+        f"Last verdict: {last or 'none'}",
+        f"Hand in: {d.dir / 'tasks' / 'verdict.json'}",
+    ])
+
+
+def _read_verdict(path: Path) -> dict | None:
+    try:
+        v = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return v if isinstance(v, dict) and v.get("verdict") in ("good", "fix") else None
+
+
+def _found(v: dict) -> str:
+    """The log's words for what the reviewer found."""
+    if v["verdict"] == "good":
+        return "The reviewer finds the plan good"
+    ds = [x for x in v.get("decisions") or [] if isinstance(x, dict) and (x.get("claimed") != x.get("found") or x.get("note"))]
+    fs = v.get("plan_faults") or []
+    return f"The reviewer asks for fixes: {len(ds)} decision{'' if len(ds) == 1 else 's'}, {len(fs)} plan fault{'' if len(fs) == 1 else 's'}"
 
 
 def _faults_of(d: Design, step: str, path: Path) -> tuple[dict, list[str]]:
@@ -130,6 +173,9 @@ def _publish(d: Design, step: str, content: dict, faults: list[str], session_id:
     first = last_good(d, step) is None
     n = d.write_round(step, content, faults)
     hand_in.unlink(missing_ok=True)
+    for name in ("verdict.json", "verdict-last.json"):
+        (d.dir / step / name).unlink(missing_ok=True)
+    d.log(step, f"{NAMES[step]} round {n} is shown as failed" if faults else f"{NAMES[step]} round {n} arrived")
     notes = d.dir / step / "first-notes.json"
     if first and not faults and notes.exists():  # kept beside the round it went with, like a review; a failed round keeps them for the retry
         os.replace(notes, d.dir / step / f"first-notes-{n:03d}.json")
@@ -148,32 +194,78 @@ def _run(d: Design, step: str, *, plugin: Path, model: str, extra: str, notes: t
             os.replace(changes, notes_file)
         review = notes_file if notes_file.exists() else None
     hand_in = d.dir / step / "incoming.json"
+    verdicts = [d.dir / step / "verdict.json", d.dir / step / "verdict-last.json"]
+    for f in verdicts:  # leftovers of a run that was cut off
+        f.unlink(missing_ok=True)
     base = text = build_instruction(d, step, review=review, notes=notes) + (f"\n{extra}" if extra else "")
-    session = _get(d, step, "session_id")
+    tasks = step == "tasks"
 
     def started(pid: int) -> None:
         _set(d, step, pid=pid)
         if _get(d, step, "stop_requested"):  # the stop came before the number was stored
             runner.stop(pid)
 
+    def ask(text: str, key: str = "session_id", who: str = ""):
+        """One call, builder (the step's own session) or reviewer. `who` prefixes the live line on the tasks step."""
+        session = _get(d, step, key)
+        result = call(d.dir.parents[1], text, session_id=session, model=model, on_start=started, plugin=plugin,
+                      on_line=on_line and (lambda line: on_line(who + line)),
+                      on_session=lambda sid: _set(d, step, **{key: sid}))  # the page shows it while the round runs
+        _set(d, step, **{key: result.session_id or session}, pid=None)  # the call is over: a stop must not signal this number
+        return result
+
+    def stopped(result=None) -> None:
+        _set(d, step, status="stopped", recovered=False, error=result.result if result and result.is_error and not result.stopped else None)
+        d.log(step, f"{_label(d, step)} was stopped")
+
     for attempt in range(RETURNS + 1):
         hand_in.unlink(missing_ok=True)  # a leftover would be judged as this call's
         (d.dir / step / "open-work.json").unlink(missing_ok=True)
-        result = call(d.dir.parents[1], text, session_id=session, model=model, on_line=on_line, on_start=started,
-                      on_session=lambda sid: _set(d, step, session_id=sid), plugin=plugin)  # the page shows it while the round runs
-        session = result.session_id or session
-        _set(d, step, session_id=session, pid=None)  # the call is over: a stop must not signal this number
+        result = ask(text, who="Builder: " * tasks)
         if not hand_in.exists():  # a stopped call also ends with code 0: only the file counts
-            _set(d, step, status="stopped", recovered=False, error=result.result if result.is_error and not result.stopped else None)
+            stopped(result)
             return None
         content, faults = _faults_of(d, step, hand_in)
+        if tasks and not faults:
+            return _review(d, content, ask, stopped, base)
         if not faults or attempt == RETURNS:
-            return _publish(d, step, content, faults, session)
+            return _publish(d, step, content, faults, _get(d, step, "session_id"))
         if _get(d, step, "stop_requested"):
-            _set(d, step, status="stopped", recovered=False)
+            stopped()
             return None
+        d.log(step, f"{_label(d, step)} failed its checks and went back by itself ({attempt + 1} of {RETURNS})")
         text = base + "\n\nThe hand-in file was checked and has these faults. Fix them and write the hand-in file again:\n" + "\n".join(f"- {f}" for f in faults)
     raise AssertionError("unreachable")
+
+
+def _review(d: Design, plan: dict, ask: Callable, stopped: Callable, base: str) -> int | None:
+    """D5, D6: the reviewer reads the plan; fixes go back to the builder up to RETURNS times; then plan and last verdict are stored."""
+    hand_in, verdict, before = d.dir / "tasks" / "incoming.json", d.dir / "tasks" / "verdict.json", d.dir / "tasks" / "verdict-last.json"
+    passes, last = 0, None
+    while True:
+        d.log("tasks", "The reviewer started" if not passes else f"The reviewer started again (pass {passes + 1})")
+        if last:  # the reviewer's own words of the pass before stay readable beside the new ones
+            os.replace(verdict, before)
+        result = ask(reviewer_instruction(d, hand_in, before if last else None), "reviewer_session_id", "Reviewer: ")
+        if result.stopped or _get(d, "tasks", "stop_requested"):
+            stopped(result)
+            return None
+        last = _read_verdict(verdict)
+        if last is None:  # the human still gets the plan
+            d.log("tasks", "The reviewer left no usable verdict: the plan is shown without a review")
+            return _publish(d, "tasks", plan | {"review": None}, [], _get(d, "tasks", "session_id"))
+        d.log("tasks", _found(last))
+        if last["verdict"] == "good" or passes == RETURNS:
+            return _publish(d, "tasks", plan | {"review": last | {"passes": passes}}, [], _get(d, "tasks", "session_id"))
+        passes += 1
+        d.log("tasks", f"The fixes went back to the builder ({passes} of {RETURNS})")
+        result = ask(base + f"\nVerdict: {verdict}", who="Builder: ")
+        if not hand_in.exists() or _get(d, "tasks", "stop_requested"):
+            stopped(result)
+            return None
+        plan, faults = _faults_of(d, "tasks", hand_in)
+        if faults:
+            return _publish(d, "tasks", plan, faults, _get(d, "tasks", "session_id"))
 
 
 def run_round(project: Path, design_id: str, step: str, *, plugin: Path = runner.PLUGIN, model: str = runner.FABLE,
@@ -191,8 +283,11 @@ def run_round(project: Path, design_id: str, step: str, *, plugin: Path = runner
     with _lock:  # check and set in one hold: two Run Rounds cannot both start
         if _get(d, step, "status") == "running":
             raise RoundError("a round is already running")
+        again = _get(d, step, "status") == "stopped"
         _set(d, step, status="running", pid=None, started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
              faults=[], stop_requested=False, error=None, recovered=_cut_off)
+    if not _cut_off:  # recovery says it in its own words
+        d.log(step, f"{_label(d, step)} {'run again' if again else 'started'}")
     notes = ("You were cut off in the middle of this round. Do the round again from the Last round and the Review.",) if _cut_off else ()
     try:
         mine = step_rounds(d, step)
@@ -226,6 +321,7 @@ def accept(project: Path, design_id: str, step: str) -> None:
             raise RoundError("nothing to accept: the step has no good round")
         _set(d, step, accepted=True)
         d.update_state(step=NEXT[step])
+        d.log(step, f"{NAMES[step]} accepted")
 
 
 def reopen(project: Path, design_id: str, step: str) -> None:
@@ -240,11 +336,12 @@ def reopen(project: Path, design_id: str, step: str) -> None:
         _set(d, step, accepted=False)
         if after != "done":
             # its old rounds stay on disk; the new session's rounds are the ones numbered above this
-            _set(d, after, session_id=None, base_round=max(d.rounds(after), default=0), status="idle", faults=[],
+            _set(d, after, session_id=None, reviewer_session_id=None, base_round=max(d.rounds(after), default=0), status="idle", faults=[],
                  pid=None, accepted=False, recovered=False, stop_requested=False, error=None)
             (d.dir / after / "changes.json").unlink(missing_ok=True)
             (d.dir / after / "first-notes.json").unlink(missing_ok=True)
         d.update_state(step=step)
+        d.log(step, f"{NAMES[step]} reopened")
 
 
 def recover(project: Path, **run_kw) -> dict[str, str]:
@@ -261,20 +358,26 @@ def recover(project: Path, **run_kw) -> dict[str, str]:
             st = d.state()["steps"][step]
             if st["status"] != "running":
                 continue
+            label = _label(d, step)
+            pick = lambda how, label=label: d.log(step, f"The server picked {label} up after a restart: {how}")
             try:
                 if _serve(d, step):
                     how = "served"
+                    pick(how, label=f"{NAMES[step]} round {max(d.rounds(step))}")  # it is stored now
                 else:
                     waited = bool(st["pid"]) and runner.is_alive(st["pid"])
                     while waited and runner.is_alive(st["pid"]):
                         time.sleep(1)
                     if waited and _serve(d, step):
                         how = "waited"
+                        pick(how, label=f"{NAMES[step]} round {max(d.rounds(step))}")
                     elif _get(d, step, "stop_requested") or _get(d, step, "recovered"):
                         _set(d, step, status="stopped", pid=None, recovered=False)
                         how = "stopped"
+                        pick(how)
                     else:
                         how = "reran"
+                        pick("run again")
                         _set(d, step, status="idle")  # run_round refuses a running step
                         run_round(project, design_id, step, _cut_off=True, **run_kw)
             except Exception as e:  # one design's failure must not stop the others
@@ -290,15 +393,22 @@ def _serve(d: Design, step: str) -> bool:
         return False
     mine = step_rounds(d, step)
     try:  # the server died after storing this very round: close the state, store nothing again
-        same = bool(mine) and json.loads(hand_in.read_bytes()) == d.read_round(step, mine[-1])
+        stored = d.read_round(step, mine[-1]) if mine else None
+        if step == "tasks" and stored:
+            stored = {k: v for k, v in stored.items() if k != "review"}  # the plan was stored with its verdict
+        same = bool(mine) and json.loads(hand_in.read_bytes()) == stored
     except ValueError:
         same = False
     if same:
         hand_in.unlink()
+        (d.dir / step / "verdict.json").unlink(missing_ok=True)
+        (d.dir / step / "verdict-last.json").unlink(missing_ok=True)
         faults = d.read_faults(step, mine[-1])
         _set(d, step, status="failed" if faults else "idle", faults=faults, pid=None, recovered=False,
              stop_requested=False, error=None)
         return True
+    if step == "tasks":  # a plan with no stored round is not finished: it still needs its review, so the builder runs again
+        return False
     content, faults = _faults_of(d, step, hand_in)
     if faults:
         return False

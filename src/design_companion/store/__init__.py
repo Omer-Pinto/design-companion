@@ -2,6 +2,7 @@
 
 <project>/.design-companion/<design-id>/
     idea.txt            the idea, as typed
+    log.jsonl           the design's log, one JSON line per event
     state.json          title, mode, current step, and per step: session, status, faults, process
     analysis.json       the saved code analysis
     zones/ map/ tasks/  one folder per step:
@@ -16,6 +17,7 @@ import json
 import os
 import re
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 from design_companion.runner import DESIGN_DIR
@@ -23,7 +25,8 @@ from design_companion.runner import DESIGN_DIR
 STEPS = ("zones", "map", "tasks")
 # what a step's state may hold: the store's own, and the round engine's (see rounds/__init__.py)
 STEP_FIELDS = {"session_id", "status", "faults", "pid", "started_at",
-               "accepted", "base_round", "stop_requested", "recovered", "error"}
+               "accepted", "base_round", "stop_requested", "recovered", "error", "reviewer_session_id"}
+NAMES = {"zones": "Zones", "map": "Map", "tasks": "Task breakdown"}  # the log names a step in words
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
 
@@ -173,7 +176,20 @@ class Design:
             new_round["round"] = new
         self.write_round(step, new_round)
         (self._step_dir(step) / "changes.json").unlink(missing_ok=True)
+        self.log(step, f"{NAMES[step]} round {n} was brought back as round {new}")
         return new
+
+    # the design's log (F24): one JSON line per event, appended; the engine and the server's restore are the only writers
+    def log(self, step: str | None, text: str) -> None:
+        line = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "step": step, "text": text}
+        with open(self.dir / "log.jsonl", "a") as f:
+            f.write(json.dumps(line) + "\n")
+
+    def read_log(self) -> list[dict]:
+        try:
+            return [json.loads(l) for l in (self.dir / "log.jsonl").read_text().splitlines() if l.strip()]
+        except FileNotFoundError:
+            return []
 
     # code analysis
     def save_analysis(self, analysis: dict) -> None:

@@ -17,7 +17,7 @@ from starlette.exceptions import HTTPException as AnyHTTPException
 from design_companion import rounds
 from design_companion.store import STEPS, Design, StoreError, list_designs, results
 
-from .contract import (DesignList, DesignState, DesignSummary, LiveStatus, ModeChoice, NewDesign, ProjectInfo,
+from .contract import (DesignList, DesignState, DesignSummary, LiveStatus, Log, ModeChoice, NewDesign, ProjectInfo,
                        Restore, Round, Step, StepResult, StepState)
 from .skeleton import _check_contract
 
@@ -173,6 +173,10 @@ def create_app(**run_kw) -> FastAPI:
     @app.get("/api/designs/{design}/status")
     def get_status(d: Design = Depends(design_of)) -> LiveStatus:
         return status_of(d)
+
+    @app.get("/api/designs/{design}/log")
+    def get_log(d: Design = Depends(design_of)) -> Log:
+        return Log(lines=d.read_log())
 
     @app.get("/api/designs/{design}/steps/{step}/rounds/{n}")
     def get_round(step: Step, n: int, d: Design = Depends(design_of)) -> Round:
