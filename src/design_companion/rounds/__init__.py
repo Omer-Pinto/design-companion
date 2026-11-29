@@ -1,0 +1,263 @@
+"""The round engine: runs one round of a step with a worker, checks it, stores it, and keeps the state honest.
+
+The agreement with the workers is skills/CONTRACT.md. The state of a step lives in state.json (steps.<step>):
+  status        idle | running | failed | stopped   (the page's run state)
+  session_id, pid, started_at, faults               (as the store made them)
+  accepted      the human closed the step
+  base_round    rounds with a number up to this belong to an older session of the step (a reset); never deleted
+  stop_requested  the human stopped the call: survives a server restart
+  recovered     recovery already ran this round again once
+  error         why a call ended without a hand-in, when Claude Code said so
+"""
+import json
+import os
+import sys
+import threading
+import time
+from collections.abc import Callable
+from datetime import datetime, timezone
+from pathlib import Path
+
+from design_companion import runner
+from design_companion.model.check import load
+from design_companion.model.compare import compare_rounds
+from design_companion.store import STEPS, Design, list_designs
+
+SKILLS = Path(__file__).parents[3] / "skills"
+RETURNS = 2  # F5: a round that fails the checks goes back this many times
+NEXT = {"zones": "map", "map": "tasks", "tasks": "done"}
+_lock = threading.Lock()  # the run thread and the server's stop/accept both write state.json
+
+
+class RoundError(Exception):
+    """A refusal: not now (the server answers 409)."""
+
+
+def _set(d: Design, step: str, **fields) -> None:
+    with _lock:
+        steps = d.state()["steps"]
+        steps[step].update(fields)
+        d.update_state(steps=steps)
+
+
+def _get(d: Design, step: str, key: str, default=None):
+    return d.state()["steps"][step].get(key, default)
+
+
+def step_rounds(d: Design, step: str) -> list[int]:
+    """The rounds of the step's current session."""
+    base = _get(d, step, "base_round", 0)
+    return [n for n in d.rounds(step) if n > base]
+
+
+def _round_path(d: Design, step: str, n: int) -> Path:
+    return d.dir / step / f"round-{n:03d}.json"
+
+
+def _skill(step: str, first: bool) -> str:
+    return {"zones": "zones-planner", "tasks": "task-breakdown"}.get(step) or ("map-start" if first else "map-round")
+
+
+def build_instruction(d: Design, step: str, *, skills: Path = SKILLS, review: Path | None = None,
+                      notes: tuple[str, ...] = ()) -> str:
+    """The lines of skills/CONTRACT.md, in its order, then free text."""
+    mine = step_rounds(d, step)
+    last = _round_path(d, step, mine[-1]) if mine else None
+    before = {"map": "zones", "tasks": "map"}.get(step)
+    start = d.rounds(before)[-1:] if before else []
+    if last and review is None and (d.dir / step / f"review-{mine[-1]:03d}.json").exists():
+        review = d.dir / step / f"review-{mine[-1]:03d}.json"
+    check = f"{sys.executable} -m design_companion.model.check"
+    lines = [
+        "Do one round of a design. Read the Skill file first and follow it.",
+        f"Skill: {skills / _skill(step, not mine) / 'SKILL.md'}",
+        f"Project: {d.dir.parents[1]}",
+        f"Design folder: {d.dir}/",
+        f"Feature: {d.dir / 'idea.txt'}",
+        f"Round to write: {max(d.rounds(step), default=0) + 1}",
+        f"Last round: {last or 'none'}",
+        f"Review: {review or 'none'}",
+        f"Start from: {_round_path(d, before, start[0]) if start else 'none'}",
+        f"Hand in: {d.dir / step / 'incoming.json'}",
+        f"Open work: {d.dir / step / 'open-work.json'}",
+        f"Check: {check}",
+        f"Merge: {sys.executable} -m design_companion.merge",
+    ]
+    return "\n".join(lines + list(notes))
+
+
+def _faults_of(d: Design, step: str, path: Path) -> tuple[dict, list[str]]:
+    """The hand-in's content and its faults (none = good)."""
+    raw = path.read_text()
+    try:
+        content = json.loads(raw)
+    except json.JSONDecodeError as e:
+        return {"hand_in": raw}, [f"the hand-in file is not JSON: {e}"]
+    if not isinstance(content, dict):
+        return {"hand_in": content}, ["the hand-in file must be a JSON object"]
+    if step == "tasks":
+        return content, []
+    new, faults = load(str(path))
+    n = max(d.rounds(step), default=0) + 1
+    if new and new.round != n:
+        faults.append(f"round: is {new.round}, but the round to write is {n}")
+    mine = step_rounds(d, step)
+    if new and mine and not d.read_faults(step, mine[-1]):  # a failed last round is no base to compare with
+        last, _ = load(str(_round_path(d, step, mine[-1])))
+        if last:
+            faults += map(str, compare_rounds(last, new))
+    return content, faults
+
+
+def _publish(d: Design, step: str, content: dict, faults: list[str], session_id: str | None) -> int:
+    """Store the round, remove the hand-in file, close the running state."""
+    hand_in = d.dir / step / "incoming.json"
+    first = not step_rounds(d, step)
+    n = d.write_round(step, content, faults)
+    hand_in.unlink(missing_ok=True)
+    notes = d.dir / step / "first-notes.json"
+    if first and notes.exists():  # kept beside the round it went with, like a review
+        os.replace(notes, d.dir / step / f"first-notes-{n:03d}.json")
+    _set(d, step, status="failed" if faults else "idle", faults=faults, pid=None, session_id=session_id,
+         recovered=False, stop_requested=False, error=None)
+    return n
+
+
+def _run(d: Design, step: str, *, skills: Path, model: str, extra: str, notes: tuple[str, ...],
+         call: Callable, on_line: Callable[[str], None] | None) -> int | None:
+    """The calls of one round, until a round is stored (its number) or the worker ended with nothing (None)."""
+    review = None
+    if not step_rounds(d, step):  # nothing to answer yet: the human's first notes, if any, are the review
+        changes, notes_file = d.dir / step / "changes.json", d.dir / step / "first-notes.json"
+        if changes.exists() and not notes_file.exists():
+            os.replace(changes, notes_file)
+        review = notes_file if notes_file.exists() else None
+    hand_in = d.dir / step / "incoming.json"
+    base = text = build_instruction(d, step, skills=skills, review=review, notes=notes) + (f"\n{extra}" if extra else "")
+    session = _get(d, step, "session_id")
+    for attempt in range(RETURNS + 1):
+        hand_in.unlink(missing_ok=True)  # a leftover would be judged as this call's
+        (d.dir / step / "open-work.json").unlink(missing_ok=True)
+        result = call(d.dir.parents[1], text, session_id=session, model=model, on_line=on_line,
+                      on_start=lambda pid: _set(d, step, pid=pid))
+        session = result.session_id or session
+        _set(d, step, session_id=session)
+        if not hand_in.exists():  # a stopped call also ends with code 0: only the file counts
+            _set(d, step, status="stopped", pid=None, recovered=False, error=result.result if result.is_error and not result.stopped else None)
+            return None
+        content, faults = _faults_of(d, step, hand_in)
+        if not faults or attempt == RETURNS:
+            return _publish(d, step, content, faults, session)
+        text = base + "\n\nThe hand-in file was checked and has these faults. Fix them and write the hand-in file again:\n" + "\n".join(f"- {f}" for f in faults)
+    raise AssertionError("unreachable")
+
+
+def run_round(project: Path, design_id: str, step: str, *, skills: Path = SKILLS, model: str = runner.FABLE,
+              extra: str = "", call: Callable = runner.run, on_line: Callable[[str], None] | None = None,
+              _cut_off: bool = False) -> int | None:
+    """Run Run Round for a step; blocks until it ends (minutes). Returns the new round number, or None if stopped.
+
+    Sends the current changes as the review of the latest round (a stopped round reuses its review),
+    starts the step's worker or continues its session. `extra` is added to the worker's instruction.
+    `call` runs one call; it is runner.run unless a test hands in another.
+    """
+    d = Design(project, design_id)
+    if step not in STEPS or d.state()["step"] != step:
+        raise RoundError(f"{step} is not the step the design is on")
+    if _get(d, step, "status") == "running":
+        raise RoundError("a round is already running")
+    mine = step_rounds(d, step)
+    if mine and not (d.dir / step / f"review-{mine[-1]:03d}.json").exists():
+        d.send(step)
+    _set(d, step, status="running", pid=None, started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+         faults=[], stop_requested=False, error=None, recovered=_cut_off)
+    notes = ("You were cut off in the middle of this round. Do the round again from the Last round and the Review.",) if _cut_off else ()
+    try:
+        return _run(d, step, skills=skills, model=model, extra=extra, notes=notes, call=call, on_line=on_line)
+    except BaseException:  # the state must not say running when nothing runs
+        _set(d, step, status="stopped", pid=None)
+        raise
+
+
+def stop_round(project: Path, design_id: str, step: str) -> None:
+    """Stop the running call. The flag is in the state file, so a restart still knows we did it."""
+    d = Design(project, design_id)
+    if _get(d, step, "status") != "running":
+        raise RoundError("no round is running")
+    _set(d, step, stop_requested=True)
+    if pid := _get(d, step, "pid"):
+        runner.stop(pid)
+
+
+def accept(project: Path, design_id: str, step: str) -> None:
+    """Close the step (A7: at any time, with any result) and move the design on. Starts nothing."""
+    d = Design(project, design_id)
+    if d.state()["step"] != step:
+        raise RoundError(f"{step} is not the step the design is on")
+    if _get(d, step, "status") == "running":
+        raise RoundError("a round is running")
+    if not step_rounds(d, step):
+        raise RoundError("nothing to accept: the step has no round")
+    _set(d, step, accepted=True)
+    d.update_state(step=NEXT[step])
+
+
+def reopen(project: Path, design_id: str, step: str) -> None:
+    """F11: reopen `step`, the one before the current. Its session continues; the step after starts again, fresh."""
+    d = Design(project, design_id)
+    after = NEXT.get(step)
+    if after is None or d.state()["step"] != after:
+        raise RoundError(f"{step} is not the step before the current one")
+    if after != "done" and _get(d, after, "status") == "running":
+        raise RoundError("a round is running")
+    _set(d, step, accepted=False)
+    if after != "done":
+        # its old rounds stay on disk; the new session's rounds are the ones numbered above this
+        _set(d, after, session_id=None, base_round=max(d.rounds(after), default=0), status="idle", faults=[],
+             pid=None, accepted=False, recovered=False, stop_requested=False, error=None)
+        (d.dir / after / "changes.json").unlink(missing_ok=True)
+        (d.dir / after / "first-notes.json").unlink(missing_ok=True)
+    d.update_state(step=step)
+
+
+def recover(project: Path, **run_kw) -> dict[str, str]:
+    """F17, for every design whose state says a round is running; blocks while it waits or reruns.
+
+    In order: a hand-in file that passes the checks is served; a living process is waited for;
+    else the round runs again once (a second death, or a stop by the human, marks it stopped).
+    Returns "design/step" -> "served" | "waited" | "reran" | "stopped".
+    """
+    done = {}
+    for design_id in list_designs(project):
+        d = Design(project, design_id)
+        for step in STEPS:
+            st = d.state()["steps"][step]
+            if st["status"] != "running":
+                continue
+            how = "served"
+            if not _serve(d, step):
+                if st["pid"] and runner.is_alive(st["pid"]):
+                    how = "waited"
+                    while runner.is_alive(st["pid"]):
+                        time.sleep(1)
+                if how == "served" or not _serve(d, step):
+                    if _get(d, step, "stop_requested") or _get(d, step, "recovered"):
+                        _set(d, step, status="stopped", pid=None, recovered=False)
+                        how = "stopped"
+                    else:
+                        how = "reran"
+                        _set(d, step, status="idle")  # run_round refuses a running step
+                        run_round(project, design_id, step, _cut_off=True, **run_kw)
+            done[f"{design_id}/{step}"] = how
+    return done
+
+
+def _serve(d: Design, step: str) -> bool:
+    hand_in = d.dir / step / "incoming.json"
+    if not hand_in.exists():
+        return False
+    content, faults = _faults_of(d, step, hand_in)
+    if faults:
+        return False
+    _publish(d, step, content, [], _get(d, step, "session_id"))
+    return True
