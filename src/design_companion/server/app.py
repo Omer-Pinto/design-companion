@@ -6,6 +6,7 @@ in memory only.
 """
 import copy
 import json
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -22,17 +23,44 @@ WEB = Path(__file__).resolve().parents[3] / "web"
 SAMPLE_ROUNDS = json.loads((Path(__file__).parent / "sample" / "rounds.json").read_text())
 SESSION = "00000000-0000-4000-8000-00000000000{}"
 ORDER = ["mode", "zones", "map", "tasks", "done"]
+ROUND_SECONDS = 3  # the skeleton has no worker: a running round arrives by itself after this long
+SAMPLE_TASKS = {"layout": "waves", "waves": [{"id": "1", "name": "tokens", "tasks": [
+    {"n": 1, "task": "One-time token", "covers": [{"decision": "sec-token", "how": "full"}]}]}]}
+
+
+def _zones_round() -> dict:
+    return {**copy.deepcopy(SAMPLE_ROUNDS[0]), "phase": "zones", "decisions": [],
+            "report": {"summary": "Five zones proposed.", "zones": []}}
+
+
+def _samples() -> dict[str, dict]:
+    """One sample design per place a design can stand, so every screen has something to show."""
+    def at(design_id: str, step: str, statuses: str, **more) -> dict:
+        d = {**_sample(), "id": design_id, "title": design_id.replace("-", " ").capitalize(), "step": step,
+             "status": dict(zip(("zones", "map", "tasks"), statuses.split())), **more}
+        for s, status in d["status"].items():
+            if status == "not_started":
+                d["rounds"][s] = []
+        return d
+    return {d["id"]: d for d in (
+        at("team-invitations", "map", "accepted open not_started", title="Team invitations by email"),
+        at("zones-sample", "zones", "open not_started not_started"),
+        at("tasks-sample", "tasks", "accepted accepted open"),
+        at("done-sample", "done", "accepted accepted accepted"),
+        at("failed-sample", "map", "accepted open not_started", state="failed",
+           faults=["decisions.3.depends_on: depends on db-cache, which does not exist",
+                   "decisions.7: api-rate changed, but the report does not list it as changed"]),
+    )}
 
 
 def _sample() -> dict:
     """One design, standing in the map step with the mock's four rounds."""
-    zones_round = {**copy.deepcopy(SAMPLE_ROUNDS[0]), "phase": "zones", "decisions": [],
-                   "report": {"summary": "Four zones proposed.", "zones": []}}
+    zones_round = _zones_round()
     return {
         "id": "team-invitations", "title": "Team invitations by email",
         "feature": "Let a team owner invite people by email.", "mode": "basic", "step": "map",
         "state": "idle", "started_at": None,
-        "rounds": {"zones": [zones_round], "map": copy.deepcopy(SAMPLE_ROUNDS), "tasks": []},
+        "rounds": {"zones": [zones_round], "map": copy.deepcopy(SAMPLE_ROUNDS), "tasks": [copy.deepcopy(SAMPLE_TASKS)]},
         "status": {"zones": "accepted", "map": "open", "tasks": "not_started"},
         "changes": {},
     }
@@ -40,7 +68,7 @@ def _sample() -> dict:
 
 def create_app() -> FastAPI:
     app = FastAPI(title="Design Companion")
-    designs = {"team-invitations": _sample()}
+    designs = _samples()
 
     @app.exception_handler(AnyHTTPException)  # also Starlette's own 404 and 405
     async def refusal(_: Request, e: AnyHTTPException):
@@ -54,7 +82,21 @@ def create_app() -> FastAPI:
     def get(design: str) -> dict:
         if design not in designs:
             raise HTTPException(404, f"no design named {design}")
-        return designs[design]
+        d = designs[design]
+        if d["state"] == "running" and time.monotonic() - d["running_since"] > ROUND_SECONDS:
+            arrive(d)
+        return d
+
+    def arrive(d: dict) -> None:
+        """The next round of the running step: a copy of the latest one with the next number."""
+        step, rounds = d["step"], d["rounds"][d["step"]]
+        first = {"zones": _zones_round(), "map": SAMPLE_ROUNDS[0], "tasks": SAMPLE_TASKS}[step]
+        new = copy.deepcopy(rounds[-1] if rounds else first)
+        if step != "tasks":
+            new["round"] = len(rounds) + 1
+        rounds.append(new)
+        d["changes"].pop(step, None)
+        d["state"] = "idle"
 
     def session(step: str) -> str:
         return SESSION.format(["zones", "map", "tasks"].index(step) + 1)
@@ -81,7 +123,8 @@ def create_app() -> FastAPI:
             started_at=d["started_at"] if running else None,
             session_id=session(step) if working else None,
             reattach_command=f"claude --resume {session(step)}" if working else None,
-            live_line="Reading the project" if running else None, faults=[])
+            live_line="Reading the project" if running else None,
+            faults=d.get("faults", []) if d["state"] == "failed" else [])
 
     def empty_changes(d: dict, step: str) -> dict:
         if step == "tasks":
@@ -176,6 +219,7 @@ def create_app() -> FastAPI:
         not_running(d)
         at_step(d, step)
         d["state"], d["started_at"] = "running", datetime.now(timezone.utc).isoformat()
+        d["running_since"] = time.monotonic()
         return status(d)
 
     @app.post("/api/designs/{design}/steps/{step}/stop")
