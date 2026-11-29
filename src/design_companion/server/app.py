@@ -13,6 +13,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as AnyHTTPException
 
 from .contract import (ROUTES, DesignList, DesignState, DesignSummary, LiveStatus, ModeChoice,
                        NewDesign, ProjectInfo, Restore, Round, Step, StepResult, StepState)
@@ -41,8 +42,8 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Design Companion")
     designs = {"team-invitations": _sample()}
 
-    @app.exception_handler(HTTPException)
-    async def refusal(_: Request, e: HTTPException):
+    @app.exception_handler(AnyHTTPException)  # also Starlette's own 404 and 405
+    async def refusal(_: Request, e: AnyHTTPException):
         return JSONResponse({"error": e.detail}, status_code=e.status_code)
 
     @app.exception_handler(RequestValidationError)
@@ -97,6 +98,10 @@ def create_app() -> FastAPI:
         if d["state"] == "running":
             raise HTTPException(409, "a round is running")
 
+    def at_step(d: dict, step: str) -> None:
+        if d["step"] != step:
+            raise HTTPException(409, f"the design is in step {d['step']}, not {step}")
+
     @app.get("/api/project")
     def open_project(path: str) -> ProjectInfo:
         return ProjectInfo(path=path, exists=Path(path).is_dir())
@@ -141,6 +146,7 @@ def create_app() -> FastAPI:
     def restore(design: str, step: Step, n: int, project: str, body: Restore) -> Round:
         d = get(design)
         not_running(d)
+        at_step(d, step)
         old = round_of(d, step, n).content
         latest = len(d["rounds"][step]) + 1
         d["rounds"][step].append({**copy.deepcopy(old), "round": latest,
@@ -157,6 +163,7 @@ def create_app() -> FastAPI:
     def put_changes(design: str, step: Step, project: str, changes: dict = Body(...)) -> dict:
         d = get(design)
         not_running(d)
+        at_step(d, step)
         # a stale tab must not write old marks onto a newer round
         if step != "tasks" and changes.get("round") != len(d["rounds"][step]):
             raise HTTPException(409, "these changes are not on the latest round")
@@ -167,14 +174,14 @@ def create_app() -> FastAPI:
     def run(design: str, step: Step, project: str) -> LiveStatus:
         d = get(design)
         not_running(d)
-        if d["step"] != step:
-            raise HTTPException(409, f"the design is in step {d['step']}, not {step}")
+        at_step(d, step)
         d["state"], d["started_at"] = "running", datetime.now(timezone.utc).isoformat()
         return status(d)
 
     @app.post("/api/designs/{design}/steps/{step}/stop")
     def stop(design: str, step: Step, project: str) -> LiveStatus:
         d = get(design)
+        at_step(d, step)
         if d["state"] != "running":
             raise HTTPException(409, "no round is running")
         d["state"] = "stopped"
@@ -184,8 +191,7 @@ def create_app() -> FastAPI:
     def accept(design: str, step: Step, project: str) -> DesignState:
         d = get(design)
         not_running(d)
-        if d["step"] != step:
-            raise HTTPException(409, f"the design is in step {d['step']}, not {step}")
+        at_step(d, step)
         d["status"][step] = "accepted"
         d["step"] = ORDER[ORDER.index(step) + 1]
         if d["step"] != "done":
@@ -200,6 +206,7 @@ def create_app() -> FastAPI:
             raise HTTPException(409, "only the step before the current one can be reopened")
         if d["step"] != "done":
             d["status"][d["step"]], d["rounds"][d["step"]] = "not_started", []
+            d["changes"].pop(d["step"], None)
         d["status"][step], d["step"] = "open", step
         return state(d)
 
