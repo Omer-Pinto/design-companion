@@ -3,8 +3,9 @@ import json
 from pathlib import Path
 
 from design_companion.model.map import Map
-
-SKILL = Path(__file__).parents[2] / "skills" / "task-breakdown" / "SKILL.md"
+from design_companion import runner
+from design_companion.rounds import SKILLS, _programs
+from design_companion.store import Design
 
 
 def _d(id, title, statement, deps=(), status="approved"):
@@ -37,27 +38,19 @@ def accepted_map() -> dict:
     return m
 
 
-def instruction(project: Path, design: Path, round_no: int, accepted: Path, last: Path | None,
-                review: Path | None, extra: str = "") -> str:
-    step = design / "tasks"
-    lines = [
-        f"Skill: {SKILL}",
-        f"Project: {project}",
-        f"Design folder: {design}/",
-        f"Feature: {project / 'FEATURE.md'}",
-        f"Round to write: {round_no}",
-        f"Last round: {last or 'none'}",
-        f"Review: {review or 'none'}",
-        f"Start from: {accepted}",
-        f"Hand in: {step / 'incoming.json'}",
-        f"Open work: {step / 'open-work.json'}",
-        "Check: none",
-        "Merge: none",
-    ]
-    return "Read the skill file named on the first line below and follow it.\n\n" + "\n".join(lines) + (
-        "\n\n" + extra if extra else "")
+def new_design(project: Path, name: str) -> Design:
+    """A design as the engine holds it, with the accepted map stored as the map step's round 1."""
+    d = Design.create(project, name, "Bulk import of notes", (project / "FEATURE.md").read_text())
+    d.write_round("map", accepted_map())
+    return d
 
 
 def write_review(path: Path, layout: str, comment: str) -> Path:
     path.write_text(json.dumps({"layout": layout, "comment": comment}))
     return path
+
+
+def call(project: Path, text: str, session_id: str | None = None) -> runner.Result:
+    """One worker call with what the engine's run adds: the skills folder to read, and the check and merge commands."""
+    return runner.run(project, text, session_id=session_id, model=runner.OPUS, add_dirs=(str(SKILLS),),
+                      allowed_tools=tuple(f"Bash({c}:*)" for c in _programs()))

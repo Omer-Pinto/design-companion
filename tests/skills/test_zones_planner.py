@@ -9,6 +9,10 @@ import pytest
 
 from design_companion import runner as r
 from design_companion.model.map import Map
+from design_companion.rounds import build_instruction
+from design_companion.store import Design
+
+from tasks_helpers import call
 
 pytestmark = pytest.mark.real_claude
 REPO = Path(__file__).parents[2]
@@ -17,40 +21,20 @@ DESIGN = "notes-import"
 MARK = "Marker text the human wrote: rows are read once, in order."
 
 
-def instruction(project: Path, **lines: str) -> str:
-    """The lines of skills/CONTRACT.md, in its order, with real paths."""
-    zones = project / r.DESIGN_DIR / DESIGN / "zones"
-    check = f"uv run --project {REPO} python -m design_companion.model.check"
-    merge = f"uv run --project {REPO} python -m design_companion.merge"
-    values = {
-        "Skill": str(REPO / "skills" / "zones-planner" / "SKILL.md"), "Project": str(project),
-        "Design folder": f"{project / r.DESIGN_DIR / DESIGN}/", "Feature": str(project / "FEATURE.md"),
-        "Round to write": "1", "Last round": "none", "Review": "none", "Start from": "none",
-        "Hand-in": str(zones / "incoming.json"), "Open work": str(zones / "open-work.json"),
-        "Check": check, "Merge": merge,
-    } | lines
-    return "Read the skill first, then do the round.\n" + "\n".join(f"{k}: {v}" for k, v in values.items())
-
-
 def check(path: Path, *previous: Path) -> tuple[int, str]:
     p = subprocess.run([sys.executable, "-m", "design_companion.model.check", str(path), *map(str, previous)],
                        capture_output=True, text=True)
     return p.returncode, p.stdout
 
 
-def test_first_round_then_review(tmp_path, monkeypatch):
+def test_first_round_then_review(tmp_path):
     project = tmp_path / "sample_project"
     shutil.copytree(SAMPLE, project, ignore=shutil.ignore_patterns("__pycache__"))
-    zones = project / r.DESIGN_DIR / DESIGN / "zones"
-    zones.mkdir(parents=True)
-    # No terminal means no questions, and a temp folder is not a trusted workspace (its settings file would be
-    # ignored), so the permissions the round needs are given on the command line, as the real engine must.
-    build = r.build_command
-    monkeypatch.setattr(r, "build_command", lambda *a, **k: build(*a, **k) + [
-        "--add-dir", str(REPO), "--permission-mode", "acceptEdits", "--allowedTools", "Bash(uv run:*)"])
+    d = Design.create(project, DESIGN, "Notes import", (project / "FEATURE.md").read_text())
+    zones = d.dir / "zones"
 
     # round 1
-    a = r.start(project, instruction(project), model=r.OPUS)
+    a = call(project, build_instruction(d, "zones"))
     assert not a.is_error and a.models_used == [r.OPUS], a
     assert not a.permission_denials, a.permission_denials
     hand_in = zones / "incoming.json"
@@ -58,20 +42,20 @@ def test_first_round_then_review(tmp_path, monkeypatch):
     m1 = Map.model_validate_json(hand_in.read_text())
     assert m1.phase == "zones" and m1.round == 1 and m1.decisions == [] and len(m1.zones) >= 2
     assert all(z.state == "in_process" for z in m1.zones)
-    round1 = zones / "round-1.json"  # the engine's job: store the accepted hand-in as round 1
-    hand_in.rename(round1)
+    d.write_round("zones", json.loads(hand_in.read_text()))  # the engine's job: store the hand-in as round 1
+    hand_in.unlink()
+    round1 = zones / "round-001.json"
 
     # the human deletes one zone, edits one, adds one
     gone, edited = m1.zones[0], m1.zones[1]
-    review = zones / "review-1.json"
+    review = zones / "review-001.json"  # the engine finds the review of the last round by its name
     review.write_text(json.dumps({
         "map_id": m1.map_id, "round": 1, "sent_by": "human", "settings": {"agent_runway": 3},
         "zones": [{"id": gone.id, "delete": True}, {"id": edited.id, "summary": MARK}],
         "new_zones": [{"id": "audit-trail", "title": "Audit trail", "summary": "Who imported what, and when."}]}))
 
     # round 2, same session
-    b = r.continue_session(project, a.session_id, instruction(
-        project, **{"Round to write": "2", "Last round": str(round1), "Review": str(review)}), model=r.OPUS)
+    b = call(project, build_instruction(d, "zones"), a.session_id)
     assert b.session_id == a.session_id and not b.is_error, b
     assert check(hand_in, round1) == (0, "")
     m2 = Map.model_validate_json(hand_in.read_text())

@@ -41,7 +41,7 @@ def build_env() -> dict[str, str]:
 
 
 def build_command(prompt: str, session_id: str | None = None, skills: tuple[str, ...] = (),
-                  model: str = FABLE) -> list[str]:
+                  model: str = FABLE, add_dirs: tuple[str, ...] = (), allowed_tools: tuple[str, ...] = ()) -> list[str]:
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
            "--model", model]
     if model != OPUS:
@@ -50,6 +50,8 @@ def build_command(prompt: str, session_id: str | None = None, skills: tuple[str,
         cmd += ["--resume", session_id]
     if skills:
         cmd += ["--append-system-prompt", "\n\n".join(skills)]
+    # Added only, no permission mode. The flags take lists, so one `--flag=value` each: they cannot swallow what follows.
+    cmd += [f"--add-dir={x}" for x in add_dirs] + [f"--allowedTools={x}" for x in allowed_tools]
     return cmd
 
 
@@ -75,11 +77,11 @@ def live_line(tool: str, args: dict, project: Path | None = None) -> str:
 
 
 def run(project: Path, prompt: str, *, session_id: str | None = None, skills: tuple[str, ...] = (),
-        model: str = FABLE, on_line: Callable[[str], None] | None = None,
-        on_start: Callable[[int], None] | None = None) -> Result:
+        model: str = FABLE, add_dirs: tuple[str, ...] = (), allowed_tools: tuple[str, ...] = (),
+        on_line: Callable[[str], None] | None = None, on_start: Callable[[int], None] | None = None) -> Result:
     """One call; returns when it ends. on_start gets the process number as soon as it exists."""
     errors = tempfile.TemporaryFile("w+")  # a file, so a chatty stderr cannot block the call
-    p = subprocess.Popen(build_command(prompt, session_id, skills, model), cwd=project, env=build_env(),
+    p = subprocess.Popen(build_command(prompt, session_id, skills, model, add_dirs, allowed_tools), cwd=project, env=build_env(),
                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True, start_new_session=True)
     final: dict = {}
     sid = session_id

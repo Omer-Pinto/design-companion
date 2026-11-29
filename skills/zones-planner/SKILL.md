@@ -11,7 +11,7 @@ You split a feature into zones: areas of the design, such as a database, an API,
 
 Read `../map-structure/SKILL.md`, next to this folder (the instruction gives this skill's full path). It explains the map file, the two programs and what the check refuses. In the zones phase the map is the same file with `phase: "zones"`, no decisions, and a report that is its `summary` alone.
 
-The instruction gives you the paths. You write one file, the `Hand-in`, and nothing else.
+The instruction gives you the paths. You write one file, the `Hand in`, and nothing else.
 
 ## First round (`Last round: none`)
 
@@ -22,7 +22,7 @@ The instruction gives you the paths. You write one file, the `Hand-in`, and noth
    - Each zone has an `id` (lowercase words and hyphens, no dot), a `title` (a short name) and a `summary` (one line: what the zone covers, and where the feature touches it).
    - Name areas the feature really touches in this project. Do not pad the list with zones that have nothing to decide.
    - Zones the human already added stay as he wrote them, with his ids, titles and descriptions. Build the rest around them and let his general comment steer you.
-4. Write the map to the `Hand-in` path:
+4. Write the map to the `Hand in` path:
    - `map_id`: the design's folder name (the last part of `Design folder`); `title`: the feature's short name; `phase: "zones"`; `round`: `Round to write`; `sent_by: "agents"`; `settings: {"agent_runway": 3}`; `restored_from: null`.
    - `zones`: your zones, each with `state: "in_process"`. `decisions: []`.
    - `report: {"summary": "<two or three sentences: how you cut the feature and why>", "progress": null, "zones": []}`.
@@ -44,7 +44,7 @@ A map that passes, from a feature about importing notes:
 ## Later rounds (`Last round` is a file)
 
 1. Run the merge program, as `map-structure` section 2 gives it. It applies the human's review to the last round's zones and writes the result to the hand-in file and a list to the open-work file.
-2. Treat the merge's result as final. A zone he deleted stays deleted: do not bring it back, or something like it under another name. A zone he edited keeps his description and title. A zone he added stays. If one of his comments seems to argue with another, follow the later one in the review and say so in the report.
+2. Treat the merge's result as final. A zone he deleted stays deleted: do not bring it back, or something like it under another name. A zone he edited keeps his description and title. A zone he added stays. If one of his comments seems to argue with another, say in the report which one you followed.
 3. Read the open-work file. Its `zone_comments` and `general_comment` are what he wants answered. Change the zones only where a comment asks for it (for example "split Storage in two" or "we need a zone for permissions"). Make no other change: no new zones of your own, no renames, no rewording of his edits.
 4. Edit the hand-in file in place. For a zone you add, use the same fields as in the first round. If you split or merge zones, the report says so.
 5. Write the report: `summary` answers each comment, one by one, and says what you changed and what you left alone. `progress` stays null, `zones` stays `[]`. Round number is already right.

@@ -8,6 +8,8 @@ The engine's instruction gave you named lines (`Project`, `Start from`, `Review`
 
 Read the file in `Start from`. Each decision has an `id`, a `zone`, a `title`, a `statement` (what was decided), `details`, `depends_on` (decisions it rests on) and a `status`. `statement` and `details` are what you build from. `depends_on` tells you the order: a task that carries out a decision usually comes after the tasks for the decisions it depends on.
 
+The instruction's `Check` and `Merge` lines are for maps: ignore them.
+
 Statuses:
 
 - `approved`: build it.
@@ -120,9 +122,9 @@ Write one JSON object to the `Hand in` path:
 - `mode`: `"waves"` or `"flat"`.
 - `plan`: in waves mode exactly the devflow `plan.json` object, so that if someone saves it alone as `plan/plan.json` the devflow validator accepts it. In flat mode `null`.
 - `tasks`: always the one list of every task, in order. `place` is `null` in flat mode. `extent` is `"full"` or `"part"`. Every `decision` is an id that exists in the map.
-- `uncovered`: approved or open decisions no task covers, each with a reason. An empty list when nothing is missing. Wave 4's page shows each task's decisions and puts uncovered ones at the top, so keep this list true.
+- `uncovered`: approved or open decisions no task covers, each with a reason. An open decision named only in `waits_on` (no task builds it) goes here too, with the reason open. An empty list when nothing is missing. Keep this list true.
 
-If you can, check the file before you stop: it parses as JSON, every `covers` id is in the map, in waves mode every `place` points to a real plan task and every plan task has one entry in `tasks`.
+Before you stop you must check the file (the engine only checks that it is a JSON object, and a wrong id breaks the page): it parses as JSON, every `covers` id is in the map, in waves mode every `place` points to a real plan task and every plan task has one entry in `tasks`.
 
 ## 6. Later rounds: a review
 

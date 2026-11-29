@@ -11,6 +11,7 @@ The agreement with the workers is skills/CONTRACT.md. The state of a step lives 
 """
 import json
 import os
+import shlex
 import sys
 import threading
 import time
@@ -26,7 +27,7 @@ from design_companion.store import STEPS, Design, list_designs
 SKILLS = Path(__file__).parents[3] / "skills"
 RETURNS = 2  # F5: a round that fails the checks goes back this many times
 NEXT = {"zones": "map", "map": "tasks", "tasks": "done"}
-_lock = threading.Lock()  # the run thread and the server's stop/accept both write state.json
+_lock = threading.RLock()  # the run thread and the server's stop/accept both write state.json
 
 
 class RoundError(Exception):
@@ -58,6 +59,12 @@ def _skill(step: str, first: bool) -> str:
     return {"zones": "zones-planner", "tasks": "task-breakdown"}.get(step) or ("map-start" if first else "map-round")
 
 
+def _programs() -> tuple[str, str]:
+    """The two commands of the Check and Merge lines; the worker's allowed tools are made from the same strings."""
+    py = shlex.quote(sys.executable)
+    return f"{py} -m design_companion.model.check", f"{py} -m design_companion.merge"
+
+
 def build_instruction(d: Design, step: str, *, skills: Path = SKILLS, review: Path | None = None,
                       notes: tuple[str, ...] = ()) -> str:
     """The lines of skills/CONTRACT.md, in its order, then free text."""
@@ -67,7 +74,7 @@ def build_instruction(d: Design, step: str, *, skills: Path = SKILLS, review: Pa
     start = d.rounds(before)[-1:] if before else []
     if last and review is None and (d.dir / step / f"review-{mine[-1]:03d}.json").exists():
         review = d.dir / step / f"review-{mine[-1]:03d}.json"
-    check = f"{sys.executable} -m design_companion.model.check"
+    check, merge = _programs()
     lines = [
         "Do one round of a design. Read the Skill file first and follow it.",
         f"Skill: {skills / _skill(step, not mine) / 'SKILL.md'}",
@@ -81,8 +88,10 @@ def build_instruction(d: Design, step: str, *, skills: Path = SKILLS, review: Pa
         f"Hand in: {d.dir / step / 'incoming.json'}",
         f"Open work: {d.dir / step / 'open-work.json'}",
         f"Check: {check}",
-        f"Merge: {sys.executable} -m design_companion.merge",
+        f"Merge: {merge}",
     ]
+    if mine and (faults := d.read_faults(step, mine[-1])):
+        notes += ("The last round failed these checks; fix them in this round:", *(f"- {f}" for f in faults))
     return "\n".join(lines + list(notes))
 
 
@@ -135,19 +144,28 @@ def _run(d: Design, step: str, *, skills: Path, model: str, extra: str, notes: t
     hand_in = d.dir / step / "incoming.json"
     base = text = build_instruction(d, step, skills=skills, review=review, notes=notes) + (f"\n{extra}" if extra else "")
     session = _get(d, step, "session_id")
+
+    def started(pid: int) -> None:
+        _set(d, step, pid=pid)
+        if _get(d, step, "stop_requested"):  # the stop came before the number was stored
+            runner.stop(pid)
+
     for attempt in range(RETURNS + 1):
         hand_in.unlink(missing_ok=True)  # a leftover would be judged as this call's
         (d.dir / step / "open-work.json").unlink(missing_ok=True)
-        result = call(d.dir.parents[1], text, session_id=session, model=model, on_line=on_line,
-                      on_start=lambda pid: _set(d, step, pid=pid))
+        result = call(d.dir.parents[1], text, session_id=session, model=model, on_line=on_line, on_start=started,
+                      add_dirs=(str(skills),), allowed_tools=tuple(f"Bash({c}:*)" for c in _programs()))
         session = result.session_id or session
-        _set(d, step, session_id=session)
+        _set(d, step, session_id=session, pid=None)  # the call is over: a stop must not signal this number
         if not hand_in.exists():  # a stopped call also ends with code 0: only the file counts
             _set(d, step, status="stopped", pid=None, recovered=False, error=result.result if result.is_error and not result.stopped else None)
             return None
         content, faults = _faults_of(d, step, hand_in)
         if not faults or attempt == RETURNS:
             return _publish(d, step, content, faults, session)
+        if _get(d, step, "stop_requested"):
+            _set(d, step, status="stopped", recovered=False)
+            return None
         text = base + "\n\nThe hand-in file was checked and has these faults. Fix them and write the hand-in file again:\n" + "\n".join(f"- {f}" for f in faults)
     raise AssertionError("unreachable")
 
@@ -164,15 +182,16 @@ def run_round(project: Path, design_id: str, step: str, *, skills: Path = SKILLS
     d = Design(project, design_id)
     if step not in STEPS or d.state()["step"] != step:
         raise RoundError(f"{step} is not the step the design is on")
-    if _get(d, step, "status") == "running":
-        raise RoundError("a round is already running")
-    mine = step_rounds(d, step)
-    if mine and not (d.dir / step / f"review-{mine[-1]:03d}.json").exists():
-        d.send(step)
-    _set(d, step, status="running", pid=None, started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-         faults=[], stop_requested=False, error=None, recovered=_cut_off)
+    with _lock:  # check and set in one hold: two Run Rounds cannot both start
+        if _get(d, step, "status") == "running":
+            raise RoundError("a round is already running")
+        _set(d, step, status="running", pid=None, started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+             faults=[], stop_requested=False, error=None, recovered=_cut_off)
     notes = ("You were cut off in the middle of this round. Do the round again from the Last round and the Review.",) if _cut_off else ()
     try:
+        mine = step_rounds(d, step)
+        if mine and not (d.dir / step / f"review-{mine[-1]:03d}.json").exists():
+            d.send(step)
         return _run(d, step, skills=skills, model=model, extra=extra, notes=notes, call=call, on_line=on_line)
     except BaseException:  # the state must not say running when nothing runs
         _set(d, step, status="stopped", pid=None)
@@ -198,8 +217,9 @@ def accept(project: Path, design_id: str, step: str) -> None:
         raise RoundError("a round is running")
     if not step_rounds(d, step):
         raise RoundError("nothing to accept: the step has no round")
-    _set(d, step, accepted=True)
-    d.update_state(step=NEXT[step])
+    with _lock:
+        _set(d, step, accepted=True)
+        d.update_state(step=NEXT[step])
 
 
 def reopen(project: Path, design_id: str, step: str) -> None:
@@ -210,14 +230,15 @@ def reopen(project: Path, design_id: str, step: str) -> None:
         raise RoundError(f"{step} is not the step before the current one")
     if after != "done" and _get(d, after, "status") == "running":
         raise RoundError("a round is running")
-    _set(d, step, accepted=False)
-    if after != "done":
-        # its old rounds stay on disk; the new session's rounds are the ones numbered above this
-        _set(d, after, session_id=None, base_round=max(d.rounds(after), default=0), status="idle", faults=[],
-             pid=None, accepted=False, recovered=False, stop_requested=False, error=None)
-        (d.dir / after / "changes.json").unlink(missing_ok=True)
-        (d.dir / after / "first-notes.json").unlink(missing_ok=True)
-    d.update_state(step=step)
+    with _lock:
+        _set(d, step, accepted=False)
+        if after != "done":
+            # its old rounds stay on disk; the new session's rounds are the ones numbered above this
+            _set(d, after, session_id=None, base_round=max(d.rounds(after), default=0), status="idle", faults=[],
+                 pid=None, accepted=False, recovered=False, stop_requested=False, error=None)
+            (d.dir / after / "changes.json").unlink(missing_ok=True)
+            (d.dir / after / "first-notes.json").unlink(missing_ok=True)
+        d.update_state(step=step)
 
 
 def recover(project: Path, **run_kw) -> dict[str, str]:

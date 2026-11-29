@@ -7,7 +7,7 @@ description: Technical manual of the design map, its reply, its eleven rules and
 
 This is a reference, not a method. It says what the map is made of, what you may do to it, and how the two programs help you. How to design (what to decide, how far to go) is in the phase skill that sent you here.
 
-The map is one JSON file holding the whole design as it stands now. The engine tells you its paths in the instruction lines (`Last round`, `Review`, `Hand-in`, `Open work`, `Check`, `Merge`). You write only the hand-in file.
+The map is one JSON file holding the whole design as it stands now. The engine tells you its paths in the instruction lines (`Last round`, `Review`, `Hand in`, `Open work`, `Check`, `Merge`). You write only the hand-in file.
 
 ## 1. What a round is, in order
 

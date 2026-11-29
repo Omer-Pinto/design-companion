@@ -42,3 +42,10 @@ def test_is_alive():
     p = subprocess.Popen([sys.executable, "-c", "pass"])
     p.wait()
     assert not r.is_alive(p.pid)
+
+
+def test_command_adds_folders_and_tools_without_swallowing_the_prompt():
+    cmd = r.build_command("hi", add_dirs=("/s",), allowed_tools=("Bash(a b:*)", "Bash(c:*)"))
+    assert cmd[:3] == ["claude", "-p", "hi"]
+    assert cmd[-3:] == ["--add-dir=/s", "--allowedTools=Bash(a b:*)", "--allowedTools=Bash(c:*)"]
+    assert "--permission-mode" not in cmd and "--add-dir" not in r.build_command("hi")

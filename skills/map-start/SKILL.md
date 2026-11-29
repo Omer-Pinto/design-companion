@@ -14,7 +14,7 @@ Read `../map-structure/SKILL.md` (beside this file) before you write anything. I
 1. **Read the instruction.** Its lines give the paths: `Feature`, `Start from` (the accepted zones, as a map file in its zones phase), `Hand in`, `Design folder`, `Check`. The zones are the human's: keep their ids, titles and summaries, including zones he added or reworded. The settings (agent runway, most new decisions per round, zones you may work on) are in the `Start from` file.
 2. **Analyse the code** (next section).
 3. **Save the analysis that matters** in `<design folder>/analysis/` as plain files.
-4. **Lay the first ring** (the section "How the worker moves"), and write the whole map to the `Hand in` path. There is no program for a first round; you write the map yourself. Every decision is new and none is approved. Every zone is `in_process`.
+4. **Lay the first ring** (the section "How the worker moves"), and write the whole map to the `Hand in` path. There is no program for a first round; you write the map yourself. Every decision is new and none is approved. Every zone is `in_process`. Copy the zones file, then set `phase` to `design`, `round` to `Round to write`, and copy `map_id` and the settings from the zones file. Do not add, delete or rename zones; if one is needed, say so in the report (zones are the human's).
 5. **Run the `Check` command** on the hand-in file (no last round exists) and fix every fault it names until it prints nothing.
 6. **End with a short last message**: what you did, in a few lines. The human reads the map's report, not this message. The `report.progress` line of a first round says that this is a first sketch and what is still unknown.
 
@@ -47,7 +47,7 @@ Sub-agents return summaries; you save them. Write what matters for this feature 
 
 This section is the whole of how far you go in a round. Change the behaviour here and nowhere else.
 
-**Down the tree, like a grill.** A design is a tree of leaning: each decision leans on others. Work from the top: first what everything else leans on, deeper only where the ground is settled. Settled means approved by the human. In this first round nothing is approved, so the ground is not settled anywhere, and the first ring is only the roots: decisions that lean on nothing, or on other roots in the ring. A weak root poisons everything built on it, and fifty decisions on a weak root are a failure, so choose roots you could defend and keep their number small. A good root is one where, if the human changed it, much of the map would have to change. Ask of each candidate: what else leans on this? If nothing does, it is not a root yet.
+**Top down.** A design is a tree of leaning: each decision leans on others. Work from the top: first what everything else leans on, deeper only where the ground is settled. Settled means approved by the human. In this first round nothing is approved, so the ground is not settled anywhere, and the first ring is only the roots: every decision is a root, or leans only on decisions in this same round through a real `depends_on` link. A decision that presupposes something nobody decided is not laid yet: it leans on a hole. A weak root poisons everything built on it, and fifty decisions on a weak root are a failure, so choose roots you could defend and keep their number small. A good root is one where, if the human changed it, much of the map would have to change. Ask of each candidate: what else leans on this? If nothing does, it is not a root yet.
 
 **Several zones at once** when it makes sense: roots in different zones that do not lean on each other can be laid together. Where two zones lean on each other, lay the shared root first. Zones with nothing to stand on yet get nothing yet; an empty zone in the first round is fine.
 
@@ -65,7 +65,7 @@ This section is the whole of how far you go in a round. Change the behaviour her
 - the human already has more waiting than he can read. His attention is the scarce thing.
 Leaving things undone is part of the design. The report's progress line can say what you held back and why.
 
-**A fork only for what makes or breaks the design.** A fork hands the human a choice with options and your recommendation. Use it when the options lead to clearly different designs below it, a wrong choice would be costly to undo, and the code and reasoning cannot settle it. Everything else you decide yourself as a pending decision he can reject. Not every question is a fork, or the map becomes a grill with pictures. Example: for a CSV import, whether one bad row stops the whole import is a fork (the whole error-handling design leans on it); which separator the file uses is just a decision.
+**A fork only for what makes or breaks the design.** A fork hands the human a choice with options and your recommendation. Use it when the options lead to clearly different designs below it, a wrong choice would be costly to undo, and the code and reasoning cannot settle it. Everything else you decide yourself as a pending decision he can reject. Not every question is a fork, or the map becomes a wall of forks. Example: for a CSV import, whether one bad row stops the whole import is a fork (the whole error-handling design leans on it); which separator the file uses is just a decision.
 
 **A prototype when it cannot be done on paper.** When the answer depends on seeing or trying something (how a screen feels, how a parser copes with real messy input), add a prototype decision that says what to build and what to look for. Nothing may depend on it. Do not guess the decision and build on the guess.
 
@@ -78,10 +78,14 @@ The human reads little, so each decision must be quick to read and exact:
 - the reasoning in `details`: why, what it rules out, an example if it helps;
 - plain words, no jargon you would have to explain.
 
-Link a decision to what it really leans on, and give a short reason on links that cross zones.
+Limits, so the human can read it fast: statement, one sentence of about 25 words; details, at most four short sentences, then the code line (below) on its own last line, naming one file only. Do not write a code line that states an absence ("use no csv module"): it names no file.
+
+Link a decision to what it really leans on. If the text of a decision refers to another one, the link is in `depends_on`, not only in the prose: the page draws links, not sentences. A link that crosses zones carries its reason in `depends_why`, one short line, so he can see why the zones touch.
+
+A real choice the human would want to make is never buried in `details`. Make it its own decision, or a fork if it makes or breaks the design. `pivotal` is for the few decisions the design turns on; if most of a round is pivotal, the label says nothing.
 
 **Stay close to the code.** If a decision rests on something that already exists in the code, say where in one line of its `details`, in the form `In the code: notes/service.py, add() rejects an empty title.` One line, naming the file and what is there. A decision about something brand new says nothing about code; do not write "none" and do not stretch a nearby file to fit.
 
 ## The report
 
-Write the report as the map's structure asks. Its `summary` says in a few plain sentences what this round is. Its `progress` is one line with its reason, for example: "First sketch: the import's error rule and the storage shape are laid; everything else waits for your reaction to them."
+Write the report as the map's structure asks. Its `summary` says in a few plain sentences what this round is. Its counts must be true. Its `progress` is one sober line with its reason, saying where the design really stands (do not claim that something waits if a decision here already leans on it), for example: "First sketch: the import's error rule and the storage shape are laid; everything else waits for your reaction to them."

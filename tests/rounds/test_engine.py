@@ -192,3 +192,76 @@ def test_recovery_reruns_once_then_stops(design):
 def test_recovery_after_our_stop_does_not_rerun(design):
     rounds._set(design, "zones", status="running", pid=999999, stop_requested=True)
     assert rounds.recover(design.dir.parents[1]) == {"d/zones": "stopped"}
+
+
+def test_worker_gets_the_skills_folder_and_the_two_programs(design):
+    call = hand_in_caller(zones_map(1))
+    go(design, call)
+    check, merge = [dict(fields(call.calls[0]["prompt"]))[k] for k in ("Check", "Merge")]
+    assert call.calls[0]["add_dirs"] == (str(TEST_SKILLS),)
+    assert call.calls[0]["allowed_tools"] == (f"Bash({check}:*)", f"Bash({merge}:*)")
+
+
+def test_failed_last_round_faults_go_in_the_next_instruction(design):
+    go(design, hand_in_caller(zones_map(1, bogus=1), zones_map(1, bogus=1), zones_map(1, bogus=1)))
+    assert design.state()["steps"]["zones"]["status"] == "failed"
+    text = rounds.build_instruction(design, "zones", skills=TEST_SKILLS)
+    assert "The last round failed these checks; fix them in this round:\n- " in text and "bogus" in text
+    design.write_round("zones", zones_map(2))
+    assert "failed these checks" not in rounds.build_instruction(design, "zones", skills=TEST_SKILLS)
+
+
+def test_second_run_round_on_a_running_step_is_refused(design):
+    inner = []
+
+    def call(project, prompt, *, on_start, **kw):
+        on_start(5)
+        with pytest.raises(RoundError):
+            go(design, hand_in_caller(None))
+        inner.append(1)
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        go(design, call)
+    assert inner
+
+
+def test_stop_between_attempts_does_not_retry(design):
+    base = hand_in_caller(zones_map(1, bogus=1), zones_map(1))
+
+    def call(*a, **kw):
+        result = base(*a, **kw)
+        rounds._set(design, "zones", stop_requested=True)
+        return result
+
+    call.calls = base.calls
+    assert go(design, call) is None and len(call.calls) == 1
+    s = design.state()["steps"]["zones"]
+    assert s["status"] == "stopped" and s["pid"] is None
+
+
+def test_pid_is_cleared_when_the_call_returns(design):
+    seen = []
+    base = hand_in_caller(zones_map(1, bogus=1), zones_map(1))
+
+    def call(*a, **kw):
+        seen.append(design.state()["steps"]["zones"]["pid"])
+        return base(*a, **kw)
+
+    call.calls = base.calls
+    go(design, call)
+    assert seen == [None, None]
+
+
+def test_stop_before_the_pid_is_stored_stops_the_call(design, monkeypatch):
+    stopped = []
+    monkeypatch.setattr(rounds.runner, "stop", stopped.append)
+
+    def call(project, prompt, *, on_start, **kw):
+        rounds._set(design, "zones", stop_requested=True)
+        on_start(88)
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        go(design, call)
+    assert stopped == [88]

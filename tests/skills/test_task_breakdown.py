@@ -7,7 +7,9 @@ import pytest
 
 from design_companion import runner as r
 
-from tasks_helpers import accepted_map, instruction, write_review
+from design_companion.rounds import build_instruction
+
+from tasks_helpers import accepted_map, call, new_design, write_review
 
 pytestmark = pytest.mark.real_claude
 SAMPLE = Path(__file__).parents[1] / "sample_project"
@@ -18,12 +20,7 @@ VALIDATOR = Path.home() / ".claude/skills/devflow-visual-state-writer/validate.j
 def setup(tmp_path_factory):
     p = tmp_path_factory.mktemp("tasks") / "sample_project"
     shutil.copytree(SAMPLE, p, ignore=shutil.ignore_patterns("__pycache__"))
-    design = p / r.DESIGN_DIR / "bulk"
-    (design / "tasks").mkdir(parents=True)
-    (design / "map").mkdir()
-    accepted = design / "map" / "accepted.json"
-    accepted.write_text(json.dumps(accepted_map()))
-    return p, design, accepted
+    return p, new_design(p, "bulk")
 
 
 def hand_in(design):
@@ -50,12 +47,13 @@ def check_tasks(data, ids):
 
 
 def test_waves_review_and_flat(setup, tmp_path):
-    p, design, accepted = setup
+    p, d = setup
+    design = d.dir
     ids = {d["id"] for d in accepted_map()["decisions"]}
 
     # round 1, waves
-    r1 = write_review(design / "tasks" / "review-0.json", "waves", "")
-    a = r.start(p, instruction(p, design, 1, accepted, None, r1), model=r.OPUS)
+    r1 = write_review(design / "tasks" / "first-notes.json", "waves", "")  # the first round's mode comes from this file
+    a = call(p, build_instruction(d, "tasks", review=r1))
     assert not a.is_error, a.result
     one = hand_in(design)
     assert one["mode"] == "waves"
@@ -72,12 +70,11 @@ def test_waves_review_and_flat(setup, tmp_path):
 
     # round 2, a comment on one task
     target = next(t for t in one["tasks"] if "import-empty-title" in covered(t))
-    last = design / "tasks" / "round-1.json"
-    last.write_text(json.dumps(one))
-    r2 = write_review(design / "tasks" / "review-1.json", "waves",
+    d.write_round("tasks", one)
+    write_review(design / "tasks" / "review-001.json", "waves",
                       f"Task {target['id']} ({target['title']}): split it into two tasks, one for the rule itself "
                       "and one for its own tests. Leave everything else as it is.")
-    b = r.continue_session(p, a.session_id, instruction(p, design, 2, accepted, last, r2), model=r.OPUS)
+    b = call(p, build_instruction(d, "tasks"), a.session_id)
     assert not b.is_error, b.result
     two = hand_in(design)
     check_tasks(two, ids)
@@ -88,10 +85,11 @@ def test_waves_review_and_flat(setup, tmp_path):
     assert sum(t["id"] in same for t in kept) >= len(kept) // 2, "uncommented tasks should mostly stay"
 
     # a fresh session, flat
-    r3 = write_review(design / "tasks" / "review-f.json", "flat", "")
-    c = r.start(p, instruction(p, design, 1, accepted, None, r3), model=r.OPUS)
+    d2 = new_design(p, "flat")
+    r3 = write_review(d2.dir / "tasks" / "first-notes.json", "flat", "")
+    c = call(p, build_instruction(d2, "tasks", review=r3))
     assert not c.is_error, c.result
-    flat = hand_in(design)
+    flat = hand_in(d2.dir)
     assert flat["mode"] == "flat" and flat["plan"] is None
     check_tasks(flat, ids)
     assert all(t["place"] is None for t in flat["tasks"])

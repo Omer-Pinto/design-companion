@@ -20,8 +20,8 @@ def hand_in_caller(*contents, session="s1"):
     """The seam: one callable per call, writing the next given content (None = writes nothing) as the hand-in file."""
     calls = []
 
-    def call(project, prompt, *, session_id=None, model=None, on_line=None, on_start=None):
-        calls.append({"prompt": prompt, "session_id": session_id})
+    def call(project, prompt, *, session_id=None, model=None, on_line=None, on_start=None, **extra):
+        calls.append({"prompt": prompt, "session_id": session_id} | extra)
         on_start and on_start(999999)
         content = contents[min(len(calls), len(contents)) - 1]
         if content is not None:

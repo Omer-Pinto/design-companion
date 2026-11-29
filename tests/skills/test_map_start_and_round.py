@@ -1,6 +1,7 @@
 """Map start and map round, on the sample project, with real Claude Code (Opus 5.5). Costly: run it by hand with
 `uv run pytest -m real_claude tests/skills/test_map_start_and_round.py`.
 
+The instruction is the engine's own (`rounds.build_instruction`), so the test proves skill and engine together.
 Three independent worker calls run side by side (cost in time, not more calls): a map start; a map round at the
 highest runway; the same round and review at the lowest runway. The round runs on a small hand-written map
 (`LAST`) so that one review can use every kind of mark, which a real first round cannot promise.
@@ -16,28 +17,15 @@ import pytest
 from design_companion import runner as r
 from design_companion.model.compare import compare_rounds
 from design_companion.model.map import Map
+from design_companion.rounds import build_instruction
+from design_companion.store import Design
+
+from tasks_helpers import call
 
 pytestmark = pytest.mark.real_claude
 REPO = Path(__file__).parents[2]
 SAMPLE = REPO / "tests" / "sample_project"
 CAP_START, CAP_ROUND = 6, 4
-PROGRAM = f"uv run --project {REPO} python -m design_companion.%s"
-
-STAND_IN = """TEST-ONLY stand-in for skills/map-structure/SKILL.md (the real one is written elsewhere).
-Technical reference for the map worker.
-- The map and the eleven rules: `{repo}/docs/design-brief.md`, parts "The JSON", "Rules for the map" and "Rules for the reply".
-  Read them. Field names there are exact; extra fields are refused.
-- Check: `Check` line + the file (+ the last round's file). Prints one fault per line, nothing when clean.
-- Merge: `Merge` line + last round, review, hand-in file, open-work file. It writes the new map into the hand-in file
-  (report summary empty, untouched decisions copied) and the list of open work into the open-work file. Keys of the list:
-  report, comments_to_answer, needs_details, finished_prototypes, candidates_for_removal, dangling_links,
-  zone_comments, reopened_zones, general_comment (when there is one).
-- The merge removes rejected decisions and applies approve, fork choice, rename, settings. It does not remove finished
-  prototypes, does not trim candidates for removal, does not fix links to removed decisions, and does not write reports.
-- The report must name every decision that is new (added), whose text or details changed (changed), that went back for
-  approval, or that was removed (with its statement and why). A decision whose text changed must be named.
-"""
-
 
 def decision(id, zone, title, statement, status="pending", kind="ordinary", depends_on=(), **kw):
     return {"id": id, "zone": zone, "kind": kind, "title": title, "statement": statement, "details": "Details of " + id,
@@ -92,24 +80,6 @@ def review(runway):
                           c("res-proto-b", "prototype_failed", "A title with a comma inside quotes broke the parser.")]}
 
 
-def instruction(skill, project, design, step_round, last, rev, start_from, extra=""):
-    step = design / "map"
-    structure = REPO / "skills" / "map-structure" / "SKILL.md"
-    if not structure.exists():  # the real one is not merged yet: say where the stand-in is
-        structure = design.parent / "map-structure-standin.md"
-        structure.write_text(STAND_IN.format(repo=REPO))
-        extra += f"\nThe technical reference of this skill is at {structure}, not beside the skill."
-    # test setup: a temp folder is not a trusted workspace, so the Read tool refuses files outside the project
-    extra += "\nIn this setup the Read tool is refused outside the project folder: read files there with `cat` in Bash."
-    check, merge = PROGRAM % "model.check", PROGRAM % "merge"
-    return "\n".join([
-        f"Skill: {REPO / 'skills' / skill / 'SKILL.md'}", f"Project: {project}", f"Design folder: {design}/",
-        f"Feature: {project / 'FEATURE.md'}", f"Round to write: {step_round}", f"Last round: {last or 'none'}",
-        f"Review: {rev or 'none'}", f"Start from: {start_from or 'none'}", f"Hand in: {step / 'incoming.json'}",
-        f"Open work: {step / 'open-work.json'}", f"Check: {check}", f"Merge: {merge}",
-        "", "Read the skill file named on the Skill line first and follow it.", extra]).strip()
-
-
 def digest(project):
     return {str(p.relative_to(project)): hashlib.md5(p.read_bytes()).hexdigest() for p in sorted(project.rglob("*"))
             if p.is_file() and r.DESIGN_DIR not in p.parts and ".claude" not in p.parts and "__pycache__" not in p.parts}
@@ -129,18 +99,18 @@ def runs(tmp_path_factory):
                        {"id": "result", "title": "Result", "summary": "What the user sees after an import and how a bad import is undone.", "state": "in_process"}]}
     calls = {}
 
-    def go(name, skill, step_round, last=None, rev=None, start_from=None, data=None):
-        design = base / name
-        (design / "map").mkdir(parents=True)
-        for f, content in (data or {}).items():
-            (design / "map" / f).write_text(json.dumps(content))
-        paths = {f: design / "map" / f for f in (data or {})}
-        text = instruction(skill, project, design, step_round, paths.get(last), paths.get(rev), paths.get(start_from))
-        calls[name] = (design, r.start(project, text, model=r.OPUS))
+    def go(name, step, contents, rev=None):
+        """The design as the engine holds it, the instruction as the engine builds it, one call."""
+        d = Design.create(project, name, "Bulk import", (project / "FEATURE.md").read_text())
+        for content in contents:
+            d.write_round(step, content)
+        if rev is not None:  # the engine finds the review of the last round by its name
+            (d.dir / "map" / "review-003.json").write_text(json.dumps(rev))
+        calls[name] = (d.dir, call(project, build_instruction(d, "map")))
 
-    jobs = [("start", "map-start", 1, None, None, "zones.json", {"zones.json": zones}),
-            ("high", "map-round", 4, "round-3.json", "review.json", None, {"round-3.json": last_map(), "review.json": review(5)}),
-            ("low", "map-round", 4, "round-3.json", "review.json", None, {"round-3.json": last_map(), "review.json": review(1)})]
+    jobs = [("start", "zones", [zones]),
+            ("high", "map", [last_map()] * 3, review(5)),
+            ("low", "map", [last_map()] * 3, review(1))]
     threads = [threading.Thread(target=go, args=j) for j in jobs]
     [t.start() for t in threads]
     [t.join() for t in threads]
