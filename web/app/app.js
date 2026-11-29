@@ -2,7 +2,7 @@
 const q = new URLSearchParams(location.search);
 const project = q.get("project"), design = q.get("design");
 const STEPS = [["mode", "Running mode"], ["zones", "Zones"], ["map", "Design map"], ["tasks", "Task breakdown"], ["done", "Done"]];
-const ORDER = ["mode", "zones", "map", "tasks", "done"];
+const ORDER = STEPS.map(([k]) => k);
 const $ = (id) => document.getElementById(id);
 
 function h(tag, props = {}, ...kids) {
@@ -26,6 +26,7 @@ let state, status, seen = "";
 let saving = Promise.resolve();
 const DEFAULT_SETTINGS = { agent_runway: 3 }; // the map's default runway, used when no round exists yet
 // While a round runs the server refuses edits, so the screen is read-only.
+const elapsed = (s) => `${Math.max(0, Math.round((Date.now() - Date.parse(s.started_at)) / 1000))} s`;
 const lock = (box) => { if (status.state === "running") box.querySelectorAll("input,textarea,button").forEach((e) => (e.disabled = true)); return box; };
 
 // ---------- first screen ----------
@@ -77,8 +78,7 @@ function strip() {
 function running() {
   const s = status, box = h("div", { id: "running", class: "row" });
   if (s.state === "running") {
-    const secs = Math.max(0, Math.round((Date.now() - Date.parse(s.started_at)) / 1000));
-    box.append(h("b", { class: "ok", text: "Running" }), h("span", { id: "elapsed", text: `${secs} s` }), h("code", { text: s.session_id }), h("code", { class: "reattach", text: s.reattach_command }), copyBtn(s.reattach_command), h("span", { id: "live", class: "muted", text: s.live_line || "" }), h("button", { id: "stop", text: "Stop", onclick: () => act("POST", `${D}/steps/${s.step}/stop`) }));
+    box.append(h("b", { class: "ok", text: "Running" }), h("span", { id: "elapsed", text: elapsed(s) }), h("code", { text: s.session_id }), h("code", { class: "reattach", text: s.reattach_command }), copyBtn(s.reattach_command), h("span", { id: "live", class: "muted", text: s.live_line || "" }), h("button", { id: "stop", text: "Stop", onclick: () => act("POST", `${D}/steps/${s.step}/stop`) }));
   } else if (s.state === "failed") {
     box.append(h("b", { class: "bad", text: "The round failed:" }), h("ul", { id: "faults", style: "margin:0" }, s.faults.map((f) => h("li", { text: f }))));
   } else box.append(h("b", { class: "muted", text: "Stopped. Run Round to continue." }));
@@ -152,7 +152,7 @@ async function zones() {
     nt.value = ns.value = ""; save(); draw();
   } });
   const comment = h("textarea", { id: "comments", placeholder: "Comments for the agents", onchange: () => { ch.comment = comment.value; save(); } });
-  comment.value = ch.comment || "";
+  comment.value = ch.comment;
   draw();
   box.append(h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Name" }), h("th", { text: "Description" }), h("th"))), body),
     h("div", {}, nt, " ", ns, " ", add), comment);
@@ -166,7 +166,7 @@ async function tasks() {
   const save = () => (saving = call("PUT", `${D}/steps/tasks/changes`, ch).catch(() => {}));
   const radio = (v, label) => h("label", {}, h("input", { type: "radio", name: "layout", value: v, ...(ch.layout === v ? { checked: "" } : {}), onchange: () => { ch.layout = v; save(); } }), ` ${label}  `);
   const comment = h("textarea", { id: "comments", placeholder: "Comments for the agents", onchange: () => { ch.comment = comment.value; save(); } });
-  comment.value = ch.comment || "";
+  comment.value = ch.comment;
   box.append(h("div", {}, radio("waves", "Wave system"), radio("flat", "Flat list")), comment);
   if (state.steps.tasks.has_result) box.append(resultLink("tasks", "Task breakdown result"));
   return lock(box);
@@ -196,7 +196,7 @@ async function refresh(force) {
     strip();
     await render();
   } else if (status.state === "running") {
-    $("elapsed").textContent = `${Math.max(0, Math.round((Date.now() - Date.parse(status.started_at)) / 1000))} s`;
+    $("elapsed").textContent = elapsed(status);
     $("live").textContent = status.live_line || "";
   }
 }

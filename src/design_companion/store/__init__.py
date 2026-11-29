@@ -151,10 +151,10 @@ class Design:
         n = max(self.rounds(step), default=0)
         if not n:
             raise StoreError(f"step {step} has no round to answer")
-        if (self._step_dir(step) / f"review-{n:03d}.json").exists():
-            raise StoreError(f"round {n} of step {step} was already answered")
         changes = self._step_dir(step) / "changes.json"
         review = self._step_dir(step) / f"review-{n:03d}.json"
+        if review.exists():
+            raise StoreError(f"round {n} of step {step} was already answered")
         if changes.exists():
             os.replace(changes, review)  # one step: a crash cannot leave the marks to go out twice
         else:

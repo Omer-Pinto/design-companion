@@ -30,4 +30,3 @@ code { font-family: ui-monospace, Menlo, monospace; background: #1a2040; padding
 .box { max-width: 60em; }
 #running { padding: 3px 0 2px; }
 #sessions { position: absolute; right: 10px; top: 100%; background: var(--bar); border: 1px solid var(--line); padding: 6px 10px; z-index: 5; }
-#sessions summary { cursor: pointer; }
