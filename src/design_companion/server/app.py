@@ -232,9 +232,14 @@ def create_app(**run_kw) -> FastAPI:
 
     @app.post("/api/designs/{design}/steps/{step}/accept")
     def accept(step: Step, d: Design = Depends(design_of)) -> DesignState:
+        # the page first, so a page that cannot be built leaves the step open; a wrong step or a running round
+        # skips it, and the engine refuses with its usual words
+        if step != "zones" and d.state()["step"] == step and not is_running(d):
+            try:
+                results.write_page(d, step)
+            except (KeyError, StoreError) as e:
+                raise HTTPException(409, f"the result page cannot be built: {e}")
         rounds.accept(project_of(d), d.dir.name, step)
-        if step != "zones":
-            results.write_page(d, step)
         return state_of(d)
 
     @app.post("/api/designs/{design}/steps/{step}/reopen")

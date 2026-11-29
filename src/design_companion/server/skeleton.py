@@ -44,6 +44,8 @@ def _samples() -> dict[str, dict]:
         return d
     return {d["id"]: d for d in (
         at("team-invitations", "map", "accepted open not_started", title="Team invitations by email"),
+        # accepted zones, no map round yet: the map's first round has to be started from the frame
+        at("map-first", "map", "accepted open not_started", rounds={"zones": [_zones_round()], "map": [], "tasks": []}),
         at("zones-sample", "zones", "open not_started not_started"),
         at("tasks-sample", "tasks", "accepted accepted open"),
         at("done-sample", "done", "accepted accepted accepted"),

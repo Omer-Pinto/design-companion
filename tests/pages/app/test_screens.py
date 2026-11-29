@@ -144,7 +144,7 @@ def test_accept_and_back(page, server_url):
     open_design(page, server_url, "zones-sample")
     seen = calls(page)
     page.click("#accept")
-    page.wait_for_selector("iframe#map")
+    page.wait_for_selector("#no-map")  # this sample has no map round yet
     assert ("POST", "/designs/zones-sample/steps/zones/accept") in seen
     page.click("#back")
     page.wait_for_selector("tr[data-zone]")
@@ -351,3 +351,18 @@ def test_help_is_one_click_from_the_map(page, server_url):
     with page.context.expect_page() as opened:
         page.click("#help")
     assert "The map, explained" in opened.value.title() or "explained" in opened.value.inner_text("body").lower()
+
+
+def test_map_step_with_no_map_round_shows_a_box_and_run_round(page, server_url):
+    open_design(page, server_url, "map-first")
+    page.wait_for_selector("#no-map")
+    assert page.locator("iframe#map").count() == 0 and page.locator("#accept").count() == 0
+    assert "No map yet" in page.inner_text("#no-map")
+    seen = calls(page)
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    assert ("POST", "/designs/map-first/steps/map/run") in seen
+    assert page.is_disabled("#run")
+    page.wait_for_selector("iframe#map", timeout=8000)
+    assert page.locator("#run").count() == 0 and page.locator("#no-map").count() == 0
+    assert page.inner_text("#accept") == "Accept map"

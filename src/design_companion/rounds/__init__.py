@@ -74,7 +74,7 @@ def build_instruction(d: Design, step: str, *, review: Path | None = None,
     good = last_good(d, step)
     last = _round_path(d, step, good) if good else None
     before = {"map": "zones", "tasks": "map"}.get(step)
-    start = d.rounds(before)[-1:] if before else []
+    start = [n for n in [last_good(d, before)] if n] if before else []
     if last and review is None and (d.dir / step / f"review-{good:03d}.json").exists():
         review = d.dir / step / f"review-{good:03d}.json"
     check, merge = _programs()
@@ -83,7 +83,7 @@ def build_instruction(d: Design, step: str, *, review: Path | None = None,
         "Use them only for this job: helping the owner reach a sound design, with real engineering depth and care for the small details. "
         "Write only inside the design folder.",
         "Do one round of a design. Load the skill named on the Skill line with the Skill tool before anything else, and follow it.",
-        f"Skill: design-companion:{_skill(step, not mine)}",
+        f"Skill: design-companion:{_skill(step, not good)}",
         f"Project: {d.dir.parents[1]}",
         f"Design folder: {d.dir}/",
         f"Feature: {d.dir / 'idea.txt'}",
@@ -127,11 +127,11 @@ def _faults_of(d: Design, step: str, path: Path) -> tuple[dict, list[str]]:
 def _publish(d: Design, step: str, content: dict, faults: list[str], session_id: str | None) -> int:
     """Store the round, remove the hand-in file, close the running state."""
     hand_in = d.dir / step / "incoming.json"
-    first = not step_rounds(d, step)
+    first = last_good(d, step) is None
     n = d.write_round(step, content, faults)
     hand_in.unlink(missing_ok=True)
     notes = d.dir / step / "first-notes.json"
-    if first and notes.exists():  # kept beside the round it went with, like a review
+    if first and not faults and notes.exists():  # kept beside the round it went with, like a review; a failed round keeps them for the retry
         os.replace(notes, d.dir / step / f"first-notes-{n:03d}.json")
     _set(d, step, status="failed" if faults else "idle", faults=faults, pid=None, session_id=session_id,
          recovered=False, stop_requested=False, error=None)
@@ -142,7 +142,7 @@ def _run(d: Design, step: str, *, plugin: Path, model: str, extra: str, notes: t
          call: Callable, on_line: Callable[[str], None] | None) -> int | None:
     """The calls of one round, until a round is stored (its number) or the worker ended with nothing (None)."""
     review = None
-    if not step_rounds(d, step):  # nothing to answer yet: the human's first notes, if any, are the review
+    if last_good(d, step) is None:  # nothing to answer yet: the human's first notes, if any, are the review
         changes, notes_file = d.dir / step / "changes.json", d.dir / step / "first-notes.json"
         if changes.exists() and not notes_file.exists():
             os.replace(changes, notes_file)
@@ -222,8 +222,8 @@ def accept(project: Path, design_id: str, step: str) -> None:
     with _lock:
         if _get(d, step, "status") == "running":
             raise RoundError("a round is running")
-        if not step_rounds(d, step):
-            raise RoundError("nothing to accept: the step has no round")
+        if last_good(d, step) is None:
+            raise RoundError("nothing to accept: the step has no good round")
         _set(d, step, accepted=True)
         d.update_state(step=NEXT[step])
 
@@ -261,21 +261,25 @@ def recover(project: Path, **run_kw) -> dict[str, str]:
             st = d.state()["steps"][step]
             if st["status"] != "running":
                 continue
-            if _serve(d, step):
-                how = "served"
-            else:
-                waited = bool(st["pid"]) and runner.is_alive(st["pid"])
-                while waited and runner.is_alive(st["pid"]):
-                    time.sleep(1)
-                if waited and _serve(d, step):
-                    how = "waited"
-                elif _get(d, step, "stop_requested") or _get(d, step, "recovered"):
-                    _set(d, step, status="stopped", pid=None, recovered=False)
-                    how = "stopped"
+            try:
+                if _serve(d, step):
+                    how = "served"
                 else:
-                    how = "reran"
-                    _set(d, step, status="idle")  # run_round refuses a running step
-                    run_round(project, design_id, step, _cut_off=True, **run_kw)
+                    waited = bool(st["pid"]) and runner.is_alive(st["pid"])
+                    while waited and runner.is_alive(st["pid"]):
+                        time.sleep(1)
+                    if waited and _serve(d, step):
+                        how = "waited"
+                    elif _get(d, step, "stop_requested") or _get(d, step, "recovered"):
+                        _set(d, step, status="stopped", pid=None, recovered=False)
+                        how = "stopped"
+                    else:
+                        how = "reran"
+                        _set(d, step, status="idle")  # run_round refuses a running step
+                        run_round(project, design_id, step, _cut_off=True, **run_kw)
+            except Exception as e:  # one design's failure must not stop the others
+                _set(d, step, status="stopped", pid=None, error=str(e))
+                how = "stopped"
             done[f"{design_id}/{step}"] = how
     return done
 

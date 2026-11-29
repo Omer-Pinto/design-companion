@@ -23,6 +23,7 @@ const D = `/designs/${enc(design || "")}`;
 function toast(msg) { const t = $("toast") || document.body.appendChild(h("div", { id: "toast", class: "bad", style: "position:fixed;bottom:8px;left:12px" })); t.textContent = msg; }
 
 let state, status, seen = "";
+let goodMap = true; // false only on the map step with no round that passed its checks
 let saving = Promise.resolve();
 const DEFAULT_SETTINGS = { agent_runway: 3 }; // the map's default runway, used when no round exists yet
 // While a round runs the server refuses edits, so the screen is read-only.
@@ -66,8 +67,8 @@ function strip() {
   const busy = status.state === "running", blocked = busy || status.state === "failed", working = ["zones", "map", "tasks"].includes(cur);
   const row = h("div", { class: "row" }, h("b", { text: state.title }), steps);
   if (i > 1) row.append(h("button", { id: "back", disabled: blocked ? "" : null, text: "Back", title: "Reopen the step before", onclick: () => act("POST", `${D}/steps/${ORDER[i - 1]}/reopen`) }));
-  if (cur === "zones" || cur === "tasks") row.append(h("button", { id: "run", disabled: busy ? "" : null, text: "Run Round", onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/run`); } }));
-  if (working) row.append(h("button", { id: "accept", class: "go", disabled: blocked ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
+  if (cur === "zones" || cur === "tasks" || !goodMap) row.append(h("button", { id: "run", disabled: busy ? "" : null, text: "Run Round", onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/run`); } }));
+  if (working && goodMap) row.append(h("button", { id: "accept", class: "go", disabled: blocked ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
   row.append(h("a", { id: "help", href: "/help", target: "_blank", text: "Help", title: "The map, explained" }));
   const ids = ["zones", "map", "tasks"].map((s) => [s, state.steps[s]]);
   row.append(h("details", { id: "sessions-box" }, h("summary", { text: "Sessions" }), h("div", { id: "sessions" }, ids.map(([s, v]) =>
@@ -80,7 +81,7 @@ function strip() {
 function running() {
   const s = status, box = h("div", { id: "running", class: "row" });
   if (s.state === "running") {
-    box.append(h("b", { class: "ok", text: "Running" }), h("span", { id: "elapsed", text: elapsed(s) }), h("code", { text: s.session_id }), h("code", { class: "reattach", text: s.reattach_command }), copyBtn(s.reattach_command), h("span", { id: "live", class: "muted", text: s.live_line || "" }), h("button", { id: "stop", text: "Stop", onclick: (e) => { e.target.disabled = true; act("POST", `${D}/steps/${s.step}/stop`); } }));
+    box.append(h("b", { class: "ok", text: "Running" }), h("span", { id: "elapsed", text: elapsed(s) }), s.session_id ? h("code", { text: s.session_id }) : null, s.reattach_command ? h("code", { class: "reattach", text: s.reattach_command }) : null, s.reattach_command ? copyBtn(s.reattach_command) : null, h("span", { id: "live", class: "muted", text: s.live_line || "" }), h("button", { id: "stop", text: "Stop", onclick: (e) => { e.target.disabled = true; act("POST", `${D}/steps/${s.step}/stop`); } }));
   } else if (s.state === "failed") {
     box.append(h("b", { class: "bad", text: "The round failed:" }), h("ul", { id: "faults", style: "margin:0" }, s.faults.map((f) => h("li", { text: f }))), h("span", { id: "why-off", class: "muted", text: "Nothing can be changed until the round runs again. Only Run Round works." }));
   } else box.append(h("b", { class: "muted", text: "Stopped. Run Round to continue." }));
@@ -186,12 +187,18 @@ function done() {
 // ---------- the loop ----------
 async function render() {
   const main = $("main"), cur = state.step;
-  main.className = cur === "map" ? "full" : "";
-  if (cur === "map" && $("map")) return; // never reload the map under the human's hands
+  main.className = cur === "map" && goodMap ? "full" : "";
+  if (cur === "map" && goodMap && $("map")) return; // never reload the map under the human's hands
   let view;
-  if (cur === "map") view = h("iframe", { id: "map", src: `/map/?project=${enc(project)}&design=${enc(design)}` });
+  if (cur === "map" && !goodMap) view = h("div", { id: "no-map", class: "box stack" }, h("h2", { text: "Design map" }), h("p", { class: "muted", text: "No map yet. Run Round starts the first round of the map: the code is analysed first, so it takes longer than the others." }));
+  else if (cur === "map") view = h("iframe", { id: "map", src: `/map/?project=${enc(project)}&design=${enc(design)}` });
   else view = await { mode, zones, tasks, done }[cur]();
   main.replaceChildren(view);
+}
+
+async function hasGoodMap() {
+  for (const i of [...state.steps.map.rounds].reverse()) if (!(await call("GET", `${D}/steps/map/rounds/${i}`)).failed) return true;
+  return false;
 }
 
 async function refresh(force) {
@@ -200,6 +207,7 @@ async function refresh(force) {
   if (force || sig !== seen) {
     seen = sig;
     state = await call("GET", `${D}/state`);
+    goodMap = state.step !== "map" || await hasGoodMap();
     strip();
     await render();
   } else if (status.state === "running") {

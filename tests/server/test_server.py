@@ -179,3 +179,15 @@ def test_recovery_runs_once_in_the_background_before_answering(project):
             break
         time.sleep(0.05)
     assert state == "stopped"
+
+
+def test_accept_with_a_page_that_cannot_be_built_leaves_the_step_open(client, project):
+    design = on_zones(client, project)
+    base = f"/api/designs/{design}/steps"
+    d = Design(project, design)
+    d.write_round("zones", {"round": 1}), d.write_round("map", {"round": 1})
+    client.post(base + "/zones/accept", params=q(project)), client.post(base + "/map/accept", params=q(project))
+    d.write_round("tasks", {"round": 1})  # no tasks in it
+    r = client.post(base + "/tasks/accept", params=q(project))
+    assert r.status_code == 409 and "result page cannot be built" in r.json()["error"]
+    assert d.state()["step"] == "tasks" and not d.state()["steps"]["tasks"].get("accepted")

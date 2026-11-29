@@ -310,3 +310,42 @@ def test_hand_in_not_utf8_is_a_fault_not_a_crash(design):
         return base(project, prompt, **kw)
 
     assert go(design, bad) == 1 and design.read_faults("zones", 1)  # judged as a fault and sent back, no exception
+
+
+def test_accept_needs_a_good_round(design):
+    design.write_round("zones", zones_map(1, bogus=1), ["bad"])
+    with pytest.raises(RoundError, match="no good round"):
+        rounds.accept(design.dir.parents[1], "d", "zones")
+
+
+def test_start_from_is_the_last_good_round_of_the_step_before(design):
+    design.write_round("zones", zones_map(1)), design.write_round("zones", zones_map(2), ["bad"])
+    assert dict(fields(rounds.build_instruction(design, "map")))["Start from"] == str(design.dir / "zones" / "round-001.json")
+
+
+def test_recovery_of_one_step_that_raises_does_not_stop_the_others(design):
+    p = design.dir.parents[1]
+    rounds._set(design, "zones", status="running", pid=999999)
+    rounds._set(design, "map", status="running", pid=999999)
+    (design.dir / "zones" / "incoming.json").write_text("{")  # reran: the call below raises
+    (design.dir / "map" / "incoming.json").write_text(json.dumps(zones_map(1)))
+
+    def boom(*a, **kw):
+        raise OSError("no claude")
+
+    assert rounds.recover(p, plugin=TEST_PLUGIN, call=boom) == {"d/zones": "stopped", "d/map": "served"}
+    z = design.state()["steps"]["zones"]
+    assert (z["status"], z["pid"], z["error"]) == ("stopped", None, "no claude")
+
+
+def test_failed_first_map_round_is_still_a_first_round_and_keeps_the_first_notes(design):
+    design.update_state(step="map")
+    design.save_changes("map", {"comment": "hello"})
+    bad = hand_in_caller(*[zones_map(1, bogus=1)] * 3)
+    assert go(design, bad, step="map") == 1 and design.read_faults("map", 1)
+    notes = design.dir / "map" / "first-notes.json"
+    assert notes.exists()
+    ok = hand_in_caller(zones_map(2))
+    go(design, ok, step="map")
+    v = dict(fields(ok.calls[0]["prompt"]))
+    assert (v["Skill"].split(":")[-1], v["Last round"], v["Review"]) == ("map-start", "none", str(notes))
