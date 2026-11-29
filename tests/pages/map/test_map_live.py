@@ -1,0 +1,282 @@
+"""The live map page, against the skeleton server and against the mock's own page.
+
+Headless only. Every row of "See it in the mock" (docs/design-brief.md) is opened twice, on the live page and on
+the mock, and compared two ways: the words of the page (DOM facts) and the picture (screenshots, with the
+animation frozen by the mock's own `t` address). Then marks, comments and undo are made, and found again after a reload.
+"""
+import base64
+import json
+import re
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+MOCK = (ROOT / "docs/mocks/visual_design_map_mock.html").as_uri()
+ROWS = re.findall(r"^\| (\S+(?:, \S+)*) \| ([^|]+) \| \[open\]\(mocks/visual_design_map_mock\.html#([^)]+)\) \|$",
+                  (ROOT / "docs/design-brief.md").read_text(), re.M)
+DESIGN, PROJECT = "team-invitations", "/tmp"
+API = f"/api/designs/{DESIGN}"
+TEXT_OF = ["#ttl", "#sub", "#cnt", "#rounds", "#pad", "#slack", "#old", "#walk", "#ocap", "#card", "#sunstats", "#zstats",
+           "#linkpop", "#hits", "#pop", "#key", "#toast", "#home"]
+SAME_PICTURE = 0.01  # at most 1 in 100 pixels may differ clearly
+
+
+def live_url(server, hash_="", design=DESIGN):
+    return f"{server}/map/?project={PROJECT}&design={design}#{hash_}"
+
+
+def open_page(page, url):
+    page.goto(url)
+    page.wait_for_function("document.querySelector('#ttl').textContent.length > 0")
+    page.wait_for_timeout(900)  # the camera settles
+
+
+def words(page):
+    """What the page says, region by region: only what is shown.
+
+    The reason under a link between zones is left out: the skeleton's sample design carries no `depends_why`."""
+    return page.evaluate("""sel => Object.fromEntries(sel.map(s => { const e = document.querySelector(s);
+        if (!(e && !e.hidden && e.getClientRects().length)) return [s, ""];
+        const c = e.cloneNode(true); if (s === "#linkpop") c.querySelectorAll("small").forEach(x => x.remove());
+        return [s, (s === "#linkpop" ? c.textContent : e.innerText).replace(/\\s+/g, " ").trim()]; }))""", TEXT_OF)
+
+
+def differing_share(browser, a: bytes, b: bytes) -> float:
+    scratch = browser.new_page()
+    try:
+        return scratch.evaluate("""async ([a, b]) => {
+            const load = s => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = "data:image/png;base64," + s; });
+            const px = async s => { const i = await load(s), c = document.createElement("canvas"); c.width = i.width; c.height = i.height;
+              const g = c.getContext("2d"); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height).data; };
+            const [x, y] = [await px(a), await px(b)]; let n = 0;
+            for (let i = 0; i < x.length; i += 4) if (Math.max(Math.abs(x[i] - y[i]), Math.abs(x[i + 1] - y[i + 1]), Math.abs(x[i + 2] - y[i + 2])) > 48) n++;
+            return n / (x.length / 4); }""", [base64.b64encode(a).decode(), base64.b64encode(b).decode()])
+    finally:
+        scratch.close()
+
+
+def feed_large(page, mock_page):
+    """The skeleton has only the small design: the large sample of the mock is served to the live page in its place."""
+    rounds = mock_page.evaluate("JSON.stringify(ROUNDS_LARGE)")
+    rounds = json.loads(rounds)
+    n = len(rounds)
+    state = {"id": "large", "title": "Large", "feature": "", "mode": "basic", "step": "map", "steps": {
+        s: {"status": "open", "rounds": list(range(1, n + 1)) if s == "map" else [], "session_id": None, "reattach_command": None, "has_result": False}
+        for s in ("zones", "map", "tasks")}}
+    status = {"state": "idle", "step": "map", "latest_round": {"zones": 0, "map": n, "tasks": 0}, "started_at": None,
+              "session_id": None, "reattach_command": None, "live_line": None, "faults": []}
+
+    def answer(route):
+        u = route.request.url.split("?")[0]
+        if u.endswith("/state"): body = state
+        elif u.endswith("/status"): body = status
+        elif u.endswith("/changes"): body = {"map_id": "large", "round": n, "sent_by": "human", "settings": {}, "restored_from": None, "zones": [], "decisions": []}
+        else: body = {"step": "map", "round": int(u.rsplit("/", 1)[1]), "failed": False, "faults": [], "content": rounds[int(u.rsplit("/", 1)[1]) - 1]}
+        route.fulfill(json=body)
+    page.route(re.compile(r".*/api/designs/large/.*"), answer)
+
+
+@pytest.fixture
+def mock_page(browser):
+    p = browser.new_page(viewport={"width": 1600, "height": 1000})
+    yield p
+    p.close()
+
+
+@pytest.mark.parametrize("line,what,hash_", ROWS, ids=[f"{r[0]} {r[1]}" for r in ROWS])
+def test_row_of_see_it_in_the_mock(browser, page, mock_page, server_url, tmp_path, line, what, hash_):
+    """The live page shows what the mock shows, for this row of the brief."""
+    h = hash_ + "&t=3"  # the mock's own freeze of the animation, so two pictures can be laid over each other
+    large = "data=large" in hash_
+    open_page(mock_page, f"{MOCK}#{h}")
+    design = DESIGN
+    if large:
+        feed_large(page, mock_page)
+        design = "large"
+    open_page(page, live_url(server_url, h.replace("data=large&", "").replace("&data=large", ""), design))
+    safe = re.sub(r"\W+", "_", f"{line}_{what}")
+    shots = []
+    for name, p in (("mock", mock_page), ("live", page)):
+        shots.append(p.screenshot(path=str(tmp_path / f"{safe}-{name}.png")))
+    mock_words, live_words = words(mock_page), words(page)
+    for sel in TEXT_OF:
+        assert live_words[sel] == mock_words[sel], f"{sel} differs; pictures in {tmp_path}"
+    share = differing_share(browser, shots[0], shots[1])
+    assert share <= SAME_PICTURE, f"{share:.4f} of the picture differs; pictures in {tmp_path}"
+
+
+# ---------- the live page: marks are saved, the status is followed, the strip holds the real rounds ----------
+
+def api(page, server, path, method="get", **kw):
+    r = getattr(page.request, method)(f"{server}{API}{path}?project={PROJECT}", **kw)
+    return r.json()
+
+
+def saved(page, server, enough, wait=3.0):
+    """The changes the server holds, once `enough` says they hold what was just done (a save takes a moment)."""
+    end, ch = time.monotonic() + wait, None
+    while time.monotonic() < end:
+        ch = api(page, server, "/steps/map/changes")
+        if enough(ch):
+            return ch
+        time.sleep(0.1)
+    raise AssertionError(f"not saved in time: {ch}")
+
+
+def ids(ch, key="decisions"):
+    return {x["id"]: x for x in ch[key]}
+
+
+def test_a_mark_a_comment_and_an_undo_are_saved_and_found_after_a_reload(page, server_url):
+    url = live_url(server_url, "sel=api-accept&key=0")
+    open_page(page, url)
+    page.click("[data-mark=approve]")
+    page.fill("#note", "Say how long a token lives.")
+    page.press("#note", "Enter")  # Enter saves the text and closes the card
+    ch = saved(page, server_url, lambda c: ids(c).get("api-accept", {}).get("comment"))
+    assert ids(ch)["api-accept"] == {"id": "api-accept", "mark": "approve", "choice": None, "comment": "Say how long a token lives."}
+    assert ch["round"] == 4 and ch["map_id"] == DESIGN and ch["sent_by"] == "human"
+    # a second mark, then an undo: the undone mark leaves the server too
+    page.goto(live_url(server_url, "sel=sec-token&key=0"))
+    page.wait_for_selector("[data-mark=reject]")
+    page.click("[data-mark=reject]")
+    saved(page, server_url, lambda c: "sec-token" in ids(c))
+    page.click("#undo")
+    saved(page, server_url, lambda c: "sec-token" not in ids(c))
+    marks = page.inner_text("#cnt")
+    page.reload()
+    page.wait_for_function("document.querySelector('#cnt').textContent.length > 0")
+    assert page.inner_text("#cnt") == marks == "1 approved · 1 comment"
+    page.goto(live_url(server_url, "sel=api-accept&key=0"))
+    page.reload()
+    page.wait_for_selector("[data-mark=approve].on")
+    assert page.input_value("#note") == "Say how long a token lives."
+    assert page.inner_text("#cnt") == marks
+
+
+def test_a_fork_choice_a_zone_comment_a_rename_and_a_setting_are_saved_too(page, server_url):
+    open_page(page, live_url(server_url, "sel=api-bulk&key=0"))
+    page.click("[data-choice=fifty]")
+    page.goto(live_url(server_url, "focus=api&core=1&key=0"))
+    page.wait_for_selector("#znote")
+    page.fill("#zname", "Interface")
+    page.fill("#znote", "Think about abuse.")
+    page.press("#znote", "Enter")
+    page.click("[data-slack='5']")
+    ch = saved(page, server_url, lambda c: c["settings"].get("agent_runway") == 5 and c["zones"] and c["decisions"])
+    assert ids(ch)["api-bulk"]["choice"] == "fifty"
+    assert ids(ch, "zones")["api"]["rename"] == "Interface" and ids(ch, "zones")["api"]["comment"] == "Think about abuse."
+    tally = page.inner_text("#cnt")
+    page.reload()
+    page.wait_for_function("document.querySelector('#cnt').textContent.length > 0")
+    assert page.inner_text("#cnt") == tally
+    assert page.locator("#slack .pips button.on").count() == 5
+
+
+def test_a_failed_save_is_shown_plainly(page, server_url):
+    open_page(page, live_url(server_url, "sel=api-accept&key=0"))
+    page.route("**/steps/map/changes*", lambda r: r.fulfill(status=500, json={"error": "the disk is full"}) if r.request.method == "PUT" else r.continue_())
+    page.click("[data-mark=approve]")
+    page.wait_for_function("document.querySelector('#draft').textContent.includes('not saved')")
+    assert "the disk is full" in page.inner_text("#draft")
+
+
+def test_the_strip_lists_the_real_rounds_and_opens_one_as_it_arrived(page, server_url):
+    open_page(page, live_url(server_url, "key=0"))
+    assert page.locator("#rounds .stop").count() == len(api(page, server_url, "/state")["steps"]["map"]["rounds"]) == 4
+    page.click("#rounds .stop[data-round='1']")
+    assert "Round 2, as it arrived" in page.inner_text("#sub")
+    assert "frozen" in page.inner_text("#old")
+    assert page.locator("[data-mark]").count() == 0 and page.is_disabled("#save")
+
+
+def test_bringing_an_old_round_back_calls_the_server(page, server_url):
+    open_page(page, live_url(server_url, "round=2&key=0"))
+    page.click("[data-act=ask]")
+    page.fill("#why", "The lifetime was better before.")
+    page.click("[data-act=restore]")
+    page.wait_for_function("document.querySelectorAll('#rounds .stop').length === 5")
+    assert "brought back from round 2" in page.inner_text("#sub")
+    latest = api(page, server_url, "/steps/map/rounds/5")["content"]
+    assert latest["restored_from"] == {"round": 2, "note": "The lifetime was better before."}
+
+
+def test_while_a_round_runs_nothing_can_be_marked_and_the_new_round_arrives_by_itself(page, server_url):
+    open_page(page, live_url(server_url, "sel=api-accept&key=0"))
+    page.click("[data-mark=approve]")
+    saved(page, server_url, lambda c: "api-accept" in ids(c))
+    page.click("#save")  # Send changes is Run Round
+    page.click("[data-act=send]")
+    page.wait_for_function("document.querySelector('#savet').textContent.includes('Changes sent')")
+    assert api(page, server_url, "/status")["state"] == "running"
+    # all marking is off
+    assert page.locator("#slack .pips button:not([disabled])").count() == 0 and page.is_disabled("#undo")
+    page.press("body", "Escape")
+    page.goto(live_url(server_url, "sel=api-accept&key=0"))
+    page.reload()
+    page.wait_for_selector("[data-mark=approve][disabled]")
+    assert page.locator("[data-mark]:not([disabled])").count() == 0 and page.locator("#note").count() == 0
+    assert "Nothing can be marked" in page.inner_text("#card")
+    # the round arrives by itself: it is the latest, and the current changes start empty
+    page.wait_for_function("document.querySelectorAll('#rounds .stop').length === 5", timeout=8000)
+    assert "round 5" in page.inner_text("#sub")
+    page.wait_for_function("document.querySelectorAll('#slack .pips button:not([disabled])').length === 5")  # marking is on again
+    assert page.inner_text("#cnt") == "nothing marked yet"
+    assert not ids(api(page, server_url, "/steps/map/changes"))
+
+
+def test_marking_is_off_when_the_page_opens_on_a_running_round(page, server_url):
+    api(page, server_url, "/steps/map/run", "post")
+    open_page(page, live_url(server_url, "sel=api-accept&key=0"))
+    assert page.locator("[data-mark]:not([disabled])").count() == 0
+    assert page.locator("#slack .pips button:not([disabled])").count() == 0
+    assert "Changes sent" in page.inner_text("#old")
+    page.press("body", "Control+z")  # the key does not undo either
+    assert ids(api(page, server_url, "/steps/map/changes")) == {}
+
+
+def test_a_failed_round_is_shown_with_its_faults(page, server_url):
+    open_page(page, live_url(server_url, "key=0", "failed-sample"))
+    text = page.inner_text("#faults")
+    assert "failed" in text and "db-cache, which does not exist" in text and "api-rate changed" in text
+
+
+def test_the_agents_own_progress_line_is_on_the_sun_of_a_frozen_round(page, server_url):
+    line = "Settling: Security and Email are closed, the open work is all in API."
+
+    def with_progress(route):
+        body = route.fetch().json()
+        body["content"]["report"]["progress"] = line
+        route.fulfill(json=body)
+    page.route("**/steps/map/rounds/4*", with_progress)
+    open_page(page, live_url(server_url, "round=4&focus=sun&key=0"))
+    assert line in page.inner_text("#sunstats")
+    # a round with no progress line keeps the page's own word
+    open_page(page, live_url(server_url, "round=3&focus=sun&key=0"))
+    assert page.inner_text("#sunstats .verdict") in {"First sketch", "Converging", "Growing", "Holding", "Reopened", "Diverging"}
+
+
+def test_the_page_works_inside_an_iframe_and_adds_no_strip_of_its_own(page, server_url):
+    page.goto(f"{server_url}/map/")  # any page of the server, to host the frame
+    page.set_content(f'<iframe id="f" style="width:1400px;height:900px;border:0" src="{live_url(server_url, "key=0")}"></iframe>')
+    frame = page.frame_locator("#f")
+    frame.locator("#ttl").wait_for()
+    page.wait_for_timeout(900)
+    assert frame.locator("#ttl").inner_text() == "Team invitations by email"
+    assert frame.locator("body > header, body > nav").count() == 1  # only the map's own header: no strip added
+
+
+def test_without_a_design_in_the_address_the_page_is_the_demo(page, server_url):
+    open_page(page, f"{server_url}/map/#key=0")
+    assert page.is_visible(".seg") and not page.is_visible("#faults")
+    assert page.inner_text("#ttl") == "Team invitations by email" and page.locator("#rounds .stop").count() == 4
+    calls = []
+    page.on("request", lambda r: calls.append(r.url) if "/api/" in r.url else None)
+    page.reload()
+    page.wait_for_function("document.querySelector('#ttl').textContent.length > 0")
+    page.wait_for_timeout(1500)  # a live page would have asked for the status by now
+    assert calls == []
+    open_page(page, live_url(server_url, "key=0"))
+    assert not page.is_visible(".seg")

@@ -311,6 +311,7 @@
   <div id="old" class="strip" hidden></div>
   <div id="walk" class="strip" hidden></div>
   <div id="ocap" class="strip" hidden></div>
+  <div id="faults" class="strip" hidden></div>
   <div id="toast" hidden></div>
 </div>
 <div id="pop" hidden></div>
@@ -354,12 +355,13 @@
 </footer>
 
 <script>window.NO_EARTH = true;</script>
+<script src="live.js"></script>
 <script src="data.js"></script>
 <script src="rounds.js"></script>
 <script src="why-small.js"></script>
 <script src="data-large.js"></script>
 <script src="sky.js"></script>
-<script>
+<script type="module">
 "use strict";
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -372,7 +374,13 @@ const wrapA = x => ((x % TAU) + TAU * 1.5) % TAU - Math.PI;
 const pl = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
 const HASH = new URLSearchParams(location.hash.slice(1));
 const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const LARGE = HASH.get("data") === "large", SRC = LARGE ? ROUNDS_LARGE : ROUNDS;
+const LV = LIVE, LARGE = !LV.on && HASH.get("data") === "large";
+let boot = null;   // live: the rounds, the status and the current changes, as the server has them
+if (LV.on) {
+  try { boot = await LV.load(); if (!boot.rounds.length) throw new Error("this design has no map yet"); }
+  catch (e) { document.body.innerHTML = `<p style="margin:40px;font:14px sans-serif;color:#c9cde0">The map cannot be opened: ${String(e.message).replace(/[<&]/g, " ")}</p>`; throw e; }
+}
+let SRC = LV.on ? boot.rounds : LARGE ? ROUNDS_LARGE : ROUNDS;
 
 const COL = { approved: "#2fd97a", pending: "#ffffff", back_for_approval: "#c9f59b", fork: "#a984ff", rejected: "#ff5d5d" };
 const WORD = { approved: "approved", pending: "waiting for you", back_for_approval: "back for approval", fork: "your choice", rejected: "rejected" };
@@ -390,11 +398,12 @@ const SUN = 70, PLANET = 24, ORB = k => 235 + 140 * k, RING = k => 56 + 29 * k, 
 
 // Every round is the map as it arrived, frozen, with no marks of the human in it. What the human does now is not a round:
 // it is the working copy ("current changes"), the last round's map plus the marks, and the last stop of the strip. The next round is what comes back after sending.
-SRC.forEach(m => { m.decisions.forEach(d => (d.from_human = { mark: null, choice: null, comment: "" })); m.zones.forEach(z => (z.from_human = { mark: null, comment: "" })); });
+const blank = m => { m.decisions.forEach(d => (d.from_human = { mark: null, choice: null, comment: "" })); m.zones.forEach(z => (z.from_human = { mark: null, comment: "" })); };
+SRC.forEach(blank);
 // nothing may depend on a prototype: it is replaced by real decisions (or by nothing) once it is built and looked at
 SRC.forEach(m => { const pr = new Set(m.decisions.filter(isP).map(d => d.id)); m.decisions.forEach(d => console.assert(!d.depends_on.some(p => pr.has(p)), "a decision depends on a prototype", d.id)); });
 const S = { rounds: [...SRC, clone(SRC[SRC.length - 1])], cur: SRC.length, view: SRC.length, focus: null, core: false, sel: null, tab: null, more: false, zmore: false, tr: false, walk: { kind: null, i: -1 }, zw: null,
-  hover: null, fix: null, pop: null, ask: false, json: false, undo: [], edges: true, pct: false, orbit: null, link: null, q: "", back: null, hits: false, key: false, help: false, set: false };
+  hover: null, fix: null, pop: null, ask: false, json: false, undo: [], edges: true, pct: false, orbit: null, link: null, q: "", back: null, hits: false, key: false, help: false, set: false, err: null, faults: [] };
 const map = () => S.rounds[S.view];
 const past = () => S.view !== S.cur;
 const readOnly = () => past() || S.sent;   // an old round, or a round whose reply was sent: the turn is over
@@ -498,7 +507,7 @@ const numbers = (s, all) => [...ORDER, "gone"].filter(k => (k === "gone" ? s.cou
 function ground(i, zid) {
   const m = S.rounds[i], prev = i ? S.rounds[i - 1] : null, pb = {}, ds = m.decisions.filter(d => !zid || d.zone === zid), ids = new Set(m.decisions.map(d => d.id)), live = false;   // always as the agents sent it
   if (prev) prev.decisions.forEach(d => (pb[d.id] = d));
-  const g = { n: ds.length, ok: 0, lost: 0, back: 0, rj: 0, gn: 0, re: 0, rejNow: 0, goneNow: 0, gained: 0, nw: 0, cls: {}, ch: { new: 0, changed: 0, back_for_approval: 0 }, rem: (m.removed || []).filter(x => !zid || zoneId(x.id) === zid).length, remLost: 0, zLost: [], zGain: 0 };
+  const g = { n: ds.length, ok: 0, lost: 0, back: 0, rj: 0, gn: 0, re: 0, rejNow: 0, goneNow: 0, gained: 0, nw: 0, cls: {}, ch: { new: 0, changed: 0, back_for_approval: 0 }, rem: (m.removed || []).filter(x => !zid || (x.zone || zoneId(x.id)) === zid).length, remLost: 0, zLost: [], zGain: 0 };
   ds.forEach(d => {
     const p = pb[d.id], st = d.status; if (d.from_agents.change) g.ch[d.from_agents.change]++;
     if (st === "approved") g.ok++; if (st === "rejected") g.rejNow++; if (st === "gone") g.goneNow++;
@@ -520,8 +529,9 @@ function verdict(i, zid) {
   if (b.gained) return { word: "Converging", tone: 1, short: `${b.gained} more approved` };
   return { word: b.nw ? "Growing" : "Holding", tone: 0, short: b.nw ? `${b.nw} new` : "no change" };
 }
+const progress = i => ((S.rounds[i].report || {}).progress || "").trim();
 const TONE = { "-2": "#ff9a8a", "-1": "#ffc27a", 0: "#fff1d2", 1: "#9df0bd" };
-if (!LARGE) console.assert(verdict(3).word === "Reopened" && ground(3).lost === 2 && ground(3).nw === 5, "round numbers are off");
+if (!LARGE && !LV.on) console.assert(verdict(3).word === "Reopened" && ground(3).lost === 2 && ground(3).nw === 5, "round numbers are off");
 // one bar per round: its full height is the number of decisions (grey), the filled part is what is approved (green).
 // Every bar is a round as it arrived; the working copy adds one last, live bar. Pointing at a bar shows its numbers.
 function bars(zid, view, w, h) {
@@ -561,7 +571,7 @@ function parts(i, zid, s) {
   const R = S.rounds[i].round;
   if (i !== S.cur) { const v = verdict(i, zid);   // a frozen round: what arrived, and what it came with
     return `<div><p class="hh">As it arrived</p><div class="nums">${numbers(s, !zid)}</div></div>
-    <div><p class="hh">Round ${R} came with</p><p class="verdict" style="color:${TONE[v.tone]}">${v.word}</p><div class="krow">${agentsRow(i, zid)}</div></div>`; }
+    <div><p class="hh">Round ${R} came with</p>${!zid && progress(i) ? `<p class="verdict" style="color:${TONE[0]};font-size:19px">${esc(progress(i))}</p>` : `<p class="verdict" style="color:${TONE[v.tone]}">${v.word}</p>`}<div class="krow">${agentsRow(i, zid)}</div></div>`; }
   const y = replyRow(zid), b = S.cur - 1, n = S.rounds[b].decisions.filter(d => d.from_agents.change && (!zid || d.zone === zid)).length;   // the working copy: live counts and your marks; what the round came with is one link away, in the frozen round
   return `<div><p class="hh">Right now</p><div class="nums">${numbers(s, !zid)}</div></div>
     ${y ? `<div><p class="hh">${S.sent ? "Your marks, as sent" : "Your marks so far"}</p><div class="krow">${y}</div></div>` : ""}
@@ -703,7 +713,8 @@ function drawSun(p, st) {
     g.letterSpacing = "0px"; g.font = `${R * (S.pct ? .56 : .78)}px ${SERIF}`; g.fillText(S.pct ? Math.round(100 * st.counts.approved / Math.max(1, st.n)) + "%" : map().round, x, y + R * .14); g.globalAlpha = 1;
     const v = past() ? verdict(S.view) : null, nm = nMarks();
     // a frozen round carries its verdict; the working copy says where you stand: zones done now, and how much you have marked
-    label({ key: "sun", x, y, r: rr + lw / 2, lines: v ? [[v.word.toUpperCase(), `700 12.5px ${SANS}`, TONE[v.tone], "2.6px"], ...(v.short ? [[v.short, `600 12.5px ${SANS}`, TONE[v.tone]]] : []), [`${ground(S.view).zDone} of ${st.zones} zones done`, `12px ${SANS}`, "#d8d2c0"]]
+    const pg = v && progress(S.view);   // C4: the agents' own line, when the round has one, in place of the page's word
+    label({ key: "sun", x, y, r: rr + lw / 2, lines: pg ? [...wrap(pg, `600 12.5px ${SANS}`, 210).map(t => [t, `600 12.5px ${SANS}`, TONE[0]]), [`${ground(S.view).zDone} of ${st.zones} zones done`, `12px ${SANS}`, "#d8d2c0"]] : v ? [[v.word.toUpperCase(), `700 12.5px ${SANS}`, TONE[v.tone], "2.6px"], ...(v.short ? [[v.short, `600 12.5px ${SANS}`, TONE[v.tone]]] : []), [`${ground(S.view).zDone} of ${st.zones} zones done`, `12px ${SANS}`, "#d8d2c0"]]
       : [["✎ CURRENT CHANGES", `700 12.5px ${SANS}`, "#f2c877", "2.6px"], [`${st.done} of ${st.zones} zones done`, `600 12.5px ${SANS}`, "#d8d2c0"], [nm ? `${pl(nm, "mark")} of yours` : "nothing marked yet", `12px ${SANS}`, "#d8d2c0"]], pref: ["B", "T"], prio: 9, alpha: 1 - inside });
   }
   HIT.push({ kind: "sun", id: "sun", x, y, r: R, zc: p[3] - 1e6 });
@@ -1015,7 +1026,11 @@ const DEF = { max_new_per_round: 8 };
 // shortcut: a round brought back from an old one lives only in this session, so it keeps no draft; store brought-back rounds first to upgrade
 let DRAFT = false;
 const dkey = () => `ddm-draft:${now().map_id}:${now().round}`;
+let known = LV.on ? boot.status.latest_round.map : 0, ep = 0;   // live: the latest round the page shows; ep counts our own Run Round calls, so an older status answer is not believed
+const marked = o => !!(o.zones.length || o.decisions.length || JSON.stringify(o.settings) !== S.set0);
+let lastSaved = null;   // live: the changes as the server has them, so only a real change is sent
 function saveDraft() {
+  if (LV.on) return liveSave();
   if (!DRAFT || S.sent || now().restored_from) return;
   const m = now(), d = { settings: m.settings, zones: {}, decisions: {} };
   m.zones.forEach(z => { if (z.from_human.comment.trim() || z.from_human.rename) d.zones[z.id] = z.from_human; });
@@ -1023,8 +1038,20 @@ function saveDraft() {
   S.drafted = !!(Object.keys(d.zones).length || Object.keys(d.decisions).length || JSON.stringify(m.settings) !== S.set0);
   try { if (S.drafted) localStorage.setItem(dkey(), JSON.stringify(d)); else localStorage.removeItem(dkey()); } catch (_) { S.drafted = false; }
 }
+// live: the saved changes of the server, in the shape of a draft (a stale file, for another round, is not used)
+function liveDraft() {
+  const c = boot.changes; if (!c || c.round !== now().round) return null;
+  return { settings: c.settings, zones: Object.fromEntries((c.zones || []).map(z => [z.id, z])), decisions: Object.fromEntries((c.decisions || []).map(x => [x.id, x])) };
+}
+function liveSave() {
+  if (S.sent) return;   // a round is running: nothing is saved, nothing is marked
+  const body = replyObj(), text = JSON.stringify(body); if (text === lastSaved) return;
+  lastSaved = text; S.drafted = marked(body);
+  LV.save(body).then(() => { if (lastSaved === text) S.err = null; }, e => { if (lastSaved === text) { lastSaved = null; S.err = `not saved: ${e.message}`; } }).then(() => liveNote());
+}
+const liveNote = () => { const el = $("#draft"); el.textContent = S.err || "draft saved"; el.style.color = S.err ? "#ff8f8f" : ""; el.hidden = !(S.err || (S.drafted && !S.sent)); };
 function loadDraft() {
-  let d = null; try { d = JSON.parse(localStorage.getItem(dkey()) || "null"); } catch (_) {}
+  let d = null; if (LV.on) d = liveDraft(); else try { d = JSON.parse(localStorage.getItem(dkey()) || "null"); } catch (_) {}
   if (!d || typeof d !== "object") return;
   const str = v => (typeof v === "string" ? v.slice(0, 4000) : "");   // what comes back from storage is checked, field by field
   for (const [id, h] of Object.entries(d.decisions || {})) { const x = cur(id); if (!x || !h) continue; x.from_human = { mark: ["approve", "reject", "needs_details", "keep", "prototype_worked", "prototype_failed"].includes(h.mark) ? h.mark : null, choice: x.options.some(o => o.id === h.choice) ? h.choice : null, comment: str(h.comment) }; }
@@ -1034,7 +1061,13 @@ function loadDraft() {
   if (Number.isInteger(st.max_new_per_round)) m.max_new_per_round = clamp(st.max_new_per_round, 1, 30);
   if (Array.isArray(st.expand_zones)) m.expand_zones = st.expand_zones.filter(id => curZ(id));
 }
-function send() { S.sent = true; S.sel = null; S.zw = null; try { localStorage.removeItem(dkey()); } catch (_) {} S.drafted = false; S.pop = "save"; S.json = false; chrome(); }
+async function send() {
+  if (LV.on) {   // Send changes is Run Round: the last marks are saved first, then the round starts
+    try { liveSave(); await LV.settled(); if (S.err) throw new Error(S.err.replace(/^not saved: /, "")); ep++; await LV.run(); }
+    catch (e) { S.err = `not sent: ${e.message}`; S.pop = null; chrome(); return; }
+    S.err = null;
+  }
+  S.sent = true; S.sel = null; S.zw = null; try { localStorage.removeItem(dkey()); } catch (_) {} S.drafted = false; S.pop = "save"; S.json = false; chrome(); }
 function tally() {
   const m = now(), c = { approved: 0, rejected: 0, kept: 0, "asked for details": 0, "prototype worked": 0, "prototype failed": 0, chosen: 0, comments: 0 };
   m.decisions.forEach(d => { const h = d.from_human; if (h.mark === "approve") c.approved++; if (h.mark === "reject") c.rejected++; if (h.mark === "keep") c.kept++; if (h.mark === "needs_details") c["asked for details"]++; if (PCOL[h.mark]) c[MARKED[h.mark]]++; if (h.choice) c.chosen++; if (h.comment.trim()) c.comments++; });
@@ -1062,14 +1095,16 @@ function chrome() {
   const fr = S.rounds[Math.min(S.view, S.cur - 1)].round;   // the frozen round the "New in round" switch speaks of
   $("#cnt").textContent = S.sent ? `waiting for round ${now().round + 1}` : tally(); $("#savet").textContent = S.sent ? "✎ Changes sent ✓" : "✎ Send changes →"; $("#trl").textContent = `New in round ${fr}`;
   $("#hv").textContent = `Rounds 1 to ${now().round} are frozen, as they arrived. Your current changes sit on round ${now().round}; nothing reaches the agents until you send. Round ${now().round + 1} is what comes back.`;
-  $("#undo").disabled = !S.undo.length || S.sent; $("#save").disabled = past(); $("#tr").checked = S.tr; $("#draft").hidden = !S.drafted || S.sent;
+  $("#undo").disabled = !S.undo.length || S.sent; $("#save").disabled = past(); $("#tr").checked = S.tr; if (LV.on) liveNote(); else $("#draft").hidden = !S.drafted || S.sent;
+  $("#faults").hidden = !S.faults.length; $("#faults").style.cssText = "flex-direction:column;align-items:flex-start;border-radius:14px"; $("#faults").innerHTML = `<span><b>The last round failed.</b> Nothing was lost; your changes are still here.</span>${S.faults.map(f => `<span>${esc(f)}</span>`).join("")}`;
+  $(".seg").hidden = LV.on;
   $("#rounds").innerHTML = `<span class="cap">Rounds</span>` + S.rounds.slice(0, S.cur).map((r, i) => `<button class="stop${i === S.view ? " view" : ""}" data-round="${i}" aria-label="Round ${r.round}, as it arrived${i === S.cur - 1 ? ", the latest" : ""}" ${i === S.view ? 'aria-current="true"' : ""}><b>${r.round}</b>${i === S.cur - 1 ? "<small>latest</small>" : ""}</button>`).join("");
   const nm = nMarks(), pad = $("#pad"); pad.className = past() ? "" : "on"; pad.setAttribute("aria-label", "Current changes: your scratchpad on the latest round"); pad.innerHTML = `<i class="pen">✎</i>Current changes<small>${S.sent ? "sent" : nm ? pl(nm, "mark") : "nothing marked yet"}</small>`;
   const old = $("#old"); old.hidden = !ro;
   if (!past() && S.sent) old.innerHTML = `<span><b>Changes sent.</b> Waiting for round ${m.round + 1}. Nothing can be marked now.</span>`;
   else if (ro) old.innerHTML = S.ask
     ? `<span>Why bring round ${m.round} back?</span><input id="why" maxlength="120" placeholder="One line, for the agents" aria-label="Reason"><button class="btn main" data-act="restore">Bring it back</button><button class="btn" data-act="ask">Cancel</button>`
-    : `<span><b>Round ${m.round}</b>, as it arrived · frozen</span><button class="btn" data-act="ask">Bring it back</button><button class="btn main" data-act="now"><i class="pen">✎</i>Back to current changes</button>`;
+    : `<span><b>Round ${m.round}</b>, as it arrived · frozen</span><button class="btn" data-act="ask" ${LV.on && S.sent ? "disabled" : ""}>Bring it back</button><button class="btn main" data-act="now"><i class="pen">✎</i>Back to current changes</button>`;
   // the walk: through what a round changed, or through what waits for you in one zone
   const w = $("#walk"); w.hidden = !(S.tr || S.zw);
   if (S.zw) w.innerHTML = `<span><b>${esc(SC.zby[S.zw.zone].title)}</b> · waiting for you</span>${stepper(S.zw.i, walkIds().length)}<button class="x2" data-act="zwoff" aria-label="Stop the walk">×</button>`;
@@ -1144,20 +1179,21 @@ function zoneStats() {
     ${z.raw.state === "complete" && !ro ? `<p class="quiet">Commenting reopens this zone.</p>` : ""}</div>`;
 }
 // the reply is the human's part only: the settings, and the zones and decisions the human touched
-function replyJSON() {
+const replyJSON = () => JSON.stringify(replyObj(), null, 2);
+function replyObj() {
   const m = now();
-  return JSON.stringify({ map_id: m.map_id, round: m.round, sent_by: "human", settings: m.settings, restored_from: m.restored_from,
+  return ({ map_id: m.map_id, round: m.round, sent_by: "human", settings: m.settings, restored_from: m.restored_from,
     zones: m.zones.filter(z => z.from_human.comment.trim() || z.from_human.rename).map(z => ({ id: z.id, mark: z.state === "complete" && z.from_human.comment.trim() ? "reopen" : null, comment: z.from_human.comment, rename: z.from_human.rename || null })),
-    decisions: m.decisions.filter(d => d.from_human.mark || d.from_human.choice || d.from_human.comment.trim()).map(d => ({ id: d.id, mark: d.from_human.mark, choice: d.from_human.choice, comment: d.from_human.comment })) }, null, 2);
+    decisions: m.decisions.filter(d => d.from_human.mark || d.from_human.choice || d.from_human.comment.trim()).map(d => ({ id: d.id, mark: d.from_human.mark, choice: d.from_human.choice, comment: d.from_human.comment })) });
 }
 function popup() {
   const el = $("#pop"); el.hidden = !S.pop; if (!S.pop) return;
   const r = now().round;
   if (S.pop === "send") el.innerHTML = `<h3>Send your changes on round ${r}?</h3><p>Round ${r + 1} will be built from them.</p><p>${esc(tally())}</p>
     <div class="row2"><button class="btn main" data-act="send">Send</button><button class="btn" data-act="notyet">Not yet</button></div>`;
-  else if (S.pop === "save") el.innerHTML = `<h3>Changes sent. Waiting for round ${r + 1}.</h3><p>${esc(tally())}</p><p>Sent as <code>rounds/round-${r}-reply.json</code>: only what you touched, not the whole map. The agents read this file and answer with round ${r + 1}. Your draft is cleared.</p>
-    <button class="link" data-act="json">${S.json ? "hide JSON" : "show JSON"}</button> &nbsp; <button class="link" data-act="unsend" title="Only in this mock">start over</button>${S.json ? `<pre>${esc(replyJSON())}</pre>` : ""}`;
-  else el.innerHTML = `<h3>Removed in round ${map().round}</h3><ul>${(map().removed || []).map(x => `<li><span class="zc">${esc((SC.zby[zoneId(x.id)] || {}).title || "")}</span><br>${esc(x.statement)}<small>${esc((x.why || "").replace(/^Trimmed: it sat under (.+), which you rejected\.$/, `It depended on $1, which you rejected in round ${S.view ? S.rounds[S.view - 1].round : ""}.`))}</small></li>`).join("")}</ul>`;
+  else if (S.pop === "save") el.innerHTML = `<h3>Changes sent. Waiting for round ${r + 1}.</h3><p>${esc(tally())}</p><p>${LV.on ? "Sent: only what you touched, not the whole map. The agents read it and answer with round " + (r + 1) + "." : `Sent as <code>rounds/round-${r}-reply.json</code>: only what you touched, not the whole map. The agents read this file and answer with round ${r + 1}. Your draft is cleared.`}</p>
+    <button class="link" data-act="json">${S.json ? "hide JSON" : "show JSON"}</button>${LV.on ? "" : ` &nbsp; <button class="link" data-act="unsend" title="Only in this mock">start over</button>`}${S.json ? `<pre>${esc(replyJSON())}</pre>` : ""}`;
+  else el.innerHTML = `<h3>Removed in round ${map().round}</h3><ul>${(map().removed || []).map(x => `<li><span class="zc">${esc((SC.zby[x.zone || zoneId(x.id)] || {}).title || "")}</span><br>${esc(x.statement)}<small>${esc((x.why || "").replace(/^Trimmed: it sat under (.+), which you rejected\.$/, `It depended on $1, which you rejected in round ${S.view ? S.rounds[S.view - 1].round : ""}.`))}</small></li>`).join("")}</ul>`;
 }
 function chips(list) {
   if (!list.length) return `<p class="none">nothing</p>`;
@@ -1202,7 +1238,7 @@ function mark(id, kind, value) {
   chrome();
 }
 function setting(k, v) { if (readOnly()) return; const m = now(), was = clone(m.settings); S.undo.push(() => (m.settings = was)); m.settings[k] = v; chrome(); }
-function undo() { const u = S.undo.pop(); if (!u) return; u(); if (document.activeElement) document.activeElement.blur(); chrome(); }
+function undo() { if (S.sent) return; const u = S.undo.pop(); if (!u) return; u(); if (document.activeElement) document.activeElement.blur(); chrome(); }
 function select(id, snap, tab) {
   const q = id && SC.dec[id]; S.sel = q ? id : null; S.tab = tab || null; S.more = false;
   if (q && (S.focus !== q.z.id || S.core || deep() || cam.g.zoom < zoneZoom(q.z) * .7)) fly(q.z.id, snap); else chrome();
@@ -1223,7 +1259,11 @@ function done() {
   else { const z = S.walk.zone; S.walk = { kind: z ? null : S.walk.kind, i: -1 }; toast(`Round ${map().round}: you went through all ${list.length}.`); fly(z || null); }
 }
 function showRound(i) { if (i === S.cur) S.tr = false; S.view = i; S.sel = null; S.pop = null; S.ask = false; S.link = null; S.zw = null; S.walk = { kind: null, i: -1 }; build(); if (S.orbit != null && !SC.levels.includes(S.orbit)) S.orbit = null; fly(S.focus && S.focus !== "sun" && !SC.zby[S.focus] ? null : S.focus, false, S.core); }
-function restore(note) {
+async function restore(note) {
+  if (LV.on) {   // the server makes the old map the next round; the page then shows it as the latest
+    try { await LV.restore(map().round, note); await syncRounds(true); } catch (e) { toast(`Not brought back: ${e.message}`); return; }
+    return toast(`Your current changes now start from round ${now().restored_from ? now().restored_from.round : "that one"}.`);
+  }
   const old = map(), base = clone(old); base.round = now().round; base.restored_from = { round: old.round, note }; base.sent_by = "human"; base.removed = [];
   base.decisions.forEach(d => { d.from_human = { mark: null, choice: null, comment: "" }; d.from_agents = { change: null, change_note: "", reply: "" }; });
   base.zones.forEach(z => (z.from_human = { mark: null, comment: "" }));
@@ -1421,7 +1461,8 @@ addEventListener("hashchange", () => {
   if (HASH.get("round")) S.view = clamp(+HASH.get("round") - 1, 0, S.cur - 1);
   else if (HASH.get("tr") === "1" || HASH.has("walk") || HASH.has("kind") || HASH.get("pop") === "removed") S.view = S.cur - 1;
   S.set0 = JSON.stringify(now().settings);
-  DRAFT = !["zc", "rename", "slack", "sent", "pop"].some(k => HASH.has(k)); if (DRAFT) loadDraft();
+  DRAFT = LV.on || !["zc", "rename", "slack", "sent", "pop"].some(k => HASH.has(k)); if (DRAFT) loadDraft();
+  if (LV.on) { lastSaved = JSON.stringify(replyObj()); S.drafted = marked(replyObj()); }
   for (const part of (HASH.get("zc") || "").split(",").filter(Boolean)) { const [id, what] = part.split(":"), z = curZ(id); if (z) z.from_human.comment = what || "A note about the zone"; }
   for (const part of (HASH.get("rename") || "").split(",").filter(Boolean)) { const [id, what] = part.split(":"), z = curZ(id); if (z && what) z.from_human.rename = what; }
   if (HASH.has("slack")) now().settings.agent_runway = clamp(+HASH.get("slack"), 1, 5);
@@ -1437,13 +1478,40 @@ addEventListener("hashchange", () => {
   if (HASH.get("q")) { $("#q").value = HASH.get("q"); search(true); }
   for (const f of ["zoom", "yaw", "pitch"]) if (HASH.has(f)) cam[f] = cam.g[f] = +HASH.get(f);
   if (HASH.get("hover")) { const [kind, ...id] = HASH.get("hover").split(":"); S.fix = { kind, id: kind === "orbit" ? +id[0] - 1 : id.join(":") }; }
-  S.sent = HASH.get("sent") === "1" || ["save", "json"].includes(HASH.get("pop"));
+  S.sent = LV.on ? boot.status.state === "running" : HASH.get("sent") === "1" || ["save", "json"].includes(HASH.get("pop"));
   S.pop = HASH.get("pop") === "json" ? "save" : HASH.get("pop"); S.json = HASH.get("pop") === "json"; S.ask = HASH.get("pop") === "ask"; if (S.ask) S.pop = null;
   let seen = false; try { seen = !!localStorage.getItem("ddm-key-seen"); } catch (_) {}
   S.key = HASH.has("key") ? HASH.get("key") === "1" : !seen; S.help = HASH.get("help") === "1"; S.set = HASH.get("set") === "1";
   if (!location.hash && !CALM) { cam.zoom *= .62; cam.pitch = .95; }   // arrive from above
+  S.faults = LV.on && boot.status.state === "failed" ? boot.status.faults : [];
   chrome(); requestAnimationFrame(frame);
+  if (LV.on) follow();
 })();
+
+// ---------- live: follow the design's status, about once a second ----------
+// a new round (from a run, or a bring-back) becomes the latest; current changes start empty from it
+async function syncRounds(goPad) {
+  const b = await LV.load(); if (!b.rounds.length) return;
+  const wasPad = S.view === S.cur; SRC = b.rounds; SRC.forEach(blank); boot = b; known = b.status.latest_round.map;
+  S.rounds = [...SRC, clone(SRC[SRC.length - 1])]; S.cur = SRC.length; S.undo = []; S.sent = b.status.state === "running"; S.sel = null; S.err = null;
+  if (S.pop === "save" || S.pop === "send") S.pop = null;
+  S.set0 = JSON.stringify(now().settings); loadDraft(); lastSaved = JSON.stringify(replyObj()); S.drafted = marked(replyObj());
+  showRound(wasPad || goPad ? S.cur : Math.min(S.view, S.cur - 1));
+}
+async function follow() {
+  const at = ep;
+  try {
+    const st = await LV.status();
+    if (at === ep) {
+      if (st.latest_round.map !== known) await syncRounds();
+      const run = st.state === "running", faults = st.state === "failed" ? st.faults : [];
+      if (run !== S.sent || JSON.stringify(faults) !== JSON.stringify(S.faults)) {
+        S.sent = run; S.faults = faults; if (!run && S.pop === "save") S.pop = null; chrome();
+      }
+    }
+  } catch (_) {}   // the server may be busy: the next look comes in a second
+  setTimeout(follow, 1000);
+}
 </script>
 </body>
 </html>
