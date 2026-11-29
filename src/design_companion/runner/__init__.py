@@ -45,7 +45,7 @@ def build_env() -> dict[str, str]:
 
 def build_command(prompt: str, session_id: str | None = None,
                   model: str = FABLE, plugin: Path = PLUGIN) -> list[str]:
-    # One `--flag=value` for the list-valued flag: it cannot swallow what follows. No terminal, so no permission checks.
+    # `--flag=value`, so the flag cannot swallow what follows. No terminal, so no permission checks.
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
            "--model", model, f"--plugin-dir={plugin}", "--dangerously-skip-permissions"]
     if model != OPUS:

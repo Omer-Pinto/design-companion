@@ -20,13 +20,15 @@ def fields(prompt):
 
 
 def test_instruction_lines_in_contract_order(design):
-    text = rounds.build_instruction(design, "zones", plugin=TEST_PLUGIN)
+    text = rounds.build_instruction(design, "zones")
     names = [n for n, _ in fields(text)]
     assert names == ["Skill", "Project", "Design folder", "Feature", "Round to write", "Last round", "Review",
                      "Start from", "Hand in", "Open work", "Check", "Merge"]
     v = dict(fields(text))
     assert v["Skill"] == "design-companion:zones-planner"
-    assert text.startswith("You are running with all permissions") and text.splitlines()[0].endswith("Write only inside the design folder.")
+    opening = text.splitlines()[0]
+    assert opening.startswith("You are running with all permissions") and opening.endswith("Write only inside the design folder.")
+    assert "Use them only for this job" in opening and text.count("all permissions") == 1
     assert v["Project"] == str(design.dir.parents[1]) and v["Design folder"] == f"{design.dir}/"
     assert (v["Round to write"], v["Last round"], v["Review"], v["Start from"]) == ("1", "none", "none", "none")
     assert v["Hand in"] == str(design.dir / "zones" / "incoming.json")
@@ -204,10 +206,10 @@ def test_worker_gets_the_plugin_folder(design):
 def test_failed_last_round_faults_go_in_the_next_instruction(design):
     go(design, hand_in_caller(zones_map(1, bogus=1), zones_map(1, bogus=1), zones_map(1, bogus=1)))
     assert design.state()["steps"]["zones"]["status"] == "failed"
-    text = rounds.build_instruction(design, "zones", plugin=TEST_PLUGIN)
+    text = rounds.build_instruction(design, "zones")
     assert "The last round failed these checks; fix them in this round:\n- " in text and "bogus" in text
     design.write_round("zones", zones_map(2))
-    assert "failed these checks" not in rounds.build_instruction(design, "zones", plugin=TEST_PLUGIN)
+    assert "failed these checks" not in rounds.build_instruction(design, "zones")
 
 
 def test_second_run_round_on_a_running_step_is_refused(design):

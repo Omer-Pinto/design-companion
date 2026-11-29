@@ -1,6 +1,6 @@
 ---
 name: map-structure
-description: Technical manual of the design map, its reply, its eleven rules and the two programs (merge, check) a worker runs every round. Read it before touching a map.
+description: Technical manual of the design map, its reply, its eleven rules and the two programs (merge, check) a worker runs every round. Load it before touching a map.
 ---
 
 # The design map: structure, rules, programs
@@ -158,7 +158,7 @@ Which linked decisions to send back after a change is your judgement; the report
 
 ## 8. The eleven rules, with one broken example each
 
-The check runs all of them and prints every fault. Each example is a small real map in `examples/`, next to this file. Each fails on its rule only. `examples/valid-map.json` is a passing map showing a fork, a link with a reason, and a prototype. Run any with the check program to see its line.
+The check runs all of them and prints every fault. Each example is a small real map in `examples/`, in this skill's folder (the base directory shown when the skill loaded). Each fails on its rule only. `examples/valid-map.json` is a passing map showing a fork, a link with a reason, and a prototype. Run any with the check program to see its line.
 
 | # | Rule | Example | The line it prints |
 |---|---|---|---|

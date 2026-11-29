@@ -69,7 +69,7 @@ def _programs() -> tuple[str, str]:
     return f"{py} -m design_companion.model.check", f"{py} -m design_companion.merge"
 
 
-def build_instruction(d: Design, step: str, *, plugin: Path = runner.PLUGIN, review: Path | None = None,
+def build_instruction(d: Design, step: str, *, review: Path | None = None,
                       notes: tuple[str, ...] = ()) -> str:
     """The lines of skills/CONTRACT.md, in its order, then free text."""
     mine = step_rounds(d, step)
@@ -150,7 +150,7 @@ def _run(d: Design, step: str, *, plugin: Path, model: str, extra: str, notes: t
             os.replace(changes, notes_file)
         review = notes_file if notes_file.exists() else None
     hand_in = d.dir / step / "incoming.json"
-    base = text = build_instruction(d, step, plugin=plugin, review=review, notes=notes) + (f"\n{extra}" if extra else "")
+    base = text = build_instruction(d, step, review=review, notes=notes) + (f"\n{extra}" if extra else "")
     session = _get(d, step, "session_id")
 
     def started(pid: int) -> None:
