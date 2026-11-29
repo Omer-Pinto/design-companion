@@ -20,9 +20,12 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from design_companion import runner
 from design_companion.model.check import load
 from design_companion.model.compare import compare_rounds
+from design_companion.model.verdict import Verdict
 from design_companion.store import NAMES, STEPS, Design, list_designs
 
 RETURNS = 2  # F5: a round that fails the checks goes back this many times
@@ -137,19 +140,13 @@ def reviewer_instruction(d: Design, plan: Path, last: Path | None, review: Path 
 
 
 def _read_verdict(path: Path) -> tuple[dict | None, str]:
-    """The verdict and "", or None and the reason in a few words."""
+    """The verdict and "", or None and what is wrong with the file, as the Verdict class says it."""
     try:
-        v = json.loads(path.read_text())
+        return Verdict.model_validate_json(path.read_bytes()).model_dump(), ""
     except OSError:
         return None, "the file is missing"
-    except ValueError:
-        return None, "it is not JSON"
-    dicts = lambda x: isinstance(x, list) and all(isinstance(i, dict) for i in x)
-    # the pages and the log read these fields as they are: a verdict of another shape is no verdict
-    ok = (isinstance(v, dict) and v.get("verdict") in ("good", "fix") and isinstance(v.get("summary", ""), str)
-          and dicts(v.get("decisions", [])) and dicts(v.get("plan_faults", []))
-          and isinstance(v.get("fixed", []), list) and all(isinstance(i, str) for i in v.get("fixed", [])))
-    return (v, "") if ok else (None, "its shape is wrong")
+    except ValidationError as e:
+        return None, "; ".join((".".join(map(str, x["loc"])) or "the file") + ": " + x["msg"] for x in e.errors()[:5])
 
 
 def _changed(v: dict) -> list[dict]:

@@ -198,10 +198,19 @@ def test_one_bad_verdict_then_a_good_one_is_a_normal_review(design):
     tasks_design(design)
     call = two_agents([{"p": 1}], ["not json", verdict("good")])
     assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "reviewer", "reviewer"]
-    assert call.calls[2]["session_id"] == "r1" and call.calls[2]["prompt"].endswith(
-        "Your verdict file could not be used (it is not JSON). Write it again in the form of the skill.")
+    last = call.calls[2]["prompt"].splitlines()[-1]  # the class names what is wrong
+    assert call.calls[2]["session_id"] == "r1" and last.startswith("Your verdict file could not be used (the file: Invalid JSON")
+    assert last.endswith("Write it again in the form of the skill.")
     assert design.read_round("tasks", 1)["review"] == verdict("good") | {"passes": 0}
     assert "The reviewer's verdict could not be used: it is asked to write it again" in texts(design)
+
+
+def test_the_verdict_class_names_the_field_that_is_wrong(design):
+    tasks_design(design)
+    bad = verdict("fix", decisions=[{"decision": "d1", "claimed": "all", "found": "part"}])
+    call = two_agents([{"p": 1}], [bad, verdict("good")])
+    assert go(design, call, "tasks") == 1
+    assert "decisions.0.claimed" in call.calls[2]["prompt"].splitlines()[-1]
 
 
 def test_two_bad_verdicts_store_the_plan_without_review(design):
