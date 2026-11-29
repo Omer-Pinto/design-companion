@@ -1,9 +1,7 @@
 import json
-import shutil
 from pathlib import Path
 
 from design_companion import runner
-from design_companion.store import Design
 
 SAMPLE = Path(__file__).parents[1] / "sample_project"
 TEST_SKILLS = Path(__file__).parent / "skills"

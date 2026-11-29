@@ -20,7 +20,7 @@ from design_companion.model.map import Map
 from design_companion.rounds import build_instruction
 from design_companion.store import Design
 
-from tasks_helpers import call
+from skill_helpers import call
 
 pytestmark = pytest.mark.real_claude
 REPO = Path(__file__).parents[2]

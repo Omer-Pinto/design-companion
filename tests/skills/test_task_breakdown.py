@@ -5,11 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from design_companion import runner as r
-
 from design_companion.rounds import build_instruction
 
-from tasks_helpers import accepted_map, call, new_design, write_review
+from skill_helpers import accepted_map, call, new_design, write_review
 
 pytestmark = pytest.mark.real_claude
 SAMPLE = Path(__file__).parents[1] / "sample_project"
@@ -72,8 +70,8 @@ def test_waves_review_and_flat(setup, tmp_path):
     target = next(t for t in one["tasks"] if "import-empty-title" in covered(t))
     d.write_round("tasks", one)
     write_review(design / "tasks" / "review-001.json", "waves",
-                      f"Task {target['id']} ({target['title']}): split it into two tasks, one for the rule itself "
-                      "and one for its own tests. Leave everything else as it is.")
+                 f"Task {target['id']} ({target['title']}): split it into two tasks, one for the rule itself "
+                 "and one for its own tests. Leave everything else as it is.")
     b = call(p, build_instruction(d, "tasks"), a.session_id)
     assert not b.is_error, b.result
     two = hand_in(design)

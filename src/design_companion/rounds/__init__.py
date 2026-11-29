@@ -70,6 +70,10 @@ def _programs() -> tuple[str, str]:
     return f"{py} -m design_companion.model.check", f"{py} -m design_companion.merge"
 
 
+def _allowed_tools() -> tuple[str, ...]:
+    return tuple(f"Bash({c}:*)" for c in _programs())
+
+
 def build_instruction(d: Design, step: str, *, skills: Path = SKILLS, review: Path | None = None,
                       notes: tuple[str, ...] = ()) -> str:
     """The lines of skills/CONTRACT.md, in its order, then free text."""
@@ -160,7 +164,7 @@ def _run(d: Design, step: str, *, skills: Path, model: str, extra: str, notes: t
         hand_in.unlink(missing_ok=True)  # a leftover would be judged as this call's
         (d.dir / step / "open-work.json").unlink(missing_ok=True)
         result = call(d.dir.parents[1], text, session_id=session, model=model, on_line=on_line, on_start=started,
-                      add_dirs=(str(skills),), allowed_tools=tuple(f"Bash({c}:*)" for c in _programs()))
+                      add_dirs=(str(skills),), allowed_tools=_allowed_tools())
         session = result.session_id or session
         _set(d, step, session_id=session, pid=None)  # the call is over: a stop must not signal this number
         if not hand_in.exists():  # a stopped call also ends with code 0: only the file counts
@@ -261,20 +265,21 @@ def recover(project: Path, **run_kw) -> dict[str, str]:
             st = d.state()["steps"][step]
             if st["status"] != "running":
                 continue
-            how = "served"
-            if not _serve(d, step):
-                if st["pid"] and runner.is_alive(st["pid"]):
+            if _serve(d, step):
+                how = "served"
+            else:
+                waited = bool(st["pid"]) and runner.is_alive(st["pid"])
+                while waited and runner.is_alive(st["pid"]):
+                    time.sleep(1)
+                if waited and _serve(d, step):
                     how = "waited"
-                    while runner.is_alive(st["pid"]):
-                        time.sleep(1)
-                if how == "served" or not _serve(d, step):
-                    if _get(d, step, "stop_requested") or _get(d, step, "recovered"):
-                        _set(d, step, status="stopped", pid=None, recovered=False)
-                        how = "stopped"
-                    else:
-                        how = "reran"
-                        _set(d, step, status="idle")  # run_round refuses a running step
-                        run_round(project, design_id, step, _cut_off=True, **run_kw)
+                elif _get(d, step, "stop_requested") or _get(d, step, "recovered"):
+                    _set(d, step, status="stopped", pid=None, recovered=False)
+                    how = "stopped"
+                else:
+                    how = "reran"
+                    _set(d, step, status="idle")  # run_round refuses a running step
+                    run_round(project, design_id, step, _cut_off=True, **run_kw)
             done[f"{design_id}/{step}"] = how
     return done
 

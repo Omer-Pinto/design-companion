@@ -1,10 +1,10 @@
-"""Shared by the task-breakdown test: a small accepted map and the instruction as CONTRACT.md lays it out."""
+"""Shared by the skills tests: one worker call as the engine makes it, and the task-breakdown test's small accepted map."""
 import json
 from pathlib import Path
 
 from design_companion.model.map import Map
 from design_companion import runner
-from design_companion.rounds import SKILLS, _programs
+from design_companion.rounds import SKILLS, _allowed_tools
 from design_companion.store import Design
 
 
@@ -32,8 +32,6 @@ def accepted_map() -> dict:
                ["import-csv"]),
         ],
     }
-    for d in m["decisions"]:
-        d["from_agents"] = {}
     Map.model_validate(m)  # the test's own map must be a legal one
     return m
 
@@ -53,4 +51,4 @@ def write_review(path: Path, layout: str, comment: str) -> Path:
 def call(project: Path, text: str, session_id: str | None = None) -> runner.Result:
     """One worker call with what the engine's run adds: the skills folder to read, and the check and merge commands."""
     return runner.run(project, text, session_id=session_id, model=runner.OPUS, add_dirs=(str(SKILLS),),
-                      allowed_tools=tuple(f"Bash({c}:*)" for c in _programs()))
+                      allowed_tools=_allowed_tools())
