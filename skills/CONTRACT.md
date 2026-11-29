@@ -51,3 +51,43 @@ After these lines the engine may add free text: the fault lines of a round that 
 - Zones and map: the map class checks it (types and the eleven rules), then it is compared with the last round. Faults go back to the same worker, up to two times, then the round is published as failed with its faults.
 - Tasks: it must be a JSON object. The skill's own check, if it has one, is the worker's to run.
 - No hand-in file when the call ends: the round is stopped, the review stays, the next Run Round runs it again on the same session.
+
+## The task breakdown: two agents
+
+The tasks step is the work of two agents, each a session of its own (`docs/application-brief.md`, D5 and D6).
+
+| Agent | Skill | Reads | Writes |
+|---|---|---|---|
+| builder | `task-breakdown` | the accepted map, the human's review, the reviewer's verdict when there is one | the plan: `<design folder>/tasks/incoming.json` |
+| reviewer | `task-review` | the accepted map and the builder's plan | the verdict: `<design folder>/tasks/verdict.json` |
+
+One run of the step, in order: the builder writes the plan; the reviewer writes its verdict; if the verdict asks for fixes, the builder is called again on its own session with one more line, `Verdict: <path>`, and the reviewer then reviews again. Fixes go back at most two times. Then the engine stores the plan and the last verdict together as the round, whatever the verdict says.
+
+The reviewer's instruction has the same opening lines and these named lines: `Skill`, `Project`, `Design folder`, `Start from` (the accepted map), `Plan` (the builder's hand-in file), `Last verdict` (its own verdict of the pass before, or `none`), `Hand in` (the verdict file). The reviewer writes nothing else and never edits the plan.
+
+The verdict file is one JSON object:
+
+```json
+{
+  "verdict": "good",
+  "summary": "Two plain sentences for the human: is every decision covered, is the plan right.",
+  "decisions": [
+    { "decision": "import-empty-title", "claimed": "full", "found": "part", "note": "No task counts the skipped rows, which the decision asks for." }
+  ],
+  "plan_faults": [
+    { "where": "T4", "fault": "It runs before T2, whose table it needs.", "fix": "Move T4 after T2." }
+  ],
+  "fixed": [ "T7 now covers import-report in full." ]
+}
+```
+
+- `verdict`: `"good"` or `"fix"`. `"fix"` when at least one decision or plan fault needs the builder.
+- `decisions`: one entry for every decision of the map that is not rejected. `claimed` is what the plan says (`"full"`, `"part"`, or `"none"` when no task names it), `found` is what the reviewer finds. `note` is empty when they agree and nothing is to say.
+- `plan_faults`: what is wrong with the plan itself. Empty when nothing is.
+- `fixed`: on a second or third pass, what the builder fixed since the last verdict. Empty on the first.
+
+The round the engine stores for the tasks step is the builder's plan object with one more field, `review`: the verdict object plus `passes` (how many times fixes went back: 0, 1 or 2).
+
+## The design's log
+
+The engine writes one line per event to `<design folder>/log.jsonl`, each a JSON object `{"at": "<ISO time>", "step": "zones" | "map" | "tasks" | null, "text": "..."}`. The text is one plain sentence for the human, for example `Map round 4 started`, `Map round 4 arrived`, `Map round 5 failed its checks and went back by itself (1 of 2)`, `Map round 5 is shown as failed`, `Map round 5 was stopped`, `Map round 5 run again`, `The server picked map round 5 up after a restart`, `Zones accepted`, `Task breakdown reopened`, `The reviewer started`, `The reviewer asks for fixes: 2 decisions, 1 plan fault`. The server serves it at `GET /api/designs/{design}/log` as `{"lines": [...]}`, oldest first.
