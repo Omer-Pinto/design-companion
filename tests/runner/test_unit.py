@@ -31,9 +31,10 @@ def test_command_resume_and_skills():
 def test_clean_env(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
     monkeypatch.setenv("CLAUDECODE", "1")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/owner/config")  # the owner's own setting stays
     env = r.build_env()
-    assert not [k for k in env if k.startswith(("ANTHROPIC_", "CLAUDE")) and k != "CLAUDE_CODE_SUBAGENT_MODEL"]
-    assert env["CLAUDE_CODE_SUBAGENT_MODEL"] == r.OPUS
+    assert "ANTHROPIC_API_KEY" not in env and "CLAUDECODE" not in env
+    assert env["CLAUDE_CONFIG_DIR"] == "/owner/config"
 
 
 def test_is_alive():

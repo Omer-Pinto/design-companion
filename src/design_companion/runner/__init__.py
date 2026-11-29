@@ -12,6 +12,14 @@ FABLE = "claude-fable-5-2"
 OPUS = "claude-opus-5-5"
 DESIGN_DIR = ".design-companion"
 
+# Only these: the rest of the owner's CLAUDE_* and ANTHROPIC_* variables are his settings and stay.
+NOT_PASSED_DOWN = {
+    "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT",
+    "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT", "CLAUDE_CODE_EXECPATH", "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_SESSION_ATTENDED",
+    "CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN",
+}
+
 _stopped: set[int] = set()  # process numbers of calls we stopped
 
 
@@ -27,16 +35,14 @@ class Result:
 
 
 def build_env() -> dict[str, str]:
-    """No API key (the owner's login is used) and nothing that marks us a child of another session."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC_", "CLAUDE"))}
-    env["CLAUDE_CODE_SUBAGENT_MODEL"] = OPUS  # sub-agents that analyse code (set after the cleaning)
-    return env
+    """The owner's own environment, minus an API key (his login is used) and minus what marks us a child of another session."""
+    return {k: v for k, v in os.environ.items() if k not in NOT_PASSED_DOWN}
 
 
 def build_command(prompt: str, session_id: str | None = None, skills: tuple[str, ...] = (),
                   model: str = FABLE) -> list[str]:
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
-           "--model", model, "--permission-prompts", "none"]
+           "--model", model]
     if model != OPUS:
         cmd += ["--fallback-model", OPUS]
     if session_id:
