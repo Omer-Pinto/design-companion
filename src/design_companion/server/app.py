@@ -1,2 +1,256 @@
-"""The real server. Part 4A writes it; until then the skeleton answers."""
-from .skeleton import app, create_app  # noqa: F401
+"""The real server: every address of contract.py answers from the design's folder and the round engine.
+
+Stateless: the browser names the project folder on every call. The only thing kept in memory is the live line
+of a running round (and which rounds this server started). A round runs in a background thread; its truth is the state file.
+"""
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import quote
+
+from fastapi import Body, Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as AnyHTTPException
+
+from design_companion import rounds
+from design_companion.store import STEPS, Design, StoreError, list_designs, results
+
+from .contract import (DesignList, DesignState, DesignSummary, LiveStatus, ModeChoice, NewDesign, ProjectInfo,
+                       Restore, Round, Step, StepResult, StepState)
+from .skeleton import _check_contract
+
+ROOT = Path(__file__).resolve().parents[3]
+WEB = ROOT / "web"
+HELP = ROOT / "docs" / "mocks" / "card-explained.html"
+
+
+def create_app(**run_kw) -> FastAPI:
+    """`run_kw` (plugin, model, call) goes to the round engine, for rounds and for recovery; the defaults are the engine's."""
+    app = FastAPI(title="Design Companion")
+    live: dict[Path, str | None] = {}  # design folder -> live line, for every round this server runs
+    recovered: set[Path] = set()
+    lock = threading.Lock()
+
+    @app.exception_handler(AnyHTTPException)  # also Starlette's own 404 and 405
+    async def refusal(_: Request, e: AnyHTTPException):
+        return JSONResponse({"error": e.detail}, status_code=e.status_code)
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_call(_: Request, e: RequestValidationError):
+        faults = "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors())
+        return JSONResponse({"error": faults}, status_code=422)
+
+    @app.exception_handler(StoreError)
+    async def not_there(_: Request, e: StoreError):
+        return JSONResponse({"error": str(e)}, status_code=404)
+
+    @app.exception_handler(rounds.RoundError)
+    async def not_now(_: Request, e: rounds.RoundError):
+        return JSONResponse({"error": str(e)}, status_code=409)
+
+    def recover_once(project: Path) -> None:
+        """F17: recover blocks while it waits or reruns, so it runs in a thread, once per folder per server life.
+        Meanwhile the state file says running, and that is what the status link answers."""
+        with lock:
+            if project in recovered:
+                return
+            recovered.add(project)
+        threading.Thread(target=rounds.recover, args=(project,), kwargs=run_kw, daemon=True).start()
+
+    def folder(project: str) -> Path:
+        """A far machine may name any absolute path that is a folder on this machine (one trusted owner, F13)."""
+        p = Path(project)
+        if not p.is_absolute():
+            raise HTTPException(400, f"the project folder must be an absolute path: {project}")
+        if not p.exists():
+            raise HTTPException(404, f"that folder does not exist: {project}")
+        if not p.is_dir():
+            raise HTTPException(400, f"that is not a folder: {project}")
+        recover_once(p)
+        return p
+
+    def design_of(design: str, project: Path = Depends(folder)) -> Design:
+        return Design(project, design)
+
+    def project_of(d: Design) -> Path:
+        return d.dir.parents[1]
+
+    def is_running(d: Design) -> bool:
+        return d.dir in live or any(s["status"] == "running" for s in d.state()["steps"].values())
+
+    def not_running(d: Design) -> None:
+        if is_running(d):
+            raise HTTPException(409, "a round is running")
+
+    def at_step(d: Design, step: str) -> None:
+        if d.state()["step"] != step:
+            raise HTTPException(409, f"the design is in step {d.state()['step']}, not {step}")
+
+    def latest(d: Design, step: str) -> int:
+        return max(rounds.step_rounds(d, step), default=0)
+
+    def reattach(session: str | None) -> str | None:
+        return f"claude --resume {session}" if session else None
+
+    def state_of(d: Design) -> DesignState:
+        s = d.state()
+        steps = {}
+        for step in STEPS:
+            st = s["steps"][step]
+            steps[step] = StepState(
+                status="accepted" if st.get("accepted") else "open" if s["step"] == step else "not_started",
+                rounds=rounds.step_rounds(d, step), session_id=st["session_id"],
+                reattach_command=reattach(st["session_id"]),
+                has_result=bool(st.get("accepted")) and step != "zones" and results.page_path(d, step).is_file())
+        return DesignState(id=d.dir.name, title=s["title"], feature=d.idea, mode=s["mode"], step=s["step"], steps=steps)
+
+    def status_of(d: Design) -> LiveStatus:
+        s = d.state()
+        st = s["steps"].get(s["step"])  # none when the design is at mode or done
+        running = d.dir in live or bool(st) and st["status"] == "running"
+        return LiveStatus(
+            state="running" if running else st["status"] if st else "idle", step=s["step"],
+            latest_round={step: latest(d, step) for step in STEPS},
+            started_at=st["started_at"] if running else None,
+            session_id=st["session_id"] if st else None, reattach_command=reattach(st["session_id"]) if st else None,
+            live_line=live.get(d.dir) if running else None,
+            faults=st["faults"] if st and st["status"] == "failed" else [])
+
+    def round_of(d: Design, step: str, n: int) -> Round:
+        if n not in rounds.step_rounds(d, step):
+            raise HTTPException(404, f"{step} has no round {n}")
+        faults = d.read_faults(step, n)
+        return Round(step=step, round=n, failed=bool(faults), faults=faults, content=d.read_round(step, n))
+
+    @app.get("/api/project")
+    def open_project(path: str) -> ProjectInfo:
+        p = Path(path)
+        ok = p.is_absolute() and p.is_dir()
+        if ok:
+            recover_once(p)
+        return ProjectInfo(path=path, exists=ok)
+
+    @app.get("/api/designs")
+    def list_all(project: Path = Depends(folder)) -> DesignList:
+        found = [Design(project, i) for i in list_designs(project)]
+        return DesignList(designs=[DesignSummary(id=d.dir.name, title=d.state()["title"], step=d.state()["step"])
+                                   for d in found])
+
+    @app.post("/api/designs")
+    def create_design(new: NewDesign, project: Path = Depends(folder)) -> DesignState:
+        design_id = "-".join(new.name.lower().split())
+        if design_id in list_designs(project):
+            raise HTTPException(409, f"a design named {design_id!r} already exists")
+        try:
+            return state_of(Design.create(project, design_id, new.name, new.feature))
+        except StoreError as e:
+            raise HTTPException(422, str(e)) from None
+
+    @app.get("/api/designs/{design}/state")
+    def get_state(d: Design = Depends(design_of)) -> DesignState:
+        return state_of(d)
+
+    @app.put("/api/designs/{design}/mode")
+    def put_mode(choice: ModeChoice, d: Design = Depends(design_of)) -> DesignState:
+        d.update_state(mode=choice.mode, **({"step": "zones"} if d.state()["step"] == "mode" else {}))
+        return state_of(d)
+
+    @app.get("/api/designs/{design}/status")
+    def get_status(d: Design = Depends(design_of)) -> LiveStatus:
+        return status_of(d)
+
+    @app.get("/api/designs/{design}/steps/{step}/rounds/{n}")
+    def get_round(step: Step, n: int, d: Design = Depends(design_of)) -> Round:
+        return round_of(d, step, n)
+
+    @app.post("/api/designs/{design}/steps/{step}/rounds/{n}/restore")
+    def restore(step: Step, n: int, body: Restore, d: Design = Depends(design_of)) -> Round:
+        not_running(d)
+        at_step(d, step)
+        round_of(d, step, n)  # 404 if it is not a round of this session
+        return round_of(d, step, d.restore(step, n, body.note))
+
+    @app.get("/api/designs/{design}/steps/{step}/changes")
+    def get_changes(step: Step, d: Design = Depends(design_of)) -> dict:
+        saved = d.read_changes(step)
+        if saved:
+            return saved
+        if step == "tasks":
+            return {"layout": "waves", "comment": ""}
+        return {"map_id": d.dir.name, "round": latest(d, step), "sent_by": "human",
+                "settings": {}, "restored_from": None, "zones": [], "decisions": []}
+
+    @app.put("/api/designs/{design}/steps/{step}/changes")
+    def put_changes(step: Step, changes: dict = Body(...), d: Design = Depends(design_of)) -> dict:
+        not_running(d)
+        at_step(d, step)
+        # a stale tab must not write old marks onto a newer round (last writer wins otherwise)
+        if step != "tasks" and changes.get("round") != latest(d, step):
+            raise HTTPException(409, "these changes are not on the latest round")
+        d.save_changes(step, changes)
+        return changes
+
+    @app.post("/api/designs/{design}/steps/{step}/run")
+    def run(step: Step, d: Design = Depends(design_of)) -> LiveStatus:
+        project = project_of(d)
+        with lock:  # check and claim in one hold: two clicks cannot both start a round
+            not_running(d)
+            at_step(d, step)
+            live[d.dir] = None
+
+        def work() -> None:
+            try:
+                rounds.run_round(project, d.dir.name, step, on_line=lambda line: live.__setitem__(d.dir, line), **run_kw)
+            finally:
+                live.pop(d.dir, None)
+
+        threading.Thread(target=work, daemon=True).start()
+        return status_of(d)
+
+    @app.post("/api/designs/{design}/steps/{step}/stop")
+    def stop(step: Step, d: Design = Depends(design_of)) -> LiveStatus:
+        at_step(d, step)
+        rounds.stop_round(project_of(d), d.dir.name, step)
+        return status_of(d)
+
+    @app.post("/api/designs/{design}/steps/{step}/accept")
+    def accept(step: Step, d: Design = Depends(design_of)) -> DesignState:
+        rounds.accept(project_of(d), d.dir.name, step)
+        if step != "zones":
+            results.write_page(d, step)
+        return state_of(d)
+
+    @app.post("/api/designs/{design}/steps/{step}/reopen")
+    def reopen(step: Step, d: Design = Depends(design_of)) -> DesignState:
+        not_running(d)
+        rounds.reopen(project_of(d), d.dir.name, step)
+        return state_of(d)
+
+    @app.get("/api/designs/{design}/steps/{step}/result")
+    def result(step: Step, project: Path = Depends(folder), d: Design = Depends(design_of)) -> StepResult:
+        ready = step != "zones" and state_of(d).steps[step].has_result
+        return StepResult(step=step, url=f"/result-pages/{d.dir.name}/{step}.html?project={quote(str(project), safe='')}" if ready else None)
+
+    @app.get("/result-pages/{design}/{step}.html")
+    def result_page(step: Step, d: Design = Depends(design_of)):
+        if step == "zones" or not results.page_path(d, step).is_file():
+            raise HTTPException(404, f"no result page for {step}")
+        return FileResponse(results.page_path(d, step))
+
+    @app.get("/help")
+    def help_page():
+        return FileResponse(HELP)
+
+    @app.get("/")
+    def home():
+        return RedirectResponse("/map/")
+
+    for name in ("map", "app", "results"):
+        app.mount(f"/{name}", StaticFiles(directory=WEB / name, html=True), name=name)
+    return app
+
+
+app = create_app()
+_check_contract(app)

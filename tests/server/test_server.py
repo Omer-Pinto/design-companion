@@ -1,0 +1,161 @@
+"""The real server through its web links, on real files in temporary folders. No worker runs here."""
+import shutil
+import time
+from pathlib import Path
+from urllib.parse import quote
+
+import pytest
+from fastapi.testclient import TestClient
+
+from design_companion.server.app import create_app
+from design_companion.store import Design
+
+SAMPLE = Path(__file__).parents[1] / "sample_project"
+
+
+@pytest.fixture
+def project(tmp_path):
+    shutil.copytree(SAMPLE, tmp_path / "p", ignore=shutil.ignore_patterns("__pycache__"))
+    return tmp_path / "p"
+
+
+@pytest.fixture
+def client():
+    return TestClient(create_app())
+
+
+def q(project):
+    return {"project": str(project)}
+
+
+def make(client, project, name="Bulk import"):
+    r = client.post("/api/designs", params=q(project), json={"name": name, "feature": "Import many notes."})
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
+def on_zones(client, project, name="Bulk import"):
+    design = make(client, project, name)
+    client.put(f"/api/designs/{design}/mode", params=q(project), json={"mode": "basic"})
+    return design
+
+
+def test_folder_must_be_a_real_folder(client, tmp_path):
+    assert client.get("/api/project", params={"path": str(tmp_path / "nope")}).json()["exists"] is False
+    assert client.get("/api/project", params={"path": str(tmp_path)}).json()["exists"] is True
+    for bad, code in ((tmp_path / "nope", 404), (SAMPLE / "README.md", 400), ("relative/dir", 400)):
+        r = client.get("/api/designs", params=q(bad))
+        assert r.status_code == code and r.json()["error"], bad
+
+
+def test_create_list_and_a_second_client(client, project):
+    design = make(client, project)
+    assert design == "bulk-import"
+    second = TestClient(create_app())  # no memory in the server: the folder is the state
+    assert second.get("/api/designs", params=q(project)).json()["designs"] == [
+        {"id": design, "title": "Bulk import", "step": "mode"}]
+    s = second.get(f"/api/designs/{design}/state", params=q(project)).json()
+    assert (s["feature"], s["mode"], s["step"]) == ("Import many notes.", None, "mode")
+    assert {k: v["status"] for k, v in s["steps"].items()} == dict.fromkeys(("zones", "map", "tasks"), "not_started")
+    assert client.post("/api/designs", params=q(project), json={"name": "bulk  IMPORT", "feature": "x"}).status_code == 409
+    assert client.post("/api/designs", params=q(project), json={"name": "../x", "feature": "x"}).status_code == 422
+    assert client.get("/api/designs/nope/state", params=q(project)).status_code == 404
+    assert client.get("/api/designs/..%2Fx/state", params=q(project)).status_code == 404
+
+
+def test_marks_saved_and_read_by_another_client(client, project):
+    design = on_zones(client, project)
+    assert client.get(f"/api/designs/{design}/state", params=q(project)).json()["steps"]["zones"]["status"] == "open"
+    url = f"/api/designs/{design}/steps/zones/changes"
+    empty = client.get(url, params=q(project)).json()
+    marks = {**empty, "comment": "more zones", "zones": [{"id": "z1", "delete": True}]}
+    assert client.put(url, params=q(project), json=marks).json() == marks
+    assert TestClient(create_app()).get(url, params=q(project)).json() == marks
+    assert client.put(url, params=q(project), json={**marks, "round": 7}).status_code == 409  # not the latest round
+    assert client.put(f"/api/designs/{design}/steps/map/changes", params=q(project), json={"round": 0}).status_code == 409
+    tasks = client.get(f"/api/designs/{design}/steps/tasks/changes", params=q(project)).json()
+    assert tasks == {"layout": "waves", "comment": ""}
+
+
+def test_rounds_of_a_step_and_restore(client, project):
+    design = on_zones(client, project)
+    d = Design(project, design)
+    d.write_round("zones", {"round": 1, "zones": []})
+    d.write_round("zones", {"round": 2, "zones": []}, faults=["a fault"])
+    s = client.get(f"/api/designs/{design}/state", params=q(project)).json()
+    assert s["steps"]["zones"]["rounds"] == [1, 2]
+    r = client.get(f"/api/designs/{design}/steps/zones/rounds/2", params=q(project)).json()
+    assert (r["failed"], r["faults"], r["content"]["round"]) == (True, ["a fault"], 2)
+    assert client.get(f"/api/designs/{design}/steps/zones/rounds/9", params=q(project)).status_code == 404
+    new = client.post(f"/api/designs/{design}/steps/zones/rounds/1/restore", params=q(project), json={"note": "back"}).json()
+    assert new["round"] == 3 and new["content"]["restored_from"] == {"round": 1, "note": "back"}
+
+
+def test_running_round_refuses_everything(client, project):
+    design = on_zones(client, project)
+    Design(project, design).update_step("zones", status="running", started_at="2026-01-01T00:00:00+00:00")
+    base = f"/api/designs/{design}/steps/zones"
+    assert client.post(base + "/run", params=q(project)).status_code == 409
+    assert client.post(base + "/accept", params=q(project)).status_code == 409
+    assert client.put(base + "/changes", params=q(project), json={"round": 0}).status_code == 409
+    s = client.get(f"/api/designs/{design}/status", params=q(project)).json()
+    assert (s["state"], s["step"], s["started_at"]) == ("running", "zones", "2026-01-01T00:00:00+00:00")
+    assert client.post(f"/api/designs/{design}/steps/map/run", params=q(project)).status_code == 409  # not the current step
+
+
+def test_stop_with_nothing_running_and_run_on_a_wrong_step(client, project):
+    design = on_zones(client, project)
+    assert client.post(f"/api/designs/{design}/steps/zones/stop", params=q(project)).status_code == 409
+    other = make(client, project, "Other")  # still at "mode": no step to run
+    assert client.post(f"/api/designs/{other}/steps/zones/run", params=q(project)).status_code == 409
+
+
+def test_failed_round_status_and_latest_round(client, project):
+    design = on_zones(client, project)
+    d = Design(project, design)
+    d.write_round("zones", {"round": 1}, faults=["bad"])
+    d.update_step("zones", status="failed", faults=["bad"], session_id="abc")
+    s = client.get(f"/api/designs/{design}/status", params=q(project)).json()
+    assert (s["state"], s["faults"], s["latest_round"]) == ("failed", ["bad"], {"zones": 1, "map": 0, "tasks": 0})
+    assert s["reattach_command"] == "claude --resume abc" and s["live_line"] is None
+
+
+def test_accept_reopen_and_result_pages(client, project):
+    design = on_zones(client, project)
+    base = f"/api/designs/{design}/steps"
+    assert client.post(base + "/zones/accept", params=q(project)).status_code == 409  # no round yet
+    d = Design(project, design)
+    d.write_round("zones", {"round": 1})
+    s = client.post(base + "/zones/accept", params=q(project)).json()
+    assert (s["step"], s["steps"]["zones"]["status"], s["steps"]["map"]["status"]) == ("map", "accepted", "open")
+    assert client.get(base + "/zones/result", params=q(project)).json()["url"] is None
+    d.write_round("map", {"round": 1})
+    s = client.post(base + "/map/accept", params=q(project)).json()
+    assert s["steps"]["map"]["has_result"] is True
+    url = client.get(base + "/map/result", params=q(project)).json()["url"]
+    assert url == f"/result-pages/{design}/map.html?project={quote(str(project), safe='')}"
+    assert "<title>" in client.get(url).text
+    assert client.get(f"/result-pages/{design}/zones.html", params=q(project)).status_code == 404
+    s = client.post(base + "/map/reopen", params=q(project)).json()  # the step before the current one
+    assert (s["step"], s["steps"]["map"]["status"], s["steps"]["map"]["has_result"]) == ("map", "open", False)
+    assert client.post(base + "/tasks/reopen", params=q(project)).status_code == 409  # not the step before the current
+
+
+def test_help_page_and_home(client):
+    assert "<html" in client.get("/help").text.lower()
+    assert client.get("/", follow_redirects=False).headers["location"] == "/map/"
+    assert client.get("/app/").status_code == 200
+
+
+def test_recovery_runs_once_in_the_background_before_answering(project):
+    d = Design.create(project, "d", "D", "idea")
+    d.update_state(mode="basic", step="zones")
+    d.update_step("zones", status="running", stop_requested=True)  # a stop before the restart: recovery marks it stopped
+    client = TestClient(create_app())
+    assert client.get("/api/designs", params=q(project)).status_code == 200
+    for _ in range(100):
+        state = client.get("/api/designs/d/status", params=q(project)).json()["state"]
+        if state != "running":
+            break
+        time.sleep(0.05)
+    assert state == "stopped"

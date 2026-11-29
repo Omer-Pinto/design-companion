@@ -21,6 +21,9 @@ from pathlib import Path
 from design_companion.runner import DESIGN_DIR
 
 STEPS = ("zones", "map", "tasks")
+# what a step's state may hold: the store's own, and the round engine's (see rounds/__init__.py)
+STEP_FIELDS = {"session_id", "status", "faults", "pid", "started_at",
+               "accepted", "base_round", "stop_requested", "recovered", "error"}
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
 
@@ -90,10 +93,10 @@ class Design:
         return s
 
     def update_step(self, step: str, **fields) -> dict:
-        """Change fields of one step (session_id, status, faults, pid, started_at)."""
+        """Change fields of one step (STEP_FIELDS)."""
         s = self.state()
-        if fields.keys() - s["steps"][step].keys():
-            raise StoreError(f"unknown step fields: {sorted(fields.keys() - s['steps'][step].keys())}")
+        if fields.keys() - STEP_FIELDS:
+            raise StoreError(f"unknown step fields: {sorted(fields.keys() - STEP_FIELDS)}")
         s["steps"][step].update(fields)
         _write(self.dir / "state.json", s)
         return s

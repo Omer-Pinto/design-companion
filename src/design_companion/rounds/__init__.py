@@ -35,9 +35,7 @@ class RoundError(Exception):
 
 def _set(d: Design, step: str, **fields) -> None:
     with _lock:
-        steps = d.state()["steps"]
-        steps[step].update(fields)
-        d.update_state(steps=steps)
+        d.update_step(step, **fields)
 
 
 def _get(d: Design, step: str, key: str, default=None):
