@@ -180,10 +180,37 @@ def test_a_good_first_verdict_is_one_call_each(design):
                                  json.dumps({"verdict": "good", "summary": 5})])
 def test_a_broken_verdict_stores_the_plan_without_review(design, bad):
     tasks_design(design)
-    assert go(design, two_agents([{"p": 1}], [bad]), "tasks") == 1
+    assert go(design, two_agents([{"p": 1}], [bad, bad]), "tasks") == 1
     assert design.read_round("tasks", 1) == {"p": 1, "review": None}
     assert design.state()["steps"]["tasks"]["status"] == "idle"
     assert any("no usable verdict" in l["text"] for l in design.read_log())
+
+
+def test_to_fix_lines_are_at_most_six_then_the_rest_counted(design):
+    tasks_design(design)
+    fix = verdict("fix", plan_faults=[{"where": f"T{i}", "fault": "f", "fix": "x"} for i in range(8)])
+    go(design, two_agents([{"p": 1}, {"p": 2}], [fix, verdict("good")]), "tasks")
+    fixes = [t for t in texts(design) if t.startswith("To fix")]
+    assert len(fixes) == 7 and fixes[-1] == "To fix: and 2 more"
+
+
+def test_one_bad_verdict_then_a_good_one_is_a_normal_review(design):
+    tasks_design(design)
+    call = two_agents([{"p": 1}], ["not json", verdict("good")])
+    assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "reviewer", "reviewer"]
+    assert call.calls[2]["session_id"] == "r1" and call.calls[2]["prompt"].endswith(
+        "Your verdict file could not be used (it is not JSON). Write it again in the form of the skill.")
+    assert design.read_round("tasks", 1)["review"] == verdict("good") | {"passes": 0}
+    assert "The reviewer's verdict could not be used: it is asked to write it again" in texts(design)
+
+
+def test_two_bad_verdicts_store_the_plan_without_review(design):
+    tasks_design(design)
+    call = two_agents([{"p": 1}], [None, "[1]"])
+    assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "reviewer", "reviewer"]
+    assert "the file is missing" in call.calls[2]["prompt"]
+    assert design.read_round("tasks", 1) == {"p": 1, "review": None}
+    assert texts(design)[-2:] == ["The reviewer left no usable verdict: the plan is shown without a review", "Task breakdown round 1 arrived"]
 
 
 def test_a_fix_that_cannot_be_read_keeps_the_plan_the_reviewer_read(design):
@@ -258,12 +285,15 @@ def test_the_log_of_a_round_a_failed_round_a_stop_an_accept_and_a_reopen(design)
 def test_the_log_of_the_tasks_step_and_of_a_restart(design):
     p = design.dir.parents[1]
     tasks_design(design)
-    fix = verdict("fix", decisions=[{"decision": "a", "claimed": "full", "found": "part", "note": "n"}, {"decision": "b", "claimed": "full", "found": "full", "note": ""}],
+    fix = verdict("fix", summary="Two are off.", decisions=[{"decision": "a", "claimed": "full", "found": "part", "note": "n"}, {"decision": "b", "claimed": "full", "found": "full", "note": ""}],
                   plan_faults=[{"where": "T1", "fault": "f", "fix": "x"}])
     go(design, two_agents([{"p": 1}, {"p": 2}], [fix, verdict("good")]), "tasks")
     assert texts(design) == [
-        "Task breakdown round 1 started", "The reviewer started", "The reviewer asks for fixes: 1 decision, 1 plan fault",
-        "The fixes went back to the builder (1 of 2)", "The reviewer started again (pass 2)", "The reviewer finds the plan good",
+        "Task breakdown round 1 started", "The builder started", "The reviewer started",
+        "The reviewer asks for fixes: 1 decision, 1 plan fault. Two are off.",
+        "The fixes went back to the builder (1 of 2)", "To fix: a: the plan says full, the reviewer found part. n", "To fix: T1: f",
+        "The builder is fixing the plan (1 of 2)", "The builder handed in the fixed plan",
+        "The reviewer started again (pass 2)", "The reviewer finds the plan good. s",
         "Task breakdown round 1 arrived"]
     rounds._set(design, "zones", status="running", pid=999999, stop_requested=True)
     design.update_state(step="zones")

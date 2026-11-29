@@ -40,6 +40,36 @@ REVIEW_GOOD = {"verdict": "good", "passes": 0, "summary": "Every decision is cov
                "decisions": [{"decision": "sec-token", "claimed": "full", "found": "full", "note": ""}],
                "plan_faults": [], "fixed": []}
 LOG_AT = "2026-11-29T10:00:{:02d}+00:00"
+NAMES = {"zones": "Zones", "map": "Map", "tasks": "Task breakdown"}  # as the real log says them
+# what a Run on the tasks step says while its 3 seconds pass: (seconds after the start, line)
+RUN_SCRIPT = [(0.4, "The builder is writing the plan"), (0.9, "The reviewer started"),
+              (1.5, "The reviewer asks for fixes: 1 decision, 0 plan faults. One decision is not covered."),
+              (1.6, "To fix: api-rate is not covered"), (1.8, "The fixes went back to the builder (1 of 2)"),
+              (2.0, "The builder is fixing the plan"), (2.5, "The reviewer started again (pass 2)")]
+
+
+def _lines(*rows: tuple[int, str, str]) -> list[dict]:
+    """Log lines from (second, step, text); the seconds run on past 59 into the next minute."""
+    return [{"at": f"2026-11-29T10:{s // 60:02d}:{s % 60:02d}+00:00", "step": step, "text": text} for s, step, text in rows]
+
+
+EARLIER = _lines((1, "zones", "Zones round 1 started"), (40, "zones", "Zones round 1 arrived"), (55, "zones", "Zones accepted"),
+                 (60, "map", "Map round 1 started"), (150, "map", "Map round 1 arrived"), (200, "map", "Map accepted"))
+T = "Task breakdown round 1"
+RUN_FIXES = _lines(
+    (210, "tasks", f"{T} started"), (212, "tasks", "The builder is writing the plan"), (290, "tasks", "The reviewer started"),
+    (330, "tasks", "The reviewer asks for fixes: 3 decisions, 2 plan faults. Three decisions are not covered and T4 runs too early."),
+    (331, "tasks", "To fix: api-rate is not covered"), (331, "tasks", "To fix: T4 runs before T2. Move T4 after T2."),
+    (332, "tasks", "The fixes went back to the builder (1 of 2)"), (333, "tasks", "The builder is fixing the plan"),
+    (380, "tasks", "The reviewer started again (pass 2)"),
+    (420, "tasks", "The reviewer asks for fixes: 2 decisions, 1 plan fault. Two decisions are not covered and one is covered only in part."),
+    (421, "tasks", "To fix: email-bounce is covered only in part"),
+    (422, "tasks", "The fixes went back to the builder (2 of 2)"), (423, "tasks", "The builder is fixing the plan"),
+    (470, "tasks", "The reviewer started again (pass 3)"),
+    (500, "tasks", "The reviewer asks for fixes: 2 decisions, 1 plan fault. Two decisions are not covered and one is covered only in part."),
+    (501, "tasks", f"{T} arrived"))
+RUN_GOOD = _lines((210, "tasks", f"{T} started"), (212, "tasks", "The builder is writing the plan"), (290, "tasks", "The reviewer started"),
+                  (330, "tasks", "The reviewer finds the plan good"), (331, "tasks", f"{T} arrived"))
 
 
 def _zones_round() -> dict:
@@ -61,8 +91,8 @@ def _samples() -> dict[str, dict]:
         # accepted zones, no map round yet: the map's first round has to be started from the frame
         at("map-first", "map", "accepted open not_started", rounds={"zones": [_zones_round()], "map": [], "tasks": []}),
         at("zones-sample", "zones", "open not_started not_started"),
-        at("tasks-sample", "tasks", "accepted accepted open", rounds={**_sample()["rounds"], "tasks": [{**SAMPLE_TASKS, "review": REVIEW_FIX}]}),
-        at("tasks-good", "tasks", "accepted accepted open", rounds={**_sample()["rounds"], "tasks": [{**SAMPLE_TASKS, "review": REVIEW_GOOD}]}),
+        at("tasks-sample", "tasks", "accepted accepted open", rounds={**_sample()["rounds"], "tasks": [{**SAMPLE_TASKS, "review": REVIEW_FIX}]}, log=EARLIER + RUN_FIXES),
+        at("tasks-good", "tasks", "accepted accepted open", rounds={**_sample()["rounds"], "tasks": [{**SAMPLE_TASKS, "review": REVIEW_GOOD}]}, log=EARLIER + RUN_GOOD),
         at("done-sample", "done", "accepted accepted accepted"),
         at("failed-sample", "map", "accepted open not_started", state="failed",
            faults=["decisions.3.depends_on: depends on db-cache, which does not exist",
@@ -70,7 +100,8 @@ def _samples() -> dict[str, dict]:
         # the newest zones round is a failed one: the worker's raw hand-in file, no zones list; round 1 is good
         at("zones-failed", "zones", "open not_started not_started", state="failed", faults=["zones.2: a zone has no title"],
            failed_rounds={2}, rounds={"zones": [_zones_round(), {"note": "raw hand-in file"}], "map": [], "tasks": []}),
-        at("tasks-failed", "tasks", "accepted accepted open", state="failed", faults=["tasks.1.covers: no such decision"]),
+        at("tasks-failed", "tasks", "accepted accepted open", state="failed", faults=["tasks.1.covers: no such decision"],
+           log=EARLIER + RUN_GOOD[:2] + RUN_GOOD[-1:]),
     )}
 
 
@@ -80,7 +111,7 @@ def _sample() -> dict:
     return {
         "id": "team-invitations", "title": "Team invitations by email",
         "feature": "Let a team owner invite people by email.", "mode": "basic", "step": "map",
-        "state": "idle", "started_at": None,
+        "state": "idle", "started_at": None, "script": [],
         "rounds": {"zones": [zones_round], "map": copy.deepcopy(SAMPLE_ROUNDS), "tasks": [copy.deepcopy(SAMPLE_TASKS)]},
         "status": {"zones": "accepted", "map": "open", "tasks": "not_started"},
         "changes": {},
@@ -106,8 +137,12 @@ def create_app() -> FastAPI:
         if design not in designs:
             raise HTTPException(404, f"no design named {design}")
         d = designs[design]
-        if d["state"] == "running" and time.monotonic() - d["running_since"] > ROUND_SECONDS:
-            arrive(d)
+        if d["state"] == "running":
+            late = time.monotonic() - d["running_since"]
+            while d["script"] and (d["script"][0][0] < late or late > ROUND_SECONDS):
+                note(d, d["script"].pop(0)[1])
+            if late > ROUND_SECONDS:
+                arrive(d)
         return d
 
     def note(d: dict, text: str) -> None:
@@ -124,7 +159,7 @@ def create_app() -> FastAPI:
         rounds.append(new)
         d["changes"].pop(step, None)
         d["state"] = "idle"
-        note(d, f"{step.capitalize()} round {len(rounds)} arrived")
+        note(d, f"{NAMES[step]} round {len(rounds)} arrived")
 
     def session(step: str) -> str:
         return SESSION.format(["zones", "map", "tasks"].index(step) + 1)
@@ -255,7 +290,8 @@ def create_app() -> FastAPI:
         at_step(d, step)
         d["state"], d["started_at"] = "running", datetime.now(timezone.utc).isoformat()
         d["running_since"] = time.monotonic()
-        note(d, f"{step.capitalize()} round {len(d['rounds'][step]) + 1} started")
+        d["script"] = list(RUN_SCRIPT) if step == "tasks" else []
+        note(d, f"{NAMES[step]} round {len(d['rounds'][step]) + 1} started")
         return status(d)
 
     @app.post("/api/designs/{design}/steps/{step}/stop")
@@ -265,7 +301,8 @@ def create_app() -> FastAPI:
         if d["state"] != "running":
             raise HTTPException(409, "no round is running")
         d["state"] = "stopped"
-        note(d, f"{step.capitalize()} round {len(d['rounds'][step]) + 1} was stopped")
+        d["script"] = []
+        note(d, f"{NAMES[step]} round {len(d['rounds'][step]) + 1} was stopped")
         return status(d)
 
     @app.post("/api/designs/{design}/steps/{step}/accept")

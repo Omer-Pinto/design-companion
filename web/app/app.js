@@ -87,13 +87,34 @@ function strip() {
 
 // The log: newest line first with its time; the newest line also stays beside the box.
 const clock = (at) => (isNaN(Date.parse(at)) ? "" : new Date(at).toTimeString().slice(0, 8));
+const STEP_WORDS = { zones: "Zones", map: "Map", tasks: "Task breakdown" };
+// A line says its step when its own words do not ("The reviewer started" belongs to the task breakdown).
+const said = (l) => (!STEP_WORDS[l.step] || l.text.startsWith(STEP_WORDS[l.step]) ? l.text : `${STEP_WORDS[l.step]}: ${l.text}`);
 function drawLog() {
   const box = $("log"), last = $("log-last"), newest = [...logLines].reverse();
   if (!box || box.dataset.k === JSON.stringify(logLines)) return; // the open box keeps its scroll while nothing is new
   box.dataset.k = JSON.stringify(logLines);
-  box.replaceChildren(...(newest.length ? newest.map((l) => h("div", {}, h("span", { class: "muted", text: `${clock(l.at)}  ` }), l.text)) : [h("span", { class: "muted", text: "Nothing yet." })]));
-  last.textContent = newest.length ? newest[0].text : "";
+  box.replaceChildren(...(newest.length ? newest.map((l) => h("div", {}, h("span", { class: "muted", text: `${clock(l.at)}  ` }), said(l))) : [h("span", { class: "muted", text: "Nothing yet." })]));
+  last.textContent = newest.length ? `${clock(newest[0].at)}  ${said(newest[0])}` : "";
   last.title = last.textContent;
+}
+
+// The task breakdown's lines of one run: from the last "round N started" or "round N run again" (the reviewer's own "started" lines do not count).
+// A finished run stops at its "arrived" line. `done` is true when it did arrive.
+function runOf() {
+  const t = logLines.filter((l) => l.step === "tasks"), i = t.map((l) => /round \d+ (started|run again)$/.test(l.text)).lastIndexOf(true);
+  const run = i < 0 ? [] : t.slice(i), end = run.findIndex((l) => / arrived$| shown as failed$/.test(l.text));
+  return { lines: end < 0 ? run : run.slice(0, end + 1), done: end >= 0 };
+}
+function runList(lines, live) {
+  return h("div", { class: "run-lines" }, lines.length ? lines.map((l, i) => h("div", live && i === lines.length - 1 ? { class: "cur", "aria-current": "true" } : {}, h("span", { class: "muted", text: `${clock(l.at)}  ` }), l.text)) : h("span", { class: "muted", text: "Starting..." }));
+}
+// The "now" box fills from the polling, without drawing the rest of the screen again.
+function drawNow() {
+  const box = $("now-lines"), run = runOf();
+  if (!box || box.dataset.k === JSON.stringify(run.lines)) return;
+  box.dataset.k = JSON.stringify(run.lines);
+  box.replaceChildren(runList(run.lines, true));
 }
 
 function running() {
@@ -193,7 +214,10 @@ async function tasks() {
     const r = await call("GET", `${D}/steps/tasks/rounds/${i}`);
     if (!r.failed) { n = i; round = r.content; break; }
   }
+  if (status.state === "running") box.append(h("div", { id: "now", class: "stack" }, h("h3", { text: "What is happening now" }), h("div", { id: "now-lines" })));
   if (round) box.append(verdict(n, round.review, await decisionNames()));
+  const run = runOf();
+  if (round && status.state !== "running" && run.done) box.append(h("details", { id: "how" }, h("summary", { text: "How this round went" }), runList(run.lines, false)));
   const saved = await call("GET", `${D}/steps/tasks/changes`);
   const ch = { layout: saved.layout || "waves", comment: saved.comment || "" };
   const save = () => (saving = call("PUT", `${D}/steps/tasks/changes`, ch).catch(() => {}));
@@ -268,6 +292,7 @@ async function refresh(force) {
     $("elapsed").textContent = elapsed(status);
     $("live").textContent = status.live_line || "";
   }
+  drawNow();
 }
 
 if (!design) first();

@@ -43,7 +43,9 @@ Look at the plan as a whole for these faults:
 - An open decision treated as settled.
 - Two parts of one wave that change the same file.
 
-Each fault goes in `plan_faults` with `where` (a task id, or a short name of the place), the `fault` in a plain sentence and the `fix` the builder can act on. A fix says what to change, not only that something is wrong. Do not list taste or style. A fault is something that makes the build fail or leaves a decision unbuilt.
+Wave-correctness is checked on every pass, also after a fix, because a fix is where a plan goes wrong. In waves mode wave N starts only when wave N-1 is finished, and the parts of one wave are built at the same time by different agents. So these are faults: a task that needs a task of another part of the same wave (its target uses what that task builds, or its `waits_on` names it), a task that needs something built in a later wave, and a `waits_on` that points forward. Each is a fault with its `where` (the task), the `fault`, and a `fix` that says which wave or part the task moves to: a later wave, or the part it depends on. In flat mode the same check is the order of the list: no task before one it needs.
+
+Each fault goes in `plan_faults` with `where` (a task id, or a short name of the place), the `fault` in a plain sentence and the `fix` the builder can act on. A fix says what to change, not only that something is wrong, and a fix you ask for must itself keep the wave rules: do not move a task into a place where it would break them. Do not list taste or style. A fault is something that makes the build fail or leaves a decision unbuilt.
 
 ## 4. The human's comment
 

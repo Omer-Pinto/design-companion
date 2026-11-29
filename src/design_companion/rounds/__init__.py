@@ -136,26 +136,42 @@ def reviewer_instruction(d: Design, plan: Path, last: Path | None, review: Path 
     ])
 
 
-def _read_verdict(path: Path) -> dict | None:
+def _read_verdict(path: Path) -> tuple[dict | None, str]:
+    """The verdict and "", or None and the reason in a few words."""
     try:
         v = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return None
+    except OSError:
+        return None, "the file is missing"
+    except ValueError:
+        return None, "it is not JSON"
     dicts = lambda x: isinstance(x, list) and all(isinstance(i, dict) for i in x)
     # the pages and the log read these fields as they are: a verdict of another shape is no verdict
     ok = (isinstance(v, dict) and v.get("verdict") in ("good", "fix") and isinstance(v.get("summary", ""), str)
           and dicts(v.get("decisions", [])) and dicts(v.get("plan_faults", []))
           and isinstance(v.get("fixed", []), list) and all(isinstance(i, str) for i in v.get("fixed", [])))
-    return v if ok else None
+    return (v, "") if ok else (None, "its shape is wrong")
+
+
+def _changed(v: dict) -> list[dict]:
+    return [x for x in v.get("decisions") or [] if isinstance(x, dict) and (x.get("claimed") != x.get("found") or x.get("note"))]
 
 
 def _found(v: dict) -> str:
-    """The log's words for what the reviewer found."""
+    """The log's words for what the reviewer found, with its own summary."""
     if v["verdict"] == "good":
-        return "The reviewer finds the plan good"
-    ds = [x for x in v.get("decisions") or [] if isinstance(x, dict) and (x.get("claimed") != x.get("found") or x.get("note"))]
-    fs = v.get("plan_faults") or []
-    return f"The reviewer asks for fixes: {len(ds)} decision{'' if len(ds) == 1 else 's'}, {len(fs)} plan fault{'' if len(fs) == 1 else 's'}"
+        said = "The reviewer finds the plan good"
+    else:
+        ds, fs = _changed(v), v.get("plan_faults") or []
+        said = f"The reviewer asks for fixes: {len(ds)} decision{'' if len(ds) == 1 else 's'}, {len(fs)} plan fault{'' if len(fs) == 1 else 's'}"
+    return f"{said}. {v['summary'].strip()}".strip() if v.get("summary") else said
+
+
+def _to_fix(v: dict) -> list[str]:
+    """One log line per item that goes back to the builder: at most 6, then the rest counted."""
+    items = [f"To fix: {x.get('decision')}: the plan says {x.get('claimed')}, the reviewer found {x.get('found')}. {x.get('note') or ''}".strip()
+             for x in _changed(v)]
+    items += [f"To fix: {x.get('where')}: {x.get('fault')}" for x in v.get("plan_faults") or []]
+    return items[:6] + ([f"To fix: and {len(items) - 6} more"] if len(items) > 6 else [])
 
 
 def _faults_of(d: Design, step: str, path: Path) -> tuple[dict, list[str]]:
@@ -235,6 +251,8 @@ def _run(d: Design, step: str, *, plugin: Path, model: str, extra: str, notes: t
     for attempt in range(RETURNS + 1):
         hand_in.unlink(missing_ok=True)  # a leftover would be judged as this call's
         (d.dir / step / "open-work.json").unlink(missing_ok=True)
+        if tasks and not attempt:
+            d.log(step, "The builder started")
         result = ask(text, who="Builder: " * tasks)
         if not hand_in.exists():  # a stopped call also ends with code 0: only the file counts
             stopped(result)
@@ -260,11 +278,18 @@ def _review(d: Design, plan: dict, ask: Callable, stopped: Callable, base: str, 
         d.log("tasks", "The reviewer started" if not passes else f"The reviewer started again (pass {passes + 1})")
         if last:  # the reviewer's own words of the pass before stay readable beside the new ones
             os.replace(verdict, before)
-        result = ask(reviewer_instruction(d, hand_in, before if last else None, review), "reviewer_session_id", "Reviewer: ")
-        if result.stopped or _get(d, "tasks", "stop_requested"):
-            stopped(result)
-            return None
-        last = _read_verdict(verdict)
+        text = reviewer_instruction(d, hand_in, before if last else None, review)
+        for again in (False, True):
+            result = ask(text, "reviewer_session_id", "Reviewer: ")
+            if result.stopped or _get(d, "tasks", "stop_requested"):
+                stopped(result)
+                return None
+            last, why = _read_verdict(verdict)
+            if last or again:
+                break
+            d.log("tasks", "The reviewer's verdict could not be used: it is asked to write it again")
+            verdict.unlink(missing_ok=True)
+            text += f"\nYour verdict file could not be used ({why}). Write it again in the form of the skill."
         if last is None:  # the human still gets the plan
             d.log("tasks", "The reviewer left no usable verdict: the plan is shown without a review")
             return _publish(d, "tasks", plan | {"review": None}, [], _get(d, "tasks", "session_id"))
@@ -273,6 +298,9 @@ def _review(d: Design, plan: dict, ask: Callable, stopped: Callable, base: str, 
             return _publish(d, "tasks", plan | {"review": last | {"passes": passes}}, [], _get(d, "tasks", "session_id"))
         passes += 1
         d.log("tasks", f"The fixes went back to the builder ({passes} of {RETURNS})")
+        for line in _to_fix(last):
+            d.log("tasks", line)
+        d.log("tasks", f"The builder is fixing the plan ({passes} of {RETURNS})")
         result = ask(base + f"\nVerdict: {verdict}", who="Builder: ")
         if not hand_in.exists() or _get(d, "tasks", "stop_requested"):
             stopped(result)
@@ -281,6 +309,7 @@ def _review(d: Design, plan: dict, ask: Callable, stopped: Callable, base: str, 
         if faults:  # the plan the reviewer read is not thrown away for a fix that cannot be read
             d.log("tasks", "The builder's fix could not be read: the plan is shown as the reviewer last read it")
             return _publish(d, "tasks", plan | {"review": last | {"passes": passes}}, [], _get(d, "tasks", "session_id"))
+        d.log("tasks", "The builder handed in the fixed plan")
         plan = fixed
 
 

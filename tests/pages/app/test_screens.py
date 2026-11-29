@@ -473,7 +473,7 @@ def test_the_log_is_closed_newest_first_and_follows_the_polling(page, server_url
     open_design(page, server_url, "team-invitations")
     page.wait_for_selector("iframe#map")
     assert page.inner_text("#log-box summary") == "Log" and not page.locator("#log").is_visible()
-    assert page.inner_text("#log-last") == "Map round 4 arrived"  # the newest line, always beside it
+    assert re.fullmatch(r"\d\d:\d\d:\d\d\s+Map round 4 arrived", page.inner_text("#log-last"))  # the newest line, always beside it, with its time
     page.click("#log-box summary")
     page.wait_for_selector("#log", state="visible")
     rows = page.locator("#log div")
@@ -485,9 +485,9 @@ def test_the_log_is_closed_newest_first_and_follows_the_polling(page, server_url
     box = page.frame_locator("#map").locator("#save").bounding_box()
     assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).tagName", [box["x"] + 20, box["y"] + 10]) == "IFRAME"
     api_post(server_url, "/designs/team-invitations/steps/map/run")  # no reload: the polling brings the new lines
-    page.wait_for_function("document.querySelector('#log-last').textContent === 'Map round 5 started'")
+    page.wait_for_function("document.querySelector('#log-last').textContent.endsWith('Map round 5 started')")
     assert page.locator("#log").is_visible() and "Map round 5 started" in page.locator("#log div").nth(0).inner_text()
-    page.wait_for_function("document.querySelector('#log-last').textContent === 'Map round 5 arrived'", timeout=8000)
+    page.wait_for_function("document.querySelector('#log-last').textContent.endsWith('Map round 5 arrived')", timeout=8000)
     assert page.locator("#log div").count() == 4 and page.locator("#log").is_visible()
     page.click("#strip b")  # a click elsewhere closes it, like Sessions
     page.wait_for_selector("#log", state="hidden")
@@ -501,3 +501,60 @@ def test_the_log_newest_line_is_cut_with_three_dots(page, server_url):
     page.wait_for_selector("#log-last:not(:empty)")
     assert page.locator("#log-last").evaluate("e => getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth")
     assert page.locator("#strip").bounding_box()["height"] < 60
+
+
+TIME = r"\d\d:\d\d:\d\d\s+"
+
+
+def test_the_now_box_grows_while_the_two_agents_work(page, server_url):
+    open_design(page, server_url, "tasks-sample")
+    page.wait_for_selector("#verdict")
+    assert page.locator("#now").count() == 0
+    page.fill("#comments", "keep me")  # the polling must not draw the screen again: the typed text stays
+    page.click("#run")
+    page.wait_for_selector("#now-lines .cur")
+    rows = lambda: page.locator("#now-lines .run-lines > div").all_inner_texts()  # noqa: E731
+    assert re.match(TIME + "Task breakdown round 2 started", rows()[0])  # this run only: not the 16 lines of round 1
+    page.wait_for_function("document.querySelectorAll('#now-lines .run-lines > div').length >= 4")
+    shot(page, "5B-now-box")
+    got = rows()
+    assert all(re.match(TIME, r) for r in got) and "The reviewer started" in "".join(got)
+    assert page.locator("#now-lines .cur").count() == 1 and page.locator("#now-lines .run-lines > div").last.get_attribute("class") == "cur"
+    page.wait_for_function("document.querySelectorAll('#now-lines .run-lines > div').length >= 6")
+    assert page.input_value("#comments") == "keep me" and page.locator("#now-lines").count() == 1
+    page.wait_for_selector("#now", state="detached", timeout=8000)  # the round arrived: the box goes, the verdict stays
+    page.wait_for_selector("#how")
+
+
+def test_how_this_round_went_is_closed_and_tells_the_run_with_times(page, server_url):
+    open_design(page, server_url, "tasks-sample")
+    page.wait_for_selector("#how")
+    assert page.locator("#how").get_attribute("open") is None and page.locator("#how .run-lines").is_hidden()
+    assert page.locator("#verdict").evaluate("v => v.compareDocumentPosition(document.getElementById('how')) & Node.DOCUMENT_POSITION_FOLLOWING")
+    page.click("#how summary")
+    rows = page.locator("#how .run-lines > div").all_inner_texts()
+    assert len(rows) == 16 and all(re.match(TIME, r) for r in rows)  # the run of round 1 only, not the zones and map lines
+    text = "\n".join(rows)
+    for part in ["round 1 started", "The reviewer asks for fixes", "To fix: api-rate", "went back to the builder (1 of 2)", "The builder is fixing", "started again (pass 2)", "(2 of 2)"]:
+        assert part in text
+    assert rows[-1].endswith("round 1 arrived") and "Zones" not in text
+    shot(page, "5B-how-this-round-went")
+    open_design(page, server_url, "tasks-good")
+    page.wait_for_selector("#how")
+    page.click("#how summary")
+    assert "The reviewer finds the plan good" in page.inner_text("#how")
+    open_design(page, server_url, "map-first")  # a screen with no round has no such box
+    assert page.locator("#how").count() == 0
+
+
+def test_the_log_shows_time_on_every_line_and_the_lines_of_all_steps(page, server_url):
+    open_design(page, server_url, "tasks-sample")
+    page.wait_for_selector("#verdict")
+    assert re.match(TIME + "Task breakdown round 1 arrived", page.inner_text("#log-last"))
+    page.click("#log-box summary")
+    rows = page.locator("#log div").all_inner_texts()
+    assert all(re.match(TIME, r) for r in rows)
+    text = "\n".join(rows)
+    assert "Zones round 1 arrived" in text and "Map accepted" in text and "round 1 arrived" in text  # every step, not only the tasks
+    assert "Zones: Zones" not in text and "Map: Map" not in text  # the step is not said twice
+    assert any(re.match(TIME + "Task breakdown: The reviewer started$", r) for r in rows)  # said when the text does not

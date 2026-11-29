@@ -87,6 +87,8 @@ The verdict file is one JSON object:
 - `plan_faults`: what is wrong with the plan itself. Empty when nothing is.
 - `fixed`: on a second or third pass, what the builder fixed since the last verdict. Empty on the first.
 
+A verdict file the engine cannot use (missing, not JSON, another shape) is asked for once more, on the reviewer's own session, with one added line saying why. If the second one cannot be used either, the plan is stored with `review: null`.
+
 The round the engine stores for the tasks step is the builder's plan object with one more field, `review`: the verdict object plus `passes` (how many times fixes went back: 0, 1 or 2).
 
 ## The design's log

@@ -54,11 +54,13 @@ A task has:
 
 The step's mode is `layout` in the `Review` file. When `Review` is `none` (the first round), the instruction's free text names the mode; if it names none, use `waves`.
 
-**Flat.** One list. Order it so that a task comes after the tasks it depends on. `plan` is `null`. Each task has a `summary` of one or two sentences besides its other fields.
+**Flat.** One list. Order it so that a task comes after the tasks it depends on, and after the tasks whose decisions are in its `waits_on`: this is the flat form of the two wave rules. `plan` is `null`. Each task has a `summary` of one or two sentences besides its other fields.
 
 **Waves.** The same tasks, grouped for the devflow wave executors:
 
-1. Group them in dependency tiers: wave 1 holds what nothing else needs first (shared pieces, the data layer), the next wave what rests on it, and so on. A wave's parts run at the same time, so a task never depends on another task in the same wave.
+Two rules hold the wave system together. Wave N starts only when wave N-1 is finished, so a task may lean on anything in an earlier wave. The parts of one wave (1A, 1B, 1C) are built at the same time by different agents, so no task in one part may need a task of another part of the same wave, and two parts of a wave do not change the same file. A task that needs another task of its own part is fine: one agent builds that part in order.
+
+1. Group them in dependency tiers: wave 1 holds what nothing else needs first (shared pieces, the data layer), the next wave what rests on it, and so on. A task that needs another task goes in a later wave, or in the same part after it, never in a side part of its wave.
 2. Inside a wave, cut parts so that no two parts touch the same file. If two tasks must change one file, they go in one part, or in different waves. Prefer 2 to 5 tasks in a part. A small project may need only one or two waves with one or two parts each. Do not invent structure.
 3. Put the verification for each wave in `afterWave`: the command or check that shows the wave works.
 4. Use the part `type` `general-purpose` unless you know the project has an installed agent type that fits.
@@ -138,6 +140,7 @@ When `Last round` is a file and `Review` has a comment, read your last breakdown
 - If the comment changes the layout (`waves` to `flat` or back), lay out the same tasks again; do not rewrite the tasks.
 - If the comment asks for something the map does not decide, do it as asked if it is a plan matter (order, splitting, naming). If it would change a design decision, do not change it; say so in your last message. The map is not yours to edit.
 - Re-check coverage after the change and update `uncovered`.
+- Check the wave rules again over the whole layout (section 4), not only the changed task. A split, a new task, a moved task or a renamed wave can leave a task that needs a task of a side part, or a part pair on one file. When a new or changed task breaks a rule, move it: to a later wave, or into the part it depends on. Do not leave it. In flat mode check that the order still respects `waits_on` and the dependencies.
 - Before you hand in, go through the comment ask by ask and find each one in the new file. He reads the new breakdown to see his words carried out, and an ask that quietly went missing costs him a whole round. A request to split T3 leaves two tasks where T3 was, each with its own id, target and coverage. If you did not carry an ask out, say which one and why in your last message.
 
 Write the complete new file, not only the changed part. Your last message is a few lines: the mode, how many tasks, which decisions are uncovered or waiting, and what you changed after a review.
@@ -146,7 +149,7 @@ Write the complete new file, not only the changed part. Your last message is a f
 
 A reviewer reads your plan with fresh eyes and checks it against the map. When the instruction has a `Verdict` line, it is the path of its verdict file. Read it and your last breakdown. The verdict names decisions found short of what you claimed (`decisions`, where `found` is below `claimed`) and faults of the plan (`plan_faults`, each with a `fix`).
 
-Fix what it names and nothing else. Add the task a missing decision needs, finish the task whose target does only part, move what runs in the wrong order. Keep every other task as it is: the same ids, files, wording and coverage. The reviewer checks the changes next time, and a quiet change elsewhere is a new fault it cannot expect. Then correct `claimed` and `uncovered` so they say what is true now, and check the file as in section 5.
+Fix what it names and nothing else. Add the task a missing decision needs, finish the task whose target does only part, move what runs in the wrong order. Keep every other task as it is: the same ids, files, wording and coverage. The reviewer checks the changes next time, and a quiet change elsewhere is a new fault it cannot expect. Every fix must keep the wave rules too: a new task or a moved one goes where it needs nothing from a side part of its wave and shares no file with one (section 4); if the reviewer's `fix` names no place, choose the place by those rules, and a place it names that breaks them is moved to a later wave or into the part it depends on. After the fixes, check the whole layout again against the two rules. Then correct `claimed` and `uncovered` so they say what is true now, and check the file as in section 5.
 
 If you think a point of the verdict is wrong, do not ignore it. Fix it if the fix is cheap and harmless. If it is not, leave it and say why in your last message. If a fix would need a change to a design decision, do not make it: the map is not yours.
 
