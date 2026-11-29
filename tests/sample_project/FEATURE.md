@@ -1,0 +1,1 @@
+Bulk import: let a user add many notes at once from a CSV file (columns: title, body). Today notes are added one at a time. Decide what happens to rows with an empty title, to titles that already exist, and whether one bad row stops the whole import.
