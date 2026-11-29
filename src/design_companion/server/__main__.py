@@ -29,6 +29,7 @@ def private_address() -> list[str]:
 parser = argparse.ArgumentParser()
 parser.add_argument("--host", action="append", help="an address to listen on; repeat for several")
 parser.add_argument("--port", type=int, default=8765)
+parser.add_argument("--model", help="the model of the sessions the site starts (default: Fable 5.2, falling back to Opus 5.5)")
 args = parser.parse_args()
 private = [] if args.host else private_address()
 if not args.host and not private:
@@ -49,4 +50,4 @@ for host in args.host or ["127.0.0.1", *private]:
         continue
     sockets.append(s)
     print(f"Design Companion: http://{host}:{args.port}/app/", flush=True)
-uvicorn.Server(uvicorn.Config(create_app())).run(sockets=sockets)
+uvicorn.Server(uvicorn.Config(create_app(**({"model": args.model} if args.model else {})))).run(sockets=sockets)
