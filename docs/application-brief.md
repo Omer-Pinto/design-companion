@@ -15,7 +15,7 @@ Last updated 2026-11-27. This is the decision document of the application that r
 | 2 | Running mode | Picks Basic (Claude Code agents) or Advanced (Dragonpit quorums). |
 | 3 | Zone selection | Sees the zones as a table (name, description), starting empty. Deletes, edits and adds zones, writes comments, presses Run Round, and at the end Accept Zones. |
 | 4 | Design map | Works on the map, round by round, as `docs/design-brief.md` says. At the end, Accept map. |
-| 5 | Task breakdown | Picks wave system or flat task list, writes comments, presses Run Round, and at the end Accept task breakdown. |
+| 5 | Task breakdown | Picks wave system or flat task list and presses Run. One agent writes the plan, a second agent reviews it, and fixes go back to the first by themselves. He then sees the plan with the reviewer's verdict, may send the plan back for fixes with a comment, and at the end presses Accept task breakdown. |
 | 6 | Design done | Gets the results: the task breakdown page and the design map page. |
 | 7 | Out of scope | A live map of the implementation on top of the final design map. |
 
@@ -31,7 +31,7 @@ Last updated 2026-11-27. This is the decision document of the application that r
 | A6 | Every round is started by the human (Run Round) and every step is closed by the human (Accept). The work inside a round is done fully by the workers. | ruled |
 | A7 | Accept is the human's at any time. He may accept a map with open decisions or with a prototype still open, and a task breakdown as it is. | ruled |
 | A8 | In zone selection the human's delete, edit and add take effect at once. They go back to the worker with his comments, and the worker is told to respect them. | ruled |
-| A9 | The application does not build prototypes. A prototype is closed by the human on the map. A step for prototyping, with its own agent or quorum, may be added later. Why: a prototype is mostly a UI mock of a hundred elements or more; they must not become a hundred nodes on the map. | ruled |
+| A9 | The application does not build prototypes. A prototype is closed by the human on the map. A step for prototyping, with its own agent or quorum, may be added later. Why: a prototype is mostly a UI mock of a hundred elements or more; they must not become a hundred nodes on the map. The map worker never builds or runs a prototype on the way: it may only propose one as a node on the map (owner, 2026-11-29). | ruled |
 | A10 | If a worker stops before it delivers a round, the human's review is kept and is run in a new round. | ruled |
 | A11 | A notes file kept by the worker, to hold where the design is going, is not built. It can be added later. | ruled |
 | A12 | Whether the first round of zones starts by itself or waits for a click. Of little weight. | open |
@@ -63,6 +63,8 @@ Last updated 2026-11-27. This is the decision document of the application that r
 | D2 | Tasks and decisions do not match one to one: several tasks may carry out one decision, and one task may cover a decision only in part. | ruled |
 | D3 | Each task names the decisions it covers, and for each whether fully or in part. This is a helper made by the worker, not a rule of the application. A fellow agent may review whether the tasks together cover each decision. This is a judgement, not arithmetic. | ruled |
 | D4 | Two modes: wave system or flat task list. | ruled |
+| D5 | The task breakdown is the work of two agents. The builder writes the plan and the link from every map decision to its tasks (D3). The reviewer checks that every decision of the map is covered, fully or in part as the plan claims, and that the plan is correct. The human never checks coverage himself: he reads the reviewer's verdict. Owner, 2026-11-29. | ruled |
+| D6 | The reviewer's fixes go back to the builder by themselves, up to two times; then the human sees the plan with the reviewer's last verdict, whatever it says. The human may send the plan back for fixes from the website, with a comment; the same two agents run again. The reviewer is a session of its own, so it reads the plan with fresh eyes. | proposed |
 
 ## E. Results
 
@@ -98,6 +100,7 @@ Last updated 2026-11-27. This is the decision document of the application that r
 | F21 | The worker moves like a grill, down the tree: first the decisions everything else leans on, deeper only where the ground is settled, in several zones at once when that makes sense. All its settings drive it: the agent runway says how far below not-yet-approved decisions it may build, and the most new decisions per round caps the size. It stops on purpose, not only when the settings stop it. A fork is kept for what makes or breaks the design; not every question becomes a fork, or the map would be a grill with pictures. Fifty decisions built on a weak root decision are a failure. All of this behaviour lives in the two map skills, in one dedicated place of each: tuning it means editing the skill, not the application's code, as far as that is feasible. | ruled |
 | F22 | The worker stays close to the code. Map start analyses it thoroughly through sub-agents; the analysis that matters for the feature is saved in files in the design's folder and can be read again later. That does not stop a worker from reading more code: later map rounds go deeper where a decision needs it. A decision that rests on something existing in the code says where, in one line of its Why text. A decision about something brand new says nothing. | ruled |
 | F23 | Models: the workers use Fable 5.2, falling back to Opus 5.5 when it is not available. Code analysis is always done by Opus 5.5, not Fable. Tests never fake Claude Code: every test that needs a worker runs the real one, with Opus 5.5. Such tests are few, only the end-to-end kind, and never run with the ordinary tests, so they do not eat the budget. | ruled |
+| F24 | The website shows a short log of the design, one line per event with its time: a round started, ended well, failed its checks and went back by itself, was stopped, was run again, the server picked a round up after a restart, a step was accepted or reopened, the reviewer started and what it found. The log is a file in the design's folder, so it survives a restart. Owner, 2026-11-29. | ruled |
 
 Known about F2, from the Claude Code documentation: a continued session gets back its whole conversation (messages, tool calls, results; the session file also holds the model's sealed thinking blocks). Session files are kept 30 days by default. The server must run with no `ANTHROPIC_API_KEY` set, so the owner's login is used. Not tested by us yet.
 
