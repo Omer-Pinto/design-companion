@@ -1,0 +1,43 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from design_companion import runner as r
+
+
+def test_live_lines():
+    proj = Path("/p")
+    assert r.live_line("Read", {"file_path": "/p/notes/service.py"}, proj) == "Reading notes/service.py"
+    assert r.live_line("Grep", {}, proj) == "Searching"
+    assert r.live_line("Write", {"file_path": "/p/.design-companion/map.json"}, proj) == "Writing the map"
+    assert r.live_line("Whatever", {}) == "Working"
+
+
+def test_command_per_model():
+    default = r.build_command("hi")
+    assert default[default.index("--model") + 1] == r.FABLE
+    assert default[default.index("--fallback-model") + 1] == r.OPUS
+    opus = r.build_command("hi", model=r.OPUS)
+    assert "--fallback-model" not in opus and opus[opus.index("--model") + 1] == r.OPUS
+
+
+def test_command_resume_and_skills():
+    cmd = r.build_command("hi", "abc", ("one", "two"))
+    assert cmd[cmd.index("--resume") + 1] == "abc"
+    assert cmd[cmd.index("--append-system-prompt") + 1] == "one\n\ntwo"
+
+
+def test_clean_env(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    monkeypatch.setenv("CLAUDECODE", "1")
+    env = r.build_env()
+    assert not [k for k in env if k.startswith(("ANTHROPIC_", "CLAUDE")) and k != "CLAUDE_CODE_SUBAGENT_MODEL"]
+    assert env["CLAUDE_CODE_SUBAGENT_MODEL"] == r.OPUS
+
+
+def test_is_alive():
+    assert r.is_alive(os.getpid())
+    p = subprocess.Popen([sys.executable, "-c", "pass"])
+    p.wait()
+    assert not r.is_alive(p.pid)
