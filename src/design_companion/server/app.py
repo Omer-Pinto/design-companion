@@ -1,0 +1,228 @@
+"""Skeleton server: every address of contract.py answers with fixed sample data.
+
+Wave 4 replaces the insides with the design store and the round engine. Until then one
+sample design exists, whatever project folder is named, and what the page saves is kept
+in memory only.
+"""
+import copy
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+
+from .contract import (ROUTES, DesignList, DesignState, DesignSummary, LiveStatus, ModeChoice,
+                       NewDesign, ProjectInfo, Restore, Round, Step, StepResult, StepState)
+
+WEB = Path(__file__).resolve().parents[3] / "web"
+SAMPLE_ROUNDS = json.loads((Path(__file__).parent / "sample" / "rounds.json").read_text())
+SESSION = "00000000-0000-4000-8000-00000000000{}"
+ORDER = ["mode", "zones", "map", "tasks", "done"]
+
+
+def _sample() -> dict:
+    """One design, standing in the map step with the mock's four rounds."""
+    zones_round = {**copy.deepcopy(SAMPLE_ROUNDS[0]), "phase": "zones", "decisions": [],
+                   "report": {"summary": "Four zones proposed.", "zones": []}}
+    return {
+        "id": "team-invitations", "title": "Team invitations by email",
+        "feature": "Let a team owner invite people by email.", "mode": "basic", "step": "map",
+        "state": "idle", "started_at": None,
+        "rounds": {"zones": [zones_round], "map": copy.deepcopy(SAMPLE_ROUNDS), "tasks": []},
+        "status": {"zones": "accepted", "map": "open", "tasks": "not_started"},
+        "changes": {},
+    }
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="Design Companion")
+    designs = {"team-invitations": _sample()}
+
+    @app.exception_handler(HTTPException)
+    async def refusal(_: Request, e: HTTPException):
+        return JSONResponse({"error": e.detail}, status_code=e.status_code)
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_call(_: Request, e: RequestValidationError):
+        faults = "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors())
+        return JSONResponse({"error": faults}, status_code=422)
+
+    def get(design: str) -> dict:
+        if design not in designs:
+            raise HTTPException(404, f"no design named {design}")
+        return designs[design]
+
+    def session(step: str) -> str:
+        return SESSION.format(["zones", "map", "tasks"].index(step) + 1)
+
+    def state(d: dict) -> DesignState:
+        steps = {}
+        for s in ("zones", "map", "tasks"):
+            started = d["status"][s] != "not_started"
+            steps[s] = StepState(
+                status=d["status"][s], rounds=list(range(1, len(d["rounds"][s]) + 1)),
+                session_id=session(s) if started else None,
+                reattach_command=f"claude --resume {session(s)}" if started else None,
+                has_result=d["status"][s] == "accepted" and s != "zones")
+        return DesignState(id=d["id"], title=d["title"], feature=d["feature"], mode=d["mode"],
+                           step=d["step"], steps=steps)
+
+    def status(d: dict) -> LiveStatus:
+        step = d["step"]
+        working = step in ("zones", "map", "tasks")
+        running = d["state"] == "running"
+        return LiveStatus(
+            state=d["state"], step=step,
+            latest_round={s: len(r) for s, r in d["rounds"].items()},
+            started_at=d["started_at"] if running else None,
+            session_id=session(step) if working else None,
+            reattach_command=f"claude --resume {session(step)}" if working else None,
+            live_line="Reading the project" if running else None, faults=[])
+
+    def empty_changes(d: dict, step: str) -> dict:
+        if step == "tasks":
+            return {"layout": "waves", "comment": ""}
+        return {"map_id": d["id"], "round": len(d["rounds"][step]), "sent_by": "human",
+                "settings": {}, "restored_from": None, "zones": [], "decisions": []}
+
+    def round_of(d: dict, step: str, n: int) -> Round:
+        if not 1 <= n <= len(d["rounds"][step]):
+            raise HTTPException(404, f"{step} has no round {n}")
+        return Round(step=step, round=n, failed=False, faults=[], content=d["rounds"][step][n - 1])
+
+    def not_running(d: dict) -> None:
+        if d["state"] == "running":
+            raise HTTPException(409, "a round is running")
+
+    @app.get("/api/project")
+    def open_project(path: str) -> ProjectInfo:
+        return ProjectInfo(path=path, exists=Path(path).is_dir())
+
+    @app.get("/api/designs")
+    def list_designs(project: str) -> DesignList:
+        return DesignList(designs=[DesignSummary(id=d["id"], title=d["title"], step=d["step"])
+                                   for d in designs.values()])
+
+    @app.post("/api/designs")
+    def create_design(project: str, new: NewDesign) -> DesignState:
+        design_id = "-".join(new.name.lower().split())
+        if not design_id or design_id in designs:
+            raise HTTPException(409, f"a design named {design_id!r} cannot be created")
+        designs[design_id] = {
+            **_sample(), "id": design_id, "title": new.name, "feature": new.feature, "mode": None,
+            "step": "mode", "rounds": {"zones": [], "map": [], "tasks": []},
+            "status": {"zones": "not_started", "map": "not_started", "tasks": "not_started"}}
+        return state(designs[design_id])
+
+    @app.get("/api/designs/{design}/state")
+    def get_state(design: str, project: str) -> DesignState:
+        return state(get(design))
+
+    @app.put("/api/designs/{design}/mode")
+    def put_mode(design: str, project: str, choice: ModeChoice) -> DesignState:
+        d = get(design)
+        d["mode"] = choice.mode
+        if d["step"] == "mode":
+            d["step"], d["status"]["zones"] = "zones", "open"
+        return state(d)
+
+    @app.get("/api/designs/{design}/status")
+    def get_status(design: str, project: str) -> LiveStatus:
+        return status(get(design))
+
+    @app.get("/api/designs/{design}/steps/{step}/rounds/{n}")
+    def get_round(design: str, step: Step, n: int, project: str) -> Round:
+        return round_of(get(design), step, n)
+
+    @app.post("/api/designs/{design}/steps/{step}/rounds/{n}/restore")
+    def restore(design: str, step: Step, n: int, project: str, body: Restore) -> Round:
+        d = get(design)
+        not_running(d)
+        old = round_of(d, step, n).content
+        latest = len(d["rounds"][step]) + 1
+        d["rounds"][step].append({**copy.deepcopy(old), "round": latest,
+                                  "restored_from": {"round": n, "note": body.note}})
+        d["changes"].pop(step, None)
+        return round_of(d, step, latest)
+
+    @app.get("/api/designs/{design}/steps/{step}/changes")
+    def get_changes(design: str, step: Step, project: str) -> dict:
+        d = get(design)
+        return d["changes"].get(step) or empty_changes(d, step)
+
+    @app.put("/api/designs/{design}/steps/{step}/changes")
+    def put_changes(design: str, step: Step, project: str, changes: dict = Body(...)) -> dict:
+        d = get(design)
+        not_running(d)
+        # a stale tab must not write old marks onto a newer round
+        if step != "tasks" and changes.get("round") != len(d["rounds"][step]):
+            raise HTTPException(409, "these changes are not on the latest round")
+        d["changes"][step] = changes
+        return changes
+
+    @app.post("/api/designs/{design}/steps/{step}/run")
+    def run(design: str, step: Step, project: str) -> LiveStatus:
+        d = get(design)
+        not_running(d)
+        if d["step"] != step:
+            raise HTTPException(409, f"the design is in step {d['step']}, not {step}")
+        d["state"], d["started_at"] = "running", datetime.now(timezone.utc).isoformat()
+        return status(d)
+
+    @app.post("/api/designs/{design}/steps/{step}/stop")
+    def stop(design: str, step: Step, project: str) -> LiveStatus:
+        d = get(design)
+        if d["state"] != "running":
+            raise HTTPException(409, "no round is running")
+        d["state"] = "stopped"
+        return status(d)
+
+    @app.post("/api/designs/{design}/steps/{step}/accept")
+    def accept(design: str, step: Step, project: str) -> DesignState:
+        d = get(design)
+        not_running(d)
+        if d["step"] != step:
+            raise HTTPException(409, f"the design is in step {d['step']}, not {step}")
+        d["status"][step] = "accepted"
+        d["step"] = ORDER[ORDER.index(step) + 1]
+        if d["step"] != "done":
+            d["status"][d["step"]] = "open"
+        return state(d)
+
+    @app.post("/api/designs/{design}/steps/{step}/reopen")
+    def reopen(design: str, step: Step, project: str) -> DesignState:
+        d = get(design)
+        not_running(d)
+        if ORDER.index(d["step"]) != ORDER.index(step) + 1:
+            raise HTTPException(409, "only the step before the current one can be reopened")
+        if d["step"] != "done":
+            d["status"][d["step"]], d["rounds"][d["step"]] = "not_started", []
+        d["status"][step], d["step"] = "open", step
+        return state(d)
+
+    @app.get("/api/designs/{design}/steps/{step}/result")
+    def result(design: str, step: Step, project: str) -> StepResult:
+        d = get(design)
+        ready = d["status"][step] == "accepted" and step != "zones"
+        return StepResult(step=step, url=f"/results/{design}/{step}.html" if ready else None)
+
+    @app.get("/")
+    def home():
+        return RedirectResponse("/map/")
+
+    for name in ("map", "app", "results"):
+        app.mount(f"/{name}", StaticFiles(directory=WEB / name, html=True), name=name)
+    return app
+
+
+# every address of the contract must be served, and nothing else under /api
+def _check_contract(app: FastAPI) -> None:
+    served = {(m, r.path) for r in app.routes if r.path.startswith("/api") for m in r.methods}
+    assert served == {(m, p) for m, p, *_ in ROUTES}, served ^ {(m, p) for m, p, *_ in ROUTES}
+
+
+app = create_app()
+_check_contract(app)
