@@ -11,7 +11,7 @@ import pytest
 from design_companion import rounds, runner
 from design_companion.store import Design
 
-from conftest import TEST_SKILLS
+from helpers import TEST_SKILLS
 
 pytestmark = pytest.mark.real_claude
 OPUS = runner.OPUS

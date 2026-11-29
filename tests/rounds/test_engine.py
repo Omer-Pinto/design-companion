@@ -8,7 +8,7 @@ from design_companion import rounds
 from design_companion.rounds import RoundError, run_round
 from design_companion.store import Design
 
-from conftest import TEST_SKILLS, hand_in_caller, zones_map
+from helpers import TEST_SKILLS, hand_in_caller, zones_map
 
 
 def go(d, call, step="zones", **kw):
