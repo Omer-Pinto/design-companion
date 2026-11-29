@@ -57,13 +57,21 @@ def create_app(**run_kw) -> FastAPI:
             if project in recovered:
                 return
             recovered.add(project)
-        threading.Thread(target=rounds.recover, args=(project,), kwargs=run_kw, daemon=True).start()
+
+        def work() -> None:
+            try:
+                rounds.recover(project, **run_kw)
+            except Exception as e:  # a daemon thread would die unseen
+                print(f"recovery of {project} failed: {e!r}", flush=True)
+
+        threading.Thread(target=work, daemon=True).start()
 
     def folder(project: str) -> Path:
         """A far machine may name any absolute path that is a folder on this machine (one trusted owner, F13)."""
         p = Path(project)
         if not p.is_absolute():
             raise HTTPException(400, f"the project folder must be an absolute path: {project}")
+        p = p.resolve()  # one key per real folder, so /a/../b and /b recover once
         if not p.exists():
             raise HTTPException(404, f"that folder does not exist: {project}")
         if not p.is_dir():
@@ -90,6 +98,10 @@ def create_app(**run_kw) -> FastAPI:
 
     def latest(d: Design, step: str) -> int:
         return max(rounds.step_rounds(d, step), default=0)
+
+    def good(d: Design, step: str) -> int:
+        """The round the pages work on: after a failed round the newest file is not it."""
+        return rounds.last_good(d, step) or 0
 
     def reattach(session: str | None) -> str | None:
         return f"claude --resume {session}" if session else None
@@ -127,9 +139,9 @@ def create_app(**run_kw) -> FastAPI:
     @app.get("/api/project")
     def open_project(path: str) -> ProjectInfo:
         p = Path(path)
-        ok = p.is_absolute() and p.is_dir()
+        ok = p.is_absolute() and p.resolve().is_dir()
         if ok:
-            recover_once(p)
+            recover_once(p.resolve())
         return ProjectInfo(path=path, exists=ok)
 
     @app.get("/api/designs")
@@ -154,6 +166,7 @@ def create_app(**run_kw) -> FastAPI:
 
     @app.put("/api/designs/{design}/mode")
     def put_mode(choice: ModeChoice, d: Design = Depends(design_of)) -> DesignState:
+        not_running(d)
         d.update_state(mode=choice.mode, **({"step": "zones"} if d.state()["step"] == "mode" else {}))
         return state_of(d)
 
@@ -179,15 +192,17 @@ def create_app(**run_kw) -> FastAPI:
             return saved
         if step == "tasks":
             return {"layout": "waves", "comment": ""}
-        return {"map_id": d.dir.name, "round": latest(d, step), "sent_by": "human",
+        return {"map_id": d.dir.name, "round": good(d, step), "sent_by": "human",
                 "settings": {}, "restored_from": None, "zones": [], "decisions": []}
 
     @app.put("/api/designs/{design}/steps/{step}/changes")
     def put_changes(step: Step, changes: dict = Body(...), d: Design = Depends(design_of)) -> dict:
         not_running(d)
         at_step(d, step)
+        if d.state()["steps"][step]["status"] == "failed":  # the pages allow only Run Round here
+            raise HTTPException(409, "the last round failed: run the round again")
         # a stale tab must not write old marks onto a newer round (last writer wins otherwise)
-        if step != "tasks" and changes.get("round") != latest(d, step):
+        if step != "tasks" and changes.get("round") != good(d, step):
             raise HTTPException(409, "these changes are not on the latest round")
         d.save_changes(step, changes)
         return changes

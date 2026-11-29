@@ -3,10 +3,13 @@
 The server calls write_page right after a step is accepted and serves the file at page_path.
 """
 import json
+import os
+import re
+import tempfile
 from html import escape as esc
 from pathlib import Path
 
-from design_companion.rounds import _last_good
+from design_companion.rounds import last_good
 
 from . import Design, StoreError
 
@@ -19,7 +22,7 @@ def page_path(d: Design, step: str) -> Path:
 
 
 def _good(d: Design, step: str) -> dict:
-    n = _last_good(d, step)
+    n = last_good(d, step)
     if n is None:
         raise StoreError(f"step {step} has no good round")
     return d.read_round(step, n)
@@ -34,7 +37,9 @@ def _map_page(m: dict) -> str:
         if name == "live.js":  # the map goes first: live.js looks for it when it runs. "<" is escaped so no "</script>" can end the tag early
             html = html.replace(tag, '<script type="application/json" id="map-json">' + json.dumps(m).replace("<", "\\u003c") + "</script>\n" + tag)
         html = html.replace(tag, f"<script>{code.replace('</script', '<\\/script')}</script>")
-    html = html.replace('<script src="data.js"></script>\n<script src="rounds.js"></script>\n<script src="why-small.js"></script>\n<script src="data-large.js"></script>\n', "")
+    sample = '<script src="data.js"></script>\n<script src="rounds.js"></script>\n<script src="why-small.js"></script>\n<script src="data-large.js"></script>\n'
+    assert sample in html, "web/map/index.html changed: the sample-data script tags are not where the result page expects them"
+    html = html.replace(sample, "")
     # no current changes and no sending on a frozen page
     return html.replace("</head>", "<style>#pad,#undo,#save,#draft{display:none!important}</style>\n</head>", 1)
 
@@ -56,7 +61,7 @@ def _tasks_page(m: dict, t: dict) -> str:
         summary = f'<p>{esc(k["summary"])}</p>' if k.get("summary") else ""
         return f'<div class="task" data-task="{esc(k["id"])}"><h4>{esc(k["id"])}: {esc(k["title"])}</h4>{summary}<p>{esc(k["target"])}</p>{files}<ul class="covers">{lines or "<li class=muted>covers no decision</li>"}</ul>{wait}</div>'
 
-    body = ""
+    body, printed = "", set()
     if missing:
         body += '<h2>No task covers these decisions</h2>' + "".join(
             f'<div class="uncovered" data-decision="{esc(i)}">{name(i)}<br><span class="muted">{esc(why.get(i, "No task covers it."))}</span></div>' for i in missing)
@@ -64,11 +69,16 @@ def _tasks_page(m: dict, t: dict) -> str:
         for w in t["plan"]["waves"]:
             body += f'<h2>Wave {esc(w["id"])}: {esc(w["name"])}</h2><p class="muted">{esc(w.get("gives", ""))}</p>'
             for p in w["parts"]:
-                body += f'<h3>Part {esc(p["id"])}: {esc(p["name"])}</h3>' + "".join(
-                    task(k) for k in tasks if k.get("place") and k["place"]["wave"] == w["id"] and k["place"]["part"] == p["id"])
+                here = [k for k in tasks if k.get("place") and k["place"]["wave"] == w["id"] and k["place"]["part"] == p["id"]]
+                printed.update(k["id"] for k in here)
+                body += f'<h3>Part {esc(p["id"])}: {esc(p["name"])}</h3>' + "".join(map(task, here))
+        loose = [k for k in tasks if k["id"] not in printed]
+        if loose:
+            body += "<h2>Tasks not placed in a part</h2>" + "".join(map(task, loose))
     else:
         body += "<h2>Tasks</h2>" + "".join(task(k) for k in tasks)
-    return (WEB / "results" / "tasks.html").read_text().replace("{{title}}", esc(m["title"] + ": task breakdown")).replace("{{body}}", body)
+    fill = {"{{title}}": esc(m["title"] + ": task breakdown"), "{{body}}": body}
+    return re.sub(r"\{\{(?:title|body)\}\}", lambda x: fill[x.group()], (WEB / "results" / "tasks.html").read_text())  # one pass: a value is never scanned again
 
 
 def write_page(d: Design, step: str) -> Path:
@@ -76,5 +86,8 @@ def write_page(d: Design, step: str) -> Path:
     path = page_path(d, step)
     m = _good(d, "map")
     html = _map_page(m) if step == "map" else _tasks_page(m, _good(d, "tasks"))
-    path.write_text(html)  # shortcut: not the store's atomic write, the page is rebuilt on every accept
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")  # all or nothing, like the store's JSON
+    with os.fdopen(fd, "w") as f:
+        f.write(html)
+    os.replace(tmp, path)
     return path

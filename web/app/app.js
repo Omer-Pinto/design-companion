@@ -26,7 +26,7 @@ let state, status, seen = "";
 let saving = Promise.resolve();
 const DEFAULT_SETTINGS = { agent_runway: 3 }; // the map's default runway, used when no round exists yet
 // While a round runs the server refuses edits, so the screen is read-only.
-const elapsed = (s) => `${Math.max(0, Math.round((Date.now() - Date.parse(s.started_at)) / 1000))} s`;
+const elapsed = (s) => s.started_at ? `${Math.max(0, Math.round((Date.now() - Date.parse(s.started_at)) / 1000))} s` : "";
 // A failed round allows only Run Round, like a running one allows only Stop: the rest of the screen is read-only.
 const lock = (box) => { if (status.state === "running" || status.state === "failed") box.querySelectorAll("input,textarea,button").forEach((e) => (e.disabled = true)); return box; };
 
@@ -80,7 +80,7 @@ function strip() {
 function running() {
   const s = status, box = h("div", { id: "running", class: "row" });
   if (s.state === "running") {
-    box.append(h("b", { class: "ok", text: "Running" }), h("span", { id: "elapsed", text: elapsed(s) }), h("code", { text: s.session_id }), h("code", { class: "reattach", text: s.reattach_command }), copyBtn(s.reattach_command), h("span", { id: "live", class: "muted", text: s.live_line || "" }), h("button", { id: "stop", text: "Stop", onclick: () => act("POST", `${D}/steps/${s.step}/stop`) }));
+    box.append(h("b", { class: "ok", text: "Running" }), h("span", { id: "elapsed", text: elapsed(s) }), h("code", { text: s.session_id }), h("code", { class: "reattach", text: s.reattach_command }), copyBtn(s.reattach_command), h("span", { id: "live", class: "muted", text: s.live_line || "" }), h("button", { id: "stop", text: "Stop", onclick: (e) => { e.target.disabled = true; act("POST", `${D}/steps/${s.step}/stop`); } }));
   } else if (s.state === "failed") {
     box.append(h("b", { class: "bad", text: "The round failed:" }), h("ul", { id: "faults", style: "margin:0" }, s.faults.map((f) => h("li", { text: f }))), h("span", { id: "why-off", class: "muted", text: "Nothing can be changed until the round runs again. Only Run Round works." }));
   } else box.append(h("b", { class: "muted", text: "Stopped. Run Round to continue." }));
@@ -103,10 +103,15 @@ function mode() {
 }
 
 async function zones() {
-  const n = status.latest_round.zones;
+  // The newest round may be a failed one (raw hand-in file): show the newest good one, and save changes on its number.
+  let n = 0, round = { content: { zones: [] } };
+  for (const i of [...state.steps.zones.rounds].reverse()) {
+    const r = await call("GET", `${D}/steps/zones/rounds/${i}`);
+    if (!r.failed) { n = i; round = r; break; }
+  }
   const box = h("div", { class: "box stack" }, h("h2", { text: "Zones" }));
   // No round yet: an empty table, so zones can still be added (sent as new_zones).
-  const [round, saved] = await Promise.all([n ? call("GET", `${D}/steps/zones/rounds/${n}`) : { content: { zones: [] } }, call("GET", `${D}/steps/zones/changes`)]);
+  const saved = await call("GET", `${D}/steps/zones/changes`);
   // Built here, never copied from a blank answer: the checked Reply class needs every one of these.
   const ch = { map_id: round.content.map_id || design, round: n || 0, sent_by: "human", settings: round.content.settings || DEFAULT_SETTINGS, comment: saved.comment || "", zones: saved.zones || [], new_zones: saved.new_zones || [], decisions: saved.decisions || [] };
   if (saved.restored_from) ch.restored_from = saved.restored_from;

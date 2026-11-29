@@ -77,3 +77,21 @@ def test_a_decision_the_worker_forgot_to_list_is_still_listed(design):
     design.write_round("tasks", t)
     html = write_page(design, "tasks").read_text()
     assert 'data-decision="api-ui"' in html and "No task covers it." in html
+
+
+def test_a_task_in_no_real_part_is_listed_last(design):
+    design.write_round("map", VALID_MAP)
+    t = breakdown()
+    t["tasks"][0]["place"] = None
+    t["tasks"][1]["place"] = {"wave": "9", "part": "9Z", "n": 1}
+    design.write_round("tasks", t)
+    html = write_page(design, "tasks").read_text()
+    assert html.index("Tasks not placed in a part") > html.index("Part 2A")
+    assert "T1: Read the file" in html and "T2: Skip bad rows" in html
+
+
+def test_a_title_holding_the_body_marker_is_not_filled_twice(design):
+    design.write_round("map", {**VALID_MAP, "title": "x {{body}} y"})
+    design.write_round("tasks", breakdown())
+    html = write_page(design, "tasks").read_text()
+    assert html.count("T1: Read the file") == 1 and "x {{body}} y" in html

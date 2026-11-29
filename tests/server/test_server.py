@@ -120,6 +120,26 @@ def test_failed_round_status_and_latest_round(client, project):
     assert s["reattach_command"] == "claude --resume abc" and s["live_line"] is None
 
 
+def test_after_a_failed_round_changes_sit_on_the_last_good_round_and_saving_is_refused(client, project):
+    design = on_zones(client, project)
+    d = Design(project, design)
+    d.write_round("zones", {"round": 1, "zones": []})
+    d.write_round("zones", {"round": 2}, faults=["bad"])
+    url = f"/api/designs/{design}/steps/zones/changes"
+    marks = client.get(url, params=q(project)).json()
+    assert marks["round"] == 1
+    assert client.put(url, params=q(project), json=marks).status_code == 200  # state is not failed yet
+    d.update_step("zones", status="failed", faults=["bad"])
+    r = client.put(url, params=q(project), json=marks)
+    assert r.status_code == 409 and "run the round again" in r.json()["error"]
+
+
+def test_a_mode_change_is_refused_while_running(client, project):
+    design = on_zones(client, project)
+    Design(project, design).update_step("zones", status="running", started_at="2026-01-01T00:00:00+00:00")
+    assert client.put(f"/api/designs/{design}/mode", params=q(project), json={"mode": "basic"}).status_code == 409
+
+
 def test_accept_reopen_and_result_pages(client, project):
     design = on_zones(client, project)
     base = f"/api/designs/{design}/steps"

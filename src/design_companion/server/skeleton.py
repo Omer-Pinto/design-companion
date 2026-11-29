@@ -50,7 +50,9 @@ def _samples() -> dict[str, dict]:
         at("failed-sample", "map", "accepted open not_started", state="failed",
            faults=["decisions.3.depends_on: depends on db-cache, which does not exist",
                    "decisions.7: api-rate changed, but the report does not list it as changed"]),
-        at("zones-failed", "zones", "open not_started not_started", state="failed", faults=["zones.2: a zone has no title"]),
+        # the newest zones round is a failed one: the worker's raw hand-in file, no zones list; round 1 is good
+        at("zones-failed", "zones", "open not_started not_started", state="failed", faults=["zones.2: a zone has no title"],
+           failed_rounds={2}, rounds={"zones": [_zones_round(), {"note": "raw hand-in file"}], "map": [], "tasks": []}),
         at("tasks-failed", "tasks", "accepted accepted open", state="failed", faults=["tasks.1.covers: no such decision"]),
     )}
 
@@ -93,7 +95,8 @@ def create_app() -> FastAPI:
         """The next round of the running step: a copy of the latest one with the next number."""
         step, rounds = d["step"], d["rounds"][d["step"]]
         first = {"zones": _zones_round(), "map": SAMPLE_ROUNDS[0], "tasks": SAMPLE_TASKS}[step]
-        new = copy.deepcopy(rounds[-1] if rounds else first)
+        good = [r for i, r in enumerate(rounds, 1) if i not in d.get("failed_rounds", ())]
+        new = copy.deepcopy(good[-1] if good else first)
         if step != "tasks":
             new["round"] = len(rounds) + 1
         rounds.append(new)
@@ -137,7 +140,9 @@ def create_app() -> FastAPI:
     def round_of(d: dict, step: str, n: int) -> Round:
         if not 1 <= n <= len(d["rounds"][step]):
             raise HTTPException(404, f"{step} has no round {n}")
-        return Round(step=step, round=n, failed=False, faults=[], content=d["rounds"][step][n - 1])
+        failed = step == "zones" and n in d.get("failed_rounds", ())
+        return Round(step=step, round=n, failed=failed, faults=d.get("faults", []) if failed else [],
+                     content=d["rounds"][step][n - 1])
 
     def not_running(d: dict) -> None:
         if d["state"] == "running":
@@ -210,7 +215,8 @@ def create_app() -> FastAPI:
         not_running(d)
         at_step(d, step)
         # a stale tab must not write old marks onto a newer round
-        if step != "tasks" and changes.get("round") != len(d["rounds"][step]):
+        good = [i for i in range(1, len(d["rounds"][step]) + 1) if not (step == "zones" and i in d.get("failed_rounds", ()))]
+        if step != "tasks" and changes.get("round") != (good[-1] if good else 0):
             raise HTTPException(409, "these changes are not on the latest round")
         d["changes"][step] = changes
         return changes

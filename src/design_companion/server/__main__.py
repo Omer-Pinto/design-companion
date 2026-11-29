@@ -7,6 +7,7 @@ import argparse
 import shutil
 import socket
 import subprocess
+import sys
 
 import uvicorn
 
@@ -14,23 +15,38 @@ from .app import create_app
 
 
 def private_address() -> list[str]:
-    """The Tailscale address of this machine, or nothing."""
+    """The Tailscale address of this machine (100.x), or nothing."""
     if not shutil.which("tailscale"):
         return []
-    out = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True)
-    return out.stdout.split()[:1] if out.returncode == 0 else []
+    try:
+        out = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    found = out.stdout.split()[:1] if out.returncode == 0 else []
+    return found if found and found[0].startswith("100.") else []
 
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--host", action="append", help="an address to listen on; repeat for several")
 parser.add_argument("--port", type=int, default=8765)
 args = parser.parse_args()
-hosts = args.host or ["127.0.0.1", *private_address()]
+private = [] if args.host else private_address()
+if not args.host and not private:
+    print("No private-network address found: the site is reachable from this machine only. --host <address> adds another.", flush=True)
 sockets = []
-for host in hosts:
+for host in args.host or ["127.0.0.1", *private]:
     s = socket.socket()
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    s.bind((host, args.port))
+    try:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind((host, args.port))
+    except OSError as e:
+        s.close()
+        if args.host:  # asked for by name: say so and stop
+            for opened in sockets:
+                opened.close()
+            sys.exit(f"cannot listen on {host}:{args.port}: {e.strerror or e}")
+        print(f"skipped {host}: {e.strerror or e}", flush=True)
+        continue
     sockets.append(s)
     print(f"Design Companion: http://{host}:{args.port}/app/", flush=True)
 uvicorn.Server(uvicorn.Config(create_app())).run(sockets=sockets)

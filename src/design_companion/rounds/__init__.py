@@ -48,7 +48,7 @@ def step_rounds(d: Design, step: str) -> list[int]:
     return [n for n in d.rounds(step) if n > base]
 
 
-def _last_good(d: Design, step: str) -> int | None:
+def last_good(d: Design, step: str) -> int | None:
     """F17's last good round: the newest of the session with no fault file. The worker builds on it and the checks compare with it."""
     return next((n for n in reversed(step_rounds(d, step)) if not d.read_faults(step, n)), None)
 
@@ -71,7 +71,7 @@ def build_instruction(d: Design, step: str, *, review: Path | None = None,
                       notes: tuple[str, ...] = ()) -> str:
     """The lines of skills/CONTRACT.md, in its order, then free text."""
     mine = step_rounds(d, step)
-    good = _last_good(d, step)
+    good = last_good(d, step)
     last = _round_path(d, step, good) if good else None
     before = {"map": "zones", "tasks": "map"}.get(step)
     start = d.rounds(before)[-1:] if before else []
@@ -116,7 +116,7 @@ def _faults_of(d: Design, step: str, path: Path) -> tuple[dict, list[str]]:
     n = max(d.rounds(step), default=0) + 1
     if new and new.round != n:
         faults.append(f"round: is {new.round}, but the round to write is {n}")
-    good = _last_good(d, step)
+    good = last_good(d, step)
     if new and good:
         last, _ = load(str(_round_path(d, step, good)))
         if last:

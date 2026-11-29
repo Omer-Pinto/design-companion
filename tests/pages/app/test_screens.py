@@ -317,6 +317,13 @@ def test_a_failed_round_allows_only_run_round_on_every_screen(page, server_url):
         shot(page, design)
 
 
+def test_zones_screen_after_a_failed_round_shows_the_last_good_round(page, server_url):
+    open_design(page, server_url, "zones-failed")
+    page.wait_for_selector("#why-off")
+    assert "a zone has no title" in page.inner_text("#faults")
+    assert page.locator("#main tr[data-zone]").count() == len(api(server_url, "/designs/zones-failed/steps/zones/rounds/1")["content"]["zones"]) > 0
+
+
 def test_the_map_page_is_read_only_in_a_failed_round_and_says_why(page, server_url):
     open_design(page, server_url, "failed-sample")
     frame = page.frame_locator("#map")
