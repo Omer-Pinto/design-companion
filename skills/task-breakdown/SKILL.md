@@ -138,7 +138,7 @@ When `Last round` is a file and `Review` has a comment, read your last breakdown
 - If the comment changes the layout (`waves` to `flat` or back), lay out the same tasks again; do not rewrite the tasks.
 - If the comment asks for something the map does not decide, do it as asked if it is a plan matter (order, splitting, naming). If it would change a design decision, do not change it; say so in your last message. The map is not yours to edit.
 - Re-check coverage after the change and update `uncovered`.
-- Before you hand in, go through the comment ask by ask and find each one in the new file. "Split task T3 in two" means the file now has two tasks where T3 was, each with its own id, target and coverage, and more tasks than before. An ask you did not carry out is said in your last message with the reason; it is never skipped silently.
+- Before you hand in, go through the comment ask by ask and find each one in the new file. He reads the new breakdown to see his words carried out, and an ask that quietly went missing costs him a whole round. A request to split T3 leaves two tasks where T3 was, each with its own id, target and coverage. If you did not carry an ask out, say which one and why in your last message.
 
 Write the complete new file, not only the changed part. Your last message is a few lines: the mode, how many tasks, which decisions are uncovered or waiting, and what you changed after a review.
 

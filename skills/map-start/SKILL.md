@@ -36,7 +36,7 @@ A design that ignores what already exists fails at the first contact with the co
 
 ### Save the analysis
 
-Sub-agents return summaries; you save them. Write what matters for this feature into `<design folder>/analysis/`, one plain markdown file per aspect, named for it (for example `import-path.md`). Only what a later round should read goes in `analysis/`. A script you wrote to build or edit the round, to measure something or to try something out goes in `<design folder>/scratch/`; keep the finding in an analysis file, not the script. Later rounds read these files again instead of re-reading the code, so write them for a reader who has forgotten everything:
+Sub-agents return summaries; you save them. Write what matters for this feature into `<design folder>/analysis/`, one plain markdown file per aspect, named for it (for example `import-path.md`). Later rounds read this folder in place of the code, so a script left in it is read as if it were a finding. Put the scripts you write for yourself (to build the round, to measure, to try something) in `<design folder>/scratch/`, and write what they found into an analysis file. Later rounds read these files again instead of re-reading the code, so write them for a reader who has forgotten everything:
 
 - start each file with the aspect and the zones it serves;
 - keep file paths, names and the facts that a decision could rest on;
