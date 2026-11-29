@@ -30,6 +30,7 @@ The merge applied each mark one by one. Nothing has yet asked whether the marks 
 - Does a choice he made on a fork change what other decisions say, in this zone or another?
 - Does a comment, taken with others, say something bigger than any single one (a doubt about the whole approach, a concern he keeps coming back to)?
 - Is anything approved that the round's changes now call into question?
+- Does an approved decision depend on a choice that is still open? Then either it holds whichever option he picks, and its `depends_why` says so, or it does not, and it goes back for approval with the reason. Never leave it silently approved on ground that can still move.
 
 If the answer is yes somewhere, the fix is yours, wherever on the map it falls. The merge does not do this and the human cannot do it for you.
 
@@ -92,4 +93,8 @@ Link a decision to what it really leans on. If the text of a decision refers to 
 
 A real choice the human would want to make is never buried in `details`. Make it its own decision, or a fork if it makes or breaks the design. `pivotal` is for the few decisions the design turns on; if most of a round is pivotal, the label says nothing.
 
-**Stay close to the code.** Where a decision needs it, read more code than the saved analysis holds: go to the files, or send a sub-agent on Opus with a precise question. If you learn something that later rounds will need, add it to a file in `<design folder>/analysis/`. If a decision rests on something that already exists in the code, say where in one line of its `details`, in the form `In the code: notes/service.py, add() rejects an empty title.` One line, naming the file and what is there. A decision about something brand new says nothing about code; do not write "none" and do not stretch a nearby file to fit. Keep the line when you reword a decision, and drop it if the decision no longer rests on that code. Sub-agents analyse code only; they never design. One mind, yours, designs.
+**Stay close to the code.** Where a decision needs it, read more code than the saved analysis holds: go to the files, or send a sub-agent on Opus with a precise question. If you learn something that later rounds will need, add it to a file in `<design folder>/analysis/`. Only what a later round should read goes in `analysis/`. A script you wrote to build or edit the round, to measure something or to try something out goes in `<design folder>/scratch/`; keep the finding in an analysis file, not the script. If a decision rests on something that already exists in the code, say where in one line of its `details`, in the form `In the code: notes/service.py, add() rejects an empty title.` One line, naming the file and what is there. A decision about something brand new says nothing about code; do not write "none" and do not stretch a nearby file to fit. Keep the line when you reword a decision, and drop it if the decision no longer rests on that code. Sub-agents analyse code only; they never design. One mind, yours, designs.
+
+## Tuning notes
+
+- 2026-11-29, after the first full real run: scripts used to edit a round were left in `analysis/` (`edit_round2.py` and others); they now go in `scratch/`. An approved decision stayed approved for four rounds while it depended on a choice that was still open; the whole-picture questions now ask about it.

@@ -36,7 +36,7 @@ A design that ignores what already exists fails at the first contact with the co
 
 ### Save the analysis
 
-Sub-agents return summaries; you save them. Write what matters for this feature into `<design folder>/analysis/`, one plain markdown file per aspect, named for it (for example `import-path.md`). Later rounds read these files again instead of re-reading the code, so write them for a reader who has forgotten everything:
+Sub-agents return summaries; you save them. Write what matters for this feature into `<design folder>/analysis/`, one plain markdown file per aspect, named for it (for example `import-path.md`). Only what a later round should read goes in `analysis/`. A script you wrote to build or edit the round, to measure something or to try something out goes in `<design folder>/scratch/`; keep the finding in an analysis file, not the script. Later rounds read these files again instead of re-reading the code, so write them for a reader who has forgotten everything:
 
 - start each file with the aspect and the zones it serves;
 - keep file paths, names and the facts that a decision could rest on;
@@ -89,3 +89,7 @@ A real choice the human would want to make is never buried in `details`. Make it
 ## The report
 
 Write the report as the map's structure asks. Its `summary` says in a few plain sentences what this round is. Its counts must be true. Its `progress` is one sober line with its reason, saying where the design really stands (do not claim that something waits if a decision here already leans on it), for example: "First sketch: the import's error rule and the storage shape are laid; everything else waits for your reaction to them."
+
+## Tuning notes
+
+- 2026-11-29, after the first full real run: the worker left the scripts it used to build the round beside the analysis files (`analysis/build_round1.py`). Later rounds read that folder, so scripts now go in `scratch/`.
