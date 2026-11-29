@@ -10,7 +10,7 @@ import pytest
 import uvicorn
 from playwright.sync_api import sync_playwright
 
-from design_companion.server.app import create_app
+from design_companion.server.skeleton import create_app
 
 
 @pytest.fixture

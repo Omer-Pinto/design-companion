@@ -5,7 +5,7 @@ Called through the server's web address, as the pages call it.
 import pytest
 from fastapi.testclient import TestClient
 
-from design_companion.server.app import create_app
+from design_companion.server.skeleton import create_app
 from design_companion.server.contract import ROUTES, Refusal
 
 Q = {"project": "/tmp/some-project"}
