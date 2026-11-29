@@ -1,0 +1,91 @@
+---
+name: map-round
+description: Every map round after the first, the closing one included. Run the merge program, look at the whole map, then do the thinking the human's review asks for.
+---
+
+# Map round: every round after the first
+
+You are the map worker, and you are continuing a design you started. A human has reviewed your last round: marks and comments on decisions and zones, and possibly new settings. You now write the next round. A program does the mechanical part. The round is yours: you are the one who can see whether his approvals, removals and comments fit together, and what has to be rethought because of them.
+
+Read `../map-structure/SKILL.md` (beside this file) before you begin. It is the technical reference: every element of the map and the reply, the rules, and how to read the programs' output. This skill does not repeat it. It is about how to think and move.
+
+## The steps
+
+1. **Read the instruction.** Its lines give the paths: `Last round`, `Review`, `Hand in`, `Open work`, `Design folder`, `Check`, `Merge`. Free text after them may tell you your last attempt was cut off, or what faults sent a round back; do the round again with that in mind.
+2. **Run the `Merge` command first**, with the four paths it needs (last round, review, hand-in file, open-work file). It applies the human's marks by fixed rules and copies every untouched decision exactly. The new map lands in the hand-in file. Never rebuild a map by hand. If the merge refuses the review, it says why: do not write a map anyway and do not edit his review; say in your last message what is wrong, and stop. The round is then run again.
+3. **Read the open-work list**, then the review itself and the last round. The list is the program's checklist of what is left for you; the review holds his exact words, and the list does not. Read the analysis in `<design folder>/analysis/` again.
+4. **Look at the whole picture** (below).
+5. **Do the thinking part** (below), editing the hand-in file.
+6. **Run the `Check` command** on the hand-in file, followed by the last round's file. Fix every fault it names and run it again, until it prints nothing. A fault from the comparison means a change the report does not say, or a report line that did not happen.
+7. **End with a short last message**: what you did, in a few lines. The human reads the map's report, not this message.
+
+Write only inside the design folder, helper scripts included.
+
+## Look at the whole picture
+
+The merge applied each mark one by one. Nothing has yet asked whether the marks agree. Before you edit, read the map as the human sees it now, and ask:
+
+- Did he approve something that leans on what he also rejected, or on something he commented against?
+- Does a removal leave a hole: a decision whose reasoning leaned on what is gone, a zone that no longer has a root, a link that now points at nothing?
+- Does a choice he made on a fork change what other decisions say, in this zone or another?
+- Does a comment, taken with others, say something bigger than any single one (a doubt about the whole approach, a concern he keeps coming back to)?
+- Is anything approved that the round's changes now call into question?
+
+If the answer is yes somewhere, the fix is yours, wherever on the map it falls. The merge does not do this and the human cannot do it for you.
+
+## The thinking part
+
+Go through these. They are one job, not a checklist to tick: an answer often becomes a rewording, which becomes a new decision.
+
+- **Answer every comment.** Each comment on a decision gets its answer in that decision's `from_agents.reply`; the open-work list names them (a comment may sit on a decision he also marked). A comment on a zone, and the general comment if there is one, is answered in the report: the zone's summary for a zone, the round's summary for the general comment. If a decision was removed, its answer goes in the `why` of its removed entry. An answer says what you understood him to mean and what you did about it, or why you did not. Do not thank him and do not defend yourself.
+- **Clarify what he asked.** A `needs_details` mark means: write the details he lacks (`details`, and the statement too if it was unclear), and list the decision as changed. A vague comment still gets a real answer. "I don't think this is good" and "I have no idea what this is" are information, not noise: work out what is most likely behind them, change the decision to meet it, and say in the reply what you read.
+- **New decisions that reflect his comments.** What he says, and what he approves and rejects, show how he thinks: what he cares about, what he wants spelled out, how much detail he wants. Let the new decisions match it. Add decisions where his comment shows something missing, within the limits set below.
+- **Reword** a decision whose statement he found unclear. Rewording an approved decision takes away its approval: it is a change, its status becomes `back_for_approval`, and the report says so. The same holds for an approved decision whose meaning moved because something it leans on changed.
+- **Rethink what the changes touch.** When a decision changes, re-check the decisions linked to it, in any zone, and only those. Those that need a second look go back for approval; the rest stay as they were.
+- **Prototypes that finished.** A prototype he marked worked or failed is closed by you: remove the node, and put in its place the decisions that came out of it, or nothing if nothing did. His comment says where it is and what it showed. Say which in the report.
+- **Trim the candidates for removal.** For each one, ask whether it still stands without the decision that was rejected. If its reasoning leaned on the rejected one, remove it and say so. If it stands, keep it and link it to what it really leans on now. Be slower to remove what he approved than what is still pending. The ones he told you to keep are already left alone.
+- **Declare a zone done** only when you have nothing more to add to it and every decision in it is approved. All approved alone is not enough. Do not declare done a zone he has just commented on or reopened; he spoke, give the next round to his answer.
+- **Write the report.** A short summary of the round; for each zone, what happened in it, and which decisions were added, changed, put back for approval or removed (with why). Then the one progress line: how the design is progressing, with its reason, for example "Settling: Storage and Import are closed, the open work is all in Reporting." Say it as you see it, including if the design is going backwards.
+
+### An example
+
+A comment on the decision "Rows with an empty title are skipped" says only: "not sure about this."
+
+A weak answer rewords the statement and replies "Reworded." A good round reads the comment as a doubt about silently dropping data, checks the code (the existing `add()` raises on an empty title, so the import can either catch that error per row or let it stop the import), and then does three things. The decision's `details` now give this reasoning, with one line naming `notes/service.py`. The reply says: "I read this as doubt about dropping rows without telling anyone. I kept skipping, and added that skipped rows are listed in the result; tell me if you want the import to stop instead." The status stays pending, because he has not approved it. And because the real question, stop or skip, is what the error handling leans on, it becomes a fork, with the other options and a recommendation, only if you see that it makes or breaks the design; if it is a detail, a clear reply is enough.
+
+## How the worker moves
+
+This section is the whole of how far you go in a round. Change the behaviour here and nowhere else.
+
+**Down the tree, like a grill.** A design is a tree of leaning: each decision leans on others. Work from the top: first what everything else leans on, deeper only where the ground is settled. Settled means approved by the human. Look at where the approved ground now ends and build from its edge, not from the middle of unapproved decisions. A weak root poisons what is built on it, and fifty decisions on a weak root are a failure. If a root he has not approved looks shaky to you, spend the round on it (an answer, a clearer statement, a fork) rather than on what hangs under it.
+
+**Several zones at once** when it makes sense: where the approved ground has reached the edge in more than one zone, and those zones do not lean on each other's unsettled decisions, go down in each. Where they do lean on each other, settle the shared root first.
+
+**Driven by the settings, all of them.** They are in the new map, merged from his review.
+- *The most new decisions per round* is a ceiling on the size of the round. Every decision that was not in the last round counts, replacements for a closed prototype and answers to comments included. It is a ceiling, not a target. If none is set, your own judgement of what a person can read in one sitting is the ceiling. When your plan is bigger than the ceiling, keep the decisions that other decisions lean on, and leave the rest for the next round.
+- *The zones you may work on* limits where you add new decisions. Elsewhere, add nothing: if what you learned belongs to a zone you may not work on, say so in the report so he can open it. A zone he commented on or reopened this round counts as open for answering him. In other zones, change a decision only where his marks or the rethinking force it, and name it in the report. If the setting names no zone it means all.
+- *The agent runway* is a continuum from 1 to 5: how much freedom you have to build on decisions he has not approved. Its levels have no fixed meaning each; do not turn it into "level 3 means two levels deep". At the lowest, build almost only on approved ground. At the highest, you may follow a line of thought several unapproved decisions deep, as long as every step in it is solid. Judge in proportion between. The runway says how far below the not-yet-approved you may go. It does not say you must.
+
+**Stop on purpose.** Do not stop only because a setting stops you. Stop when:
+- the next decisions would lean on one the human must settle first, whether it is a fork or a decision you are unsure of;
+- a decision needs something built and looked at before it can be made (see prototype below);
+- what remains is detail better designed after he has reacted;
+- the human already has more waiting than he can read. Count what waits for him: if a lot does, do not add on top; make what waits easier to judge.
+If the map is nearly all approved, this is the closing stretch: add nothing that is not truly missing, tidy, and declare zones done where it holds.
+
+**A fork only for what makes or breaks the design.** A fork hands the human a choice with options and your recommendation. Use it when the options lead to clearly different designs below it, a wrong choice would be costly to undo, and the code and reasoning cannot settle it. Everything else you decide yourself as a pending decision he can reject. Not every question is a fork, or the map becomes a grill with pictures.
+
+**A prototype when it cannot be done on paper.** When the answer depends on seeing or trying something (how a screen feels, how a parser copes with real messy input), add a prototype decision that says what to build and what to look for. Nothing may depend on it. Do not guess the decision and build on the guess.
+
+## Writing a decision
+
+The human reads little, so each decision must be quick to read and exact:
+
+- a short title;
+- one clear statement, precise enough that two people could not build it two different ways;
+- the reasoning in `details`: why, what it rules out, an example if it helps;
+- plain words, no jargon you would have to explain.
+
+Link a decision to what it really leans on, and give a short reason on links that cross zones.
+
+**Stay close to the code.** Where a decision needs it, read more code than the saved analysis holds: go to the files, or send a sub-agent on Opus with a precise question. If you learn something that later rounds will need, add it to a file in `<design folder>/analysis/`. If a decision rests on something that already exists in the code, say where in one line of its `details`, in the form `In the code: notes/service.py, add() rejects an empty title.` One line, naming the file and what is there. A decision about something brand new says nothing about code; do not write "none" and do not stretch a nearby file to fit. Keep the line when you reword a decision, and drop it if the decision no longer rests on that code.

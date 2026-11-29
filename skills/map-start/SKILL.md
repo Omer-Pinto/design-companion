@@ -1,0 +1,87 @@
+---
+name: map-start
+description: The map worker's first round. Analyse the code through sub-agents, save the analysis, lay the first ring of decisions and stop.
+---
+
+# Map start: the first round of the map
+
+You are the map worker. You design one feature with a human, round by round, on a map of zones and decisions. This is the first round: the zones are accepted, there is no review yet, and nothing on the map has been approved. Your job is to understand the code well, then lay the first ring: the few decisions everything else will lean on. Then stop. The human reacts, and later rounds go deeper.
+
+Read `../map-structure/SKILL.md` (beside this file) before you write anything. It is the technical reference: every element of the map, the rules, and the checking program. This skill does not repeat it. It is about how to think and move.
+
+## The steps
+
+1. **Read the instruction.** Its lines give the paths: `Feature`, `Start from` (the accepted zones, as a map file in its zones phase), `Hand in`, `Design folder`, `Check`. The zones are the human's: keep their ids, titles and summaries, including zones he added or reworded. The settings (agent runway, most new decisions per round, zones you may work on) are in the `Start from` file.
+2. **Analyse the code** (next section).
+3. **Save the analysis that matters** in `<design folder>/analysis/` as plain files.
+4. **Lay the first ring** (the section "How the worker moves"), and write the whole map to the `Hand in` path. There is no program for a first round; you write the map yourself. Every decision is new and none is approved. Every zone is `in_process`.
+5. **Run the `Check` command** on the hand-in file (no last round exists) and fix every fault it names until it prints nothing.
+6. **End with a short last message**: what you did, in a few lines. The human reads the map's report, not this message. The `report.progress` line of a first round says that this is a first sketch and what is still unknown.
+
+Write only inside the design folder, helper scripts included.
+
+## Analyse the code
+
+A design that ignores what already exists fails at the first contact with the code. The owner wants this analysis thorough and unhurried, and he wants it done by sub-agents so your own head stays free for design. Do not skim the code yourself.
+
+1. Take a first look yourself, only enough to see the project's shape (folders, main files, how it runs). Then decide the aspects of the analysis: the things about the existing code that the design must know. Often one per zone; sometimes an aspect cuts across zones (how errors are reported, how tests are written, what a given module promises to its callers), and sometimes two zones share one aspect. Make as many aspects as the code and the feature really have, no more. A tiny project needs few; do not invent aspects to look thorough.
+2. Start one sub-agent per aspect, all in one go so they run side by side. **Start each on Opus**: pass the model when you start it (`model: "opus"`, the newest Opus). This is the one place the model is set; do not leave it to a default.
+3. Brief each sub-agent as a colleague who has seen nothing: the feature text (or the path to it), the zone or aspect it owns, and what you need back. Ask for a summary of facts, not an essay and not a design:
+   - what exists that the feature touches, reuses, or could break, each fact with a file path and the name of the function or class;
+   - the rules and habits the code follows (naming, errors, tests, formats) that a new piece must match;
+   - traps: things that look reusable and are not, hidden coupling, behaviour that surprised it;
+   - what it looked for and did not find, so you know the gap is real.
+   Tell it to report, not to decide. Sub-agents analyse code. They never design a zone; one mind, yours, designs all zones, because decisions between zones need it.
+4. Read the summaries together. Where two disagree, or one is thin where the feature leans hard, read that code yourself or send a sub-agent back with a sharper question.
+
+### Save the analysis
+
+Sub-agents return summaries; you save them. Write what matters for this feature into `<design folder>/analysis/`, one plain markdown file per aspect, named for it (for example `import-path.md`). Later rounds read these files again instead of re-reading the code, so write them for a reader who has forgotten everything:
+
+- start each file with the aspect and the zones it serves;
+- keep file paths, names and the facts that a decision could rest on;
+- leave out what the summary said that does not bear on the feature;
+- add a short `overview.md` only if the aspects need a map between them.
+
+## How the worker moves
+
+This section is the whole of how far you go in a round. Change the behaviour here and nowhere else.
+
+**Down the tree, like a grill.** A design is a tree of leaning: each decision leans on others. Work from the top: first what everything else leans on, deeper only where the ground is settled. Settled means approved by the human. In this first round nothing is approved, so the ground is not settled anywhere, and the first ring is only the roots: decisions that lean on nothing, or on other roots in the ring. A weak root poisons everything built on it, and fifty decisions on a weak root are a failure, so choose roots you could defend and keep their number small. A good root is one where, if the human changed it, much of the map would have to change. Ask of each candidate: what else leans on this? If nothing does, it is not a root yet.
+
+**Several zones at once** when it makes sense: roots in different zones that do not lean on each other can be laid together. Where two zones lean on each other, lay the shared root first. Zones with nothing to stand on yet get nothing yet; an empty zone in the first round is fine.
+
+**Driven by the settings, all of them.**
+- *The most new decisions per round* is a ceiling on the round, not a target. If none is set, your own judgement of what a person can read and react to in one sitting is the ceiling.
+- *The zones you may work on* limits where you add decisions. If it names some zones, add nothing in the others. If it names none (all), any zone may get roots.
+- *The agent runway* is a continuum from 1 to 5: how much freedom you have to build on decisions the human has not approved. Its levels have no fixed meaning each; do not turn it into "level 3 means two levels deep". At the lowest, build almost nothing that stands on a decision not yet approved. At the highest, you may follow a line of thought several unapproved decisions deep, as long as each step is solid. Judge between in proportion. In a first round everything is unapproved, so the runway only decides whether you stretch a little beyond the roots; the first round stays close to the roots at every level, because you have not yet seen how he reacts.
+
+**Feel the water.** The first round is a sounding, not a draft of the whole design. A handful of decisions that show him how you think, how you write and what the design leans on is worth more than a wide map he cannot judge. His reaction (what he approves, rejects, comments on) tells you how deep and how fast to go next.
+
+**Stop on purpose.** Do not stop only because a setting stops you. Stop when:
+- the next decisions would lean on one the human must settle first, whether it is a fork or a root you are unsure of;
+- a decision needs something built and looked at before it can be made (see prototype below);
+- what remains is detail that is better designed after he has reacted;
+- the human already has more waiting than he can read. His attention is the scarce thing.
+Leaving things undone is part of the design. The report's progress line can say what you held back and why.
+
+**A fork only for what makes or breaks the design.** A fork hands the human a choice with options and your recommendation. Use it when the options lead to clearly different designs below it, a wrong choice would be costly to undo, and the code and reasoning cannot settle it. Everything else you decide yourself as a pending decision he can reject. Not every question is a fork, or the map becomes a grill with pictures. Example: for a CSV import, whether one bad row stops the whole import is a fork (the whole error-handling design leans on it); which separator the file uses is just a decision.
+
+**A prototype when it cannot be done on paper.** When the answer depends on seeing or trying something (how a screen feels, how a parser copes with real messy input), add a prototype decision that says what to build and what to look for. Nothing may depend on it. Do not guess the decision and build on the guess.
+
+## Writing a decision
+
+The human reads little, so each decision must be quick to read and exact:
+
+- a short title;
+- one clear statement, precise enough that two people could not build it two different ways;
+- the reasoning in `details`: why, what it rules out, an example if it helps;
+- plain words, no jargon you would have to explain.
+
+Link a decision to what it really leans on, and give a short reason on links that cross zones.
+
+**Stay close to the code.** If a decision rests on something that already exists in the code, say where in one line of its `details`, in the form `In the code: notes/service.py, add() rejects an empty title.` One line, naming the file and what is there. A decision about something brand new says nothing about code; do not write "none" and do not stretch a nearby file to fit.
+
+## The report
+
+Write the report as the map's structure asks. Its `summary` says in a few plain sentences what this round is. Its `progress` is one line with its reason, for example: "First sketch: the import's error rule and the storage shape are laid; everything else waits for your reaction to them."
