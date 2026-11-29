@@ -1,4 +1,5 @@
 """Shared by the skills tests: one worker call as the engine makes it, and the task-breakdown test's small accepted map."""
+import re
 import json
 from pathlib import Path
 
@@ -49,4 +50,10 @@ def write_review(path: Path, layout: str, comment: str) -> Path:
 
 def call(project: Path, text: str, session_id: str | None = None) -> runner.Result:
     """One worker call as the engine makes it: the real plugin folder is the default."""
-    return runner.run(project, text, session_id=session_id, model=runner.OPUS)
+    r = runner.run(project, text, session_id=session_id, model=runner.OPUS)
+    assert not r.permission_denials, r.permission_denials
+    if session_id is None:  # a fresh session must load its skills as real skills, through the Skill tool
+        skill = re.search(r"^Skill: (.+)$", text, re.M).group(1)
+        needed = {skill} if skill.endswith("task-breakdown") else {skill, "design-companion:map-structure"}
+        assert needed <= set(r.skills_used), (needed, r.skills_used)
+    return r
