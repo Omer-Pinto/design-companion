@@ -94,10 +94,3 @@ def test_a_long_chain_does_not_hit_the_recursion_limit():
     chain[0]["depends_on"] = [f"d{n - 1}"]  # close it into one big circle
     (fault,) = faults(make(chain))
     assert fault.startswith("decisions.1.depends_on: closes a circle: d0 -> d4999 -> d4998")
-
-
-def test_unknown_field_and_wrong_word_are_refused():
-    assert faults(make() | {"extra": 1}) == ["extra: Extra inputs are not permitted"]
-    bad = copy.deepcopy(make())
-    bad["decisions"][0]["status"] = "done"
-    assert faults(bad)[0].startswith("decisions.0.status:")

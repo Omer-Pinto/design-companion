@@ -10,9 +10,9 @@ from design_companion.model.map import Map
 
 def load(path: str) -> tuple[Map | None, list[str]]:
     try:
-        return Map.model_validate_json(Path(path).read_text()), []
+        return Map.model_validate_json(Path(path).read_bytes()), []
     except ValidationError as e:
-        return None, [".".join(map(str, x["loc"])) + ": " + x["msg"] for x in e.errors()]
+        return None, [(".".join(map(str, x["loc"])) or path) + ": " + x["msg"] for x in e.errors()]
     except OSError as e:
         return None, [f"{path}: {e.strerror}"]
 

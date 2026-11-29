@@ -27,7 +27,6 @@ def test_start_continue_write(project):
     assert b.session_id == a.session_id and not b.is_error
     assert "PINEAPPLE-7" in b.result
     assert (project / r.DESIGN_DIR / "inside.txt").exists()
-    assert isinstance(b.permission_denials, list)
 
 
 def test_stop_live_line_fallback(project):

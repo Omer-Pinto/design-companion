@@ -133,6 +133,20 @@ def test_an_approved_decision_that_quietly_loses_its_approval_is_caught():
     assert compare(before, after) == []
 
 
+def test_a_rewrite_hidden_under_back_for_approval_is_caught():
+    before, after = two_rounds()
+    after["decisions"][1] |= {"status": "back_for_approval", "statement": "Quietly different."}
+    after["report"]["zones"][0]["back_for_approval"] = ["keep"]
+    assert compare(before, after) == ["decisions.1: keep changed, but the report does not list it as changed"]
+
+
+def test_the_human_choosing_on_a_fork_is_not_a_change():
+    fork = dec("x", status="fork", options=[{"id": "a", "text": "A"}, {"id": "b", "text": "B"}], recommended="a")
+    before = make([fork], round=1)
+    after = make([dec("x", status="approved")], round=2, report=report())
+    assert compare(before, after) == []
+
+
 def test_the_human_approving_is_not_a_change():
     before, after = two_rounds()
     before["decisions"][0]["status"] = "pending"

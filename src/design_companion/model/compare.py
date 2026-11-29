@@ -18,7 +18,7 @@ def compare_rounds(previous: Map, new: Map) -> list[Fault]:
             if d.id not in named["added"]:
                 faults.append(Fault(p, f"{d.id} is new, but the report does not list it as added"))
             continue
-        if _changed(before, d) and d.id not in named["changed"] | named["back_for_approval"]:
+        if _changed(before, d) and d.id not in named["changed"]:
             faults.append(Fault(p, f"{d.id} changed, but the report does not list it as changed"))
         if d.status == "back_for_approval" and before.status != d.status and d.id not in named["back_for_approval"]:
             faults.append(Fault(p, f"{d.id} went back for approval, but the report does not list it"))
@@ -51,4 +51,6 @@ def _lost_approval(a: Decision, b: Decision) -> bool:
 
 
 def _changed(a: Decision, b: Decision) -> bool:
-    return a.model_dump(exclude=PER_ROUND) != b.model_dump(exclude=PER_ROUND)
+    # a fork the human chose on loses its options by rule 5; that is his mark, not a change
+    skip = PER_ROUND | ({"options", "recommended"} if a.status == "fork" != b.status else set())
+    return a.model_dump(exclude=skip) != b.model_dump(exclude=skip)

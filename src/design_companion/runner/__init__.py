@@ -1,4 +1,5 @@
 """Runs Claude Code with no terminal: start a session, continue it, watch it, stop it."""
+import contextlib
 import json
 import os
 import signal
@@ -79,7 +80,7 @@ def run(project: Path, prompt: str, *, session_id: str | None = None, skills: tu
     """One call; returns when it ends. on_start gets the process number as soon as it exists."""
     errors = tempfile.TemporaryFile("w+")  # a file, so a chatty stderr cannot block the call
     p = subprocess.Popen(build_command(prompt, session_id, skills, model), cwd=project, env=build_env(),
-                         stdout=subprocess.PIPE, stderr=errors, text=True, start_new_session=True)
+                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True, start_new_session=True)
     final: dict = {}
     sid = session_id
     try:
@@ -96,7 +97,7 @@ def run(project: Path, prompt: str, *, session_id: str | None = None, skills: tu
             elif event.get("type") == "assistant" and on_line:
                 for block in event["message"]["content"]:
                     if block.get("type") == "tool_use":
-                        on_line(live_line(block["name"], block.get("input", {}), Path(project)))
+                        on_line(live_line(block["name"], block.get("input", {}), project))
         code = p.wait()
     finally:  # never leave a call running, whatever happened above
         if p.poll() is None:
@@ -121,7 +122,8 @@ def continue_session(project: Path, session_id: str, prompt: str, **kw) -> Resul
 def stop(pid: int) -> None:
     """Interrupt a running call; the session stays usable."""
     _stopped.add(pid)
-    os.killpg(pid, signal.SIGINT)
+    with contextlib.suppress(ProcessLookupError):  # the call may have just ended
+        os.killpg(pid, signal.SIGINT)
 
 
 def is_alive(pid: int) -> bool:
