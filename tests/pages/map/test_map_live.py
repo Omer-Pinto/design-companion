@@ -251,6 +251,8 @@ def test_marking_is_off_and_says_why_when_the_run_is_stopped(page, server_url):
     assert page.locator("[data-mark]:not([disabled])").count() == 0
     assert page.locator("#slack .pips button:not([disabled])").count() == 0
     assert "stopped: run the round again to continue" in page.inner_text("#draft")
+    assert "frozen" not in page.inner_text("#old") and "stopped: run the round again to continue" in page.inner_text("#old")
+    assert page.locator("#old [data-act=ask]").count() == 0
     page.press("body", "Control+z")
     assert "api-accept" in ids(api(page, server_url, "/steps/map/changes"))
 

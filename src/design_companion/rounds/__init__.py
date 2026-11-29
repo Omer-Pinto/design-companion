@@ -160,7 +160,7 @@ def _run(d: Design, step: str, *, plugin: Path, model: str, extra: str, notes: t
         hand_in.unlink(missing_ok=True)  # a leftover would be judged as this call's
         (d.dir / step / "open-work.json").unlink(missing_ok=True)
         result = call(d.dir.parents[1], text, session_id=session, model=model, on_line=on_line, on_start=started,
-                      plugin=plugin)
+                      on_session=lambda sid: _set(d, step, session_id=sid), plugin=plugin)  # the page shows it while the round runs
         session = result.session_id or session
         _set(d, step, session_id=session, pid=None)  # the call is over: a stop must not signal this number
         if not hand_in.exists():  # a stopped call also ends with code 0: only the file counts

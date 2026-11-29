@@ -81,7 +81,7 @@ function strip() {
 function running() {
   const s = status, box = h("div", { id: "running", class: "row" });
   if (s.state === "running") {
-    box.append(h("b", { class: "ok", text: "Running" }), h("span", { id: "elapsed", text: elapsed(s) }), s.session_id ? h("code", { text: s.session_id }) : null, s.reattach_command ? h("code", { class: "reattach", text: s.reattach_command }) : null, s.reattach_command ? copyBtn(s.reattach_command) : null, h("span", { id: "live", class: "muted", text: s.live_line || "" }), h("button", { id: "stop", text: "Stop", onclick: (e) => { e.target.disabled = true; act("POST", `${D}/steps/${s.step}/stop`); } }));
+    box.append(...[h("b", { class: "ok", text: "Running" }), h("span", { id: "elapsed", text: elapsed(s) }), s.session_id ? h("code", { text: s.session_id }) : null, s.reattach_command ? h("code", { class: "reattach", text: s.reattach_command }) : null, s.reattach_command ? copyBtn(s.reattach_command) : null, h("span", { id: "live", class: "muted", text: s.live_line || "" }), h("button", { id: "stop", text: "Stop", onclick: (e) => { e.target.disabled = true; act("POST", `${D}/steps/${s.step}/stop`); } })].filter((x) => x != null)); // DOM append writes "null" for a null
   } else if (s.state === "failed") {
     box.append(h("b", { class: "bad", text: "The round failed:" }), h("ul", { id: "faults", style: "margin:0" }, s.faults.map((f) => h("li", { text: f }))), h("span", { id: "why-off", class: "muted", text: "Nothing can be changed until the round runs again. Only Run Round works." }));
   } else box.append(h("b", { class: "muted", text: "Stopped. Run Round to continue." }));

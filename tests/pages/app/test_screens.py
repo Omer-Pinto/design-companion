@@ -108,6 +108,16 @@ def test_zones_table_actions_save_the_whole_changes(page, server_url):
     assert page.input_value("#comments") == "Looks good"
 
 
+def test_the_running_row_before_the_session_is_known_shows_no_null(page, server_url):
+    def no_session(route):
+        body = route.fetch().json()
+        route.fulfill(json={**body, "state": "running", "session_id": None, "reattach_command": None, "live_line": None, "started_at": None})
+    page.route("**/designs/zones-sample/status*", no_session)
+    open_design(page, server_url, "zones-sample")
+    page.wait_for_selector("#running #stop")
+    assert "null" not in page.inner_text("#running")
+
+
 def test_run_round_shows_running_then_the_new_round_without_reload(page, server_url):
     open_design(page, server_url, "zones-sample")
     seen = calls(page)

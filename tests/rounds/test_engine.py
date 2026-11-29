@@ -135,6 +135,19 @@ def test_state_is_running_with_pid_during_the_call(design):
     assert design.state()["steps"]["zones"]["status"] == "stopped"
 
 
+def test_the_session_id_is_in_the_state_while_the_first_call_still_runs(design):
+    seen = {}
+
+    def call(project, prompt, *, on_session, **kw):
+        on_session("new-session")
+        seen.update(design.state()["steps"]["zones"])
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        go(design, call)
+    assert seen["status"] == "running" and seen["session_id"] == "new-session"
+
+
 def test_stop_records_in_state(design, monkeypatch):
     stopped = []
     monkeypatch.setattr(rounds.runner, "stop", stopped.append)

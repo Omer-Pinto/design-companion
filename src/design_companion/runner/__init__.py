@@ -80,8 +80,9 @@ def live_line(tool: str, args: dict, project: Path | None = None) -> str:
 
 def run(project: Path, prompt: str, *, session_id: str | None = None,
         model: str = FABLE, plugin: Path = PLUGIN,
-        on_line: Callable[[str], None] | None = None, on_start: Callable[[int], None] | None = None) -> Result:
-    """One call; returns when it ends. on_start gets the process number as soon as it exists."""
+        on_line: Callable[[str], None] | None = None, on_start: Callable[[int], None] | None = None,
+        on_session: Callable[[str], None] | None = None) -> Result:
+    """One call; returns when it ends. on_start gets the process number as soon as it exists, on_session the session id as soon as the call names it."""
     errors = tempfile.TemporaryFile("w+")  # a file, so a chatty stderr cannot block the call
     p = subprocess.Popen(build_command(prompt, session_id, model, plugin), cwd=project, env=build_env(),
                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True, start_new_session=True)
@@ -97,7 +98,9 @@ def run(project: Path, prompt: str, *, session_id: str | None = None,
                 event = json.loads(raw)
             except json.JSONDecodeError:
                 continue
-            sid = event.get("session_id", sid)
+            if event.get("session_id") and event["session_id"] != sid:
+                sid = event["session_id"]
+                on_session and on_session(sid)
             if event.get("type") == "system" and event.get("subtype") == "init":
                 announced = event.get("skills", [])
             if event.get("type") == "result":

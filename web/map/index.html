@@ -1106,6 +1106,7 @@ function chrome() {
   const nm = nMarks(), pad = $("#pad"); pad.className = past() ? "" : "on"; pad.setAttribute("aria-label", "Current changes: your scratchpad on the latest round"); pad.innerHTML = `<i class="pen">✎</i>Current changes<small>${S.sent ? "sent" : nm ? pl(nm, "mark") : "nothing marked yet"}</small>`;
   const old = $("#old"); old.hidden = !ro;
   if (!past() && S.sent) old.innerHTML = `<span><b>Changes sent.</b> Waiting for round ${m.round + 1}. Nothing can be marked now.</span>`;
+  else if (ro && !past() && S.off && !LV.frozen) old.innerHTML = `<span><b>Round ${m.round}</b>: ${esc(S.off)}.</span>`;   // stopped, failed or accepted: the round is not an old one, so no bring-back here
   else if (ro) old.innerHTML = S.ask
     ? `<span>Why bring round ${m.round} back?</span><input id="why" maxlength="120" placeholder="One line, for the agents" aria-label="Reason"><button class="btn main" data-act="restore">Bring it back</button><button class="btn" data-act="ask">Cancel</button>`
     : `<span><b>Round ${m.round}</b>, as it arrived · frozen</span>${LV.frozen ? "" : `<button class="btn" data-act="ask" ${LV.on && S.sent ? "disabled" : ""}>Bring it back</button><button class="btn main" data-act="now"><i class="pen">✎</i>Back to current changes</button>`}`;
