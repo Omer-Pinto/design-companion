@@ -1,0 +1,165 @@
+"""A design's folder: the files are the only state.
+
+<project>/.design-companion/<design-id>/
+    idea.txt            the idea, as typed
+    state.json          title, mode, current step, and per step: session, status, latest round, faults, process
+    analysis.json       the saved code analysis
+    zones/ map/ tasks/  one folder per step:
+        round-001.json    the round as it arrived (a failed round too: state says it failed)
+        review-001.json   the review sent on round 1 (kept, never shown)
+        changes.json      the human's unsent marks (absent = empty)
+
+Every write is all-or-nothing: temp file in the same folder, then an atomic rename.
+Task breakdown rounds are plain JSON, never the Map class. One writer at a time is assumed (the server).
+"""
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+
+from design_companion.runner import DESIGN_DIR
+
+STEPS = ("zones", "map", "tasks")
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+
+
+class StoreError(Exception):
+    pass
+
+
+def _write(path: Path, data) -> None:
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def _read(path: Path):
+    return json.loads(path.read_text())
+
+
+def list_designs(project: Path) -> list[str]:
+    root = Path(project) / DESIGN_DIR
+    return sorted(p.name for p in root.iterdir() if (p / "state.json").is_file()) if root.is_dir() else []
+
+
+class Design:
+    def __init__(self, project: Path, design_id: str):
+        if not _NAME.fullmatch(design_id):
+            raise StoreError(f"not a simple design name: {design_id!r}")
+        self.dir = Path(project) / DESIGN_DIR / design_id
+        if not (self.dir / "state.json").is_file():
+            raise StoreError(f"no design {design_id!r} in {project}")
+
+    @classmethod
+    def create(cls, project: Path, design_id: str, title: str, idea: str) -> "Design":
+        if not _NAME.fullmatch(design_id):
+            raise StoreError(f"not a simple design name: {design_id!r}")
+        d = Path(project) / DESIGN_DIR / design_id
+        if d.exists():
+            raise StoreError(f"design {design_id!r} already exists")
+        for step in STEPS:
+            (d / step).mkdir(parents=True)
+        (d / "idea.txt").write_text(idea)
+        _write(d / "state.json", {
+            "title": title, "mode": None, "step": "mode",
+            "steps": {s: {"session_id": None, "status": "idle", "round": 0,
+                          "faults": [], "pid": None, "started_at": None} for s in STEPS},
+        })  # state.json goes last: it is what makes the folder a design
+        return cls(project, design_id)
+
+    @property
+    def idea(self) -> str:
+        return (self.dir / "idea.txt").read_text()
+
+    # state
+    def state(self) -> dict:
+        return _read(self.dir / "state.json")
+
+    def update_state(self, **top) -> dict:
+        """Change top-level fields (step, mode, title)."""
+        s = self.state() | top
+        _write(self.dir / "state.json", s)
+        return s
+
+    def update_step(self, step: str, **fields) -> dict:
+        """Change fields of one step (session_id, status, faults, pid, started_at)."""
+        s = self.state()
+        if fields.keys() - s["steps"][step].keys():
+            raise StoreError(f"unknown step fields: {sorted(fields.keys() - s['steps'][step].keys())}")
+        s["steps"][step].update(fields)
+        _write(self.dir / "state.json", s)
+        return s
+
+    # rounds
+    def _step_dir(self, step: str) -> Path:
+        if step not in STEPS:
+            raise StoreError(f"unknown step {step!r}")
+        return self.dir / step
+
+    def rounds(self, step: str) -> list[int]:
+        return sorted(int(p.stem[6:]) for p in self._step_dir(step).glob("round-[0-9][0-9][0-9]*.json"))
+
+    def write_round(self, step: str, content: dict) -> int:
+        """Store the next round as given (valid or not: checking is the round engine's job); returns its number."""
+        n = max(self.rounds(step), default=0) + 1
+        _write(self._step_dir(step) / f"round-{n:03d}.json", content)
+        self.update_step(step, round=n)
+        return n
+
+    def read_round(self, step: str, n: int) -> dict:
+        try:
+            return _read(self._step_dir(step) / f"round-{n:03d}.json")
+        except FileNotFoundError:
+            raise StoreError(f"no round {n} in step {step}") from None
+
+    def read_review(self, step: str, n: int) -> dict:
+        return _read(self._step_dir(step) / f"review-{n:03d}.json")
+
+    # current changes
+    def read_changes(self, step: str) -> dict:
+        try:
+            return _read(self._step_dir(step) / "changes.json")
+        except FileNotFoundError:
+            return {}
+
+    def save_changes(self, step: str, changes: dict) -> None:
+        """The whole object, after every mark."""
+        _write(self._step_dir(step) / "changes.json", changes)
+
+    def send(self, step: str) -> int:
+        """Turn the current changes into the review of the latest round and empty them; returns that round."""
+        n = max(self.rounds(step), default=0)
+        if not n:
+            raise StoreError(f"step {step} has no round to answer")
+        _write(self._step_dir(step) / f"review-{n:03d}.json", self.read_changes(step))
+        (self._step_dir(step) / "changes.json").unlink(missing_ok=True)
+        return n
+
+    def restore(self, step: str, n: int, note: str) -> int:
+        """Bring round n back (A7) as a new latest round; the unsent marks are dropped. Returns the new number."""
+        old = self.read_round(step, n)
+        new = max(self.rounds(step)) + 1
+        new_round = old | {"restored_from": {"round": n, "note": note}}
+        if "round" in old:
+            new_round["round"] = new
+        (self._step_dir(step) / "changes.json").unlink(missing_ok=True)
+        self.write_round(step, new_round)
+        return new
+
+    # code analysis
+    def save_analysis(self, analysis: dict) -> None:
+        _write(self.dir / "analysis.json", analysis)
+
+    def read_analysis(self) -> dict | None:
+        try:
+            return _read(self.dir / "analysis.json")
+        except FileNotFoundError:
+            return None
