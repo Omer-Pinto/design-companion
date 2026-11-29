@@ -261,7 +261,12 @@ Rules that compare two places in the map. A check of the schema alone (each fiel
   "settings": { "agent_runway": 3 },
   "restored_from": null,
   "zones": [
-    { "id": "mail", "mark": "reopen", "comment": "The queue is not thought through.", "rename": null }
+    { "id": "mail", "mark": "reopen", "comment": "The queue is not thought through.", "rename": null },
+    { "id": "old", "delete": true },
+    { "id": "db", "summary": "What is stored, and for how long." }
+  ],
+  "new_zones": [
+    { "id": "audit", "title": "Audit", "summary": "Who did what." }
   ],
   "decisions": [
     { "id": "api-accept", "mark": "approve", "choice": null, "comment": "" },
@@ -276,7 +281,7 @@ Rules for the reply:
 - `settings` carries the agent settings (A11).
 - The mock names the file `rounds/round-4-reply.json`; where it really goes belongs to the operating application.
 - A decision's `mark`: `approve`, `reject`, `needs_details`, `keep` (on a candidate for removal), or null. On a prototype: `prototype_worked`, `prototype_failed`, `reject` (don't prototype), `keep`, or null. `choice` picks an option on a fork and needs no mark. `comment` is allowed with any mark or with none.
-- A zone's `comment` is the zone comment; on a done zone the page also sets `mark` to `reopen`. `rename` is a new title for the zone, or null. In the `zones` phase the same entry carries the review of the zone itself.
+- A zone's `comment` is the zone comment; on a done zone the page also sets `mark` to `reopen`. `rename` is a new title for the zone, or null. In the `zones` phase the same entry carries the review of the zone itself: `delete: true` deletes the zone, and `summary` is a new description for it (F8). A zone the human adds is listed in `new_zones` with its id, title and description (`summary`); the agents keep it.
 - The agents read only the latest round's map and the changes sent on it.
 
 ## For the next session

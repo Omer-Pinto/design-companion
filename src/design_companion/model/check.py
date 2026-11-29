@@ -1,0 +1,36 @@
+"""python -m design_companion.model.check <map.json> [<previous-round.json>]: one fault per line, or nothing."""
+import sys
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from design_companion.model.compare import compare_rounds
+from design_companion.model.map import Map
+
+
+def load(path: str) -> tuple[Map | None, list[str]]:
+    try:
+        return Map.model_validate_json(Path(path).read_text()), []
+    except ValidationError as e:
+        return None, [".".join(map(str, x["loc"])) + ": " + x["msg"] for x in e.errors()]
+    except OSError as e:
+        return None, [f"{path}: {e.strerror}"]
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) not in (1, 2):
+        print("usage: check <map.json> [<previous-round.json>]", file=sys.stderr)
+        return 2
+    new, lines = load(argv[0])
+    if len(argv) == 2:
+        previous, more = load(argv[1])
+        lines += [f"previous round: {x}" for x in more]
+        if new and previous:
+            lines += map(str, compare_rounds(previous, new))
+    for line in lines:
+        print(line)
+    return 1 if lines else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

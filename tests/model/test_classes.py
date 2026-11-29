@@ -1,0 +1,159 @@
+import json
+
+import pytest
+from pydantic import ValidationError
+
+from design_companion.model.check import main
+from design_companion.model.compare import compare_rounds
+from design_companion.model.map import Map
+from design_companion.model.reply import Reply
+from mock_samples import NODE, load_rounds
+from test_rules import dec, make, report
+
+# The decision document's sample, as a whole map (the sample there shows one decision of each part).
+BRIEF = make(
+    [dec("db-choice"), dec("api-run-shape"),
+     dec("db-tables", zone="db", kind="pivotal", depends_on=["db-choice", "api-run-shape"],
+         depends_why={"api-run-shape": "The tables follow the shape the API returns."},
+         from_agents={"change": "changed", "change_note": "...", "reply": "..."})],
+    zones=[{"id": z, "title": z, "summary": "One line.", "state": "in_process"} for z in ("a", "db")],
+    round=4, restored_from=None,
+    settings={"agent_runway": 3, "max_new_per_round": 8, "expand_zones": ["db", "api"]},
+    report=report(changed=["db-tables"]) | {"progress": "Settling."},
+)
+BRIEF["report"]["zones"][0]["removed"] = [{"id": "db-cache", "statement": "Cache runs in Redis.", "why": "Trimmed."}]
+
+needs_node = pytest.mark.skipif(NODE is None, reason="the mock's samples are read with node")
+
+
+def test_the_decision_documents_map_loads():
+    Map.model_validate(BRIEF)
+
+
+@needs_node
+def test_the_mocks_small_sample_loads():
+    # rounds 1 and 2 of the mock break rule 9 (a complete zone holding pending decisions), so only 3 and 4 load
+    rounds = load_rounds()["small"]
+    for m in rounds[2:]:
+        Map.model_validate(m)
+    for m in rounds[:2]:
+        with pytest.raises(ValidationError, match="is complete, but"):
+            Map.model_validate(m)
+
+
+@needs_node
+def test_the_mocks_large_sample_loads():
+    for m in load_rounds()["large"]:
+        Map.model_validate(m)
+
+
+@needs_node
+def test_the_mock_only_extras_are_refused_unless_stripped():
+    raw = load_rounds()["small"][3] | {"removed": []}
+    with pytest.raises(ValidationError, match="Extra inputs"):
+        Map.model_validate(raw)
+
+
+def test_a_wrong_status_word_and_an_unknown_field_are_refused():
+    bad = make([dec("x", status="done")])
+    with pytest.raises(ValidationError, match="decisions.0.status"):
+        Map.model_validate(bad)
+    with pytest.raises(ValidationError, match="Extra inputs"):
+        Map.model_validate(make() | {"mood": "good"})
+
+
+REPLY = {
+    "map_id": "m", "round": 4, "sent_by": "human", "settings": {"agent_runway": 3}, "restored_from": None,
+    "zones": [{"id": "mail", "mark": "reopen", "comment": "No.", "rename": None},
+              {"id": "old", "delete": True},
+              {"id": "db", "summary": "What is stored, and for how long."}],
+    "new_zones": [{"id": "audit", "title": "Audit", "summary": "Who did what."}],
+    "decisions": [{"id": "api-accept", "mark": "approve", "choice": None, "comment": ""},
+                  {"id": "api-bulk", "mark": None, "choice": "fifty", "comment": ""}],
+}
+
+
+def test_the_reply_with_the_three_zone_actions_loads():
+    r = Reply.model_validate(REPLY)
+    assert r.zones[1].delete and r.zones[2].summary and r.new_zones[0].id == "audit"
+
+
+def test_a_reply_with_an_unknown_mark_is_refused():
+    bad = REPLY | {"decisions": [{"id": "x", "mark": "love"}]}
+    with pytest.raises(ValidationError):
+        Reply.model_validate(bad)
+
+
+def two_rounds():
+    before = make([dec("x"), dec("gone"), dec("keep", status="approved")], round=1)
+    after = make([dec("x"), dec("keep", status="approved")], round=2,
+                 report=report(removed=[{"id": "gone", "statement": "s", "why": "w"}]))
+    return before, after
+
+
+def compare(before, after):
+    return [str(f) for f in compare_rounds(Map.model_validate(before), Map.model_validate(after))]
+
+
+def test_an_honest_round_has_no_faults():
+    assert compare(*two_rounds()) == []
+
+
+def test_a_changed_decision_the_report_does_not_name_is_caught():
+    before, after = two_rounds()
+    after["decisions"][0]["statement"] = "Quietly different."
+    assert compare(before, after) == ["decisions.0: x changed, but the report does not list it as changed"]
+    after["report"]["zones"][0]["changed"] = ["x"]
+    assert compare(before, after) == []
+
+
+def test_a_report_naming_a_change_that_did_not_happen_is_caught():
+    before, after = two_rounds()
+    after["report"]["zones"][0]["changed"] = ["keep"]
+    assert compare(before, after) == ["report.zones.0.changed.0: names keep as changed, but it did not change"]
+
+
+def test_added_removed_and_sent_back_must_be_named():
+    before, after = two_rounds()
+    after["decisions"] += [dec("fresh")]
+    after["decisions"][1]["status"] = "back_for_approval"
+    after["report"]["zones"][0]["removed"] = []
+    assert compare(before, after) == [
+        "decisions.1: keep went back for approval, but the report does not list it",
+        "decisions.2: fresh is new, but the report does not list it as added",
+        "decisions: gone is gone, but the report does not list it as removed",
+    ]
+
+
+def test_the_human_approving_is_not_a_change():
+    before, after = two_rounds()
+    before["decisions"][0]["status"] = "pending"
+    assert compare(before, after) == []
+
+
+@needs_node
+def test_the_mocks_round_3_to_4_compares_clean():
+    a, b = (Map.model_validate(m) for m in load_rounds()["small"][2:])
+    assert compare_rounds(a, b) == []
+
+
+def write(tmp_path, name, data):
+    p = tmp_path / name
+    p.write_text(json.dumps(data))
+    return str(p)
+
+
+def test_check_program_exit_codes(tmp_path, capsys):
+    before, after = two_rounds()
+    good, prev = write(tmp_path, "good.json", after), write(tmp_path, "prev.json", before)
+    assert main([good, prev]) == 0
+    assert capsys.readouterr().out == ""
+    after["decisions"][0]["depends_on"] = ["nowhere"]
+    bad = write(tmp_path, "bad.json", after)
+    assert main([bad]) == 1
+    assert capsys.readouterr().out == "decisions.0.depends_on.0: depends on nowhere, which does not exist\n"
+    after["decisions"][0]["depends_on"] = []
+    after["decisions"][0]["statement"] = "Quietly different."
+    assert main([write(tmp_path, "sly.json", after), prev]) == 1
+    assert "x changed" in capsys.readouterr().out
+    assert main([str(tmp_path / "none.json")]) == 1
