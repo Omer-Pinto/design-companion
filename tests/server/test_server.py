@@ -193,6 +193,22 @@ def test_accept_with_a_page_that_cannot_be_built_leaves_the_step_open(client, pr
     assert d.state()["step"] == "tasks" and not d.state()["steps"]["tasks"].get("accepted")
 
 
+def test_the_plan_can_be_read_as_a_page_before_accept(client, project):
+    design = on_zones(client, project)
+    d = Design(project, design)
+    d.write_round("zones", {"round": 1}), d.write_round("map", {"round": 1, "title": "Bulk import", "decisions": []})
+    for step in ("zones", "map"):
+        client.post(f"/api/designs/{design}/steps/{step}/accept", params=q(project))
+    url = f"/result-pages/{design}/tasks.html"
+    d.write_round("tasks", {"round": 1})  # no tasks in it
+    assert client.get(url, params={**q(project), "round": "latest"}).status_code == 409
+    d.write_round("tasks", {"mode": "flat", "plan": None, "uncovered": [],
+                            "tasks": [{"id": "T1", "title": "Read the file", "summary": "s", "target": "t", "files": [], "place": None, "covers": [], "waits_on": []}]})
+    r = client.get(url, params={**q(project), "round": "latest"})
+    assert r.status_code == 200 and "Read the file" in r.text
+    assert not d.state()["steps"]["tasks"].get("accepted") and client.get(url, params=q(project)).status_code == 404  # nothing was written
+
+
 def test_the_log_link_answers_the_lines_oldest_first(client, project):
     design = on_zones(client, project)
     assert client.get(f"/api/designs/{design}/log", params=q(project)).json() == {"lines": []}

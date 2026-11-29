@@ -95,6 +95,11 @@ def _tasks_page(m: dict, t: dict) -> str:
     return re.sub(r"\{\{(?:title|body)\}\}", lambda x: fill[x.group()], (WEB / "results" / "tasks.html").read_text())  # one pass: a value is never scanned again
 
 
+def plan_page(d: Design) -> str:
+    """The task breakdown page of the latest good tasks round, before it is accepted; nothing is written."""
+    return _tasks_page(_good(d, "map"), _good(d, "tasks"))
+
+
 def write_page(d: Design, step: str) -> Path:
     """Write the result page of an accepted step from its last good round; returns the file."""
     path = page_path(d, step)

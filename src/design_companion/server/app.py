@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as AnyHTTPException
 
@@ -258,7 +258,12 @@ def create_app(**run_kw) -> FastAPI:
         return StepResult(step=step, url=f"/result-pages/{d.dir.name}/{step}.html?project={quote(str(project), safe='')}" if ready else None)
 
     @app.get("/result-pages/{design}/{step}.html")
-    def result_page(step: Step, d: Design = Depends(design_of)):
+    def result_page(step: Step, round: str | None = None, d: Design = Depends(design_of)):
+        if step == "tasks" and round == "latest":  # the plan as it stands, to read before Accept
+            try:
+                return HTMLResponse(results.plan_page(d))
+            except KeyError as e:  # a plan missing a field: say so plainly
+                raise HTTPException(409, f"the plan cannot be shown: it has no {e}")
         if step == "zones" or not results.page_path(d, step).is_file():
             raise HTTPException(404, f"no result page for {step}")
         return FileResponse(results.page_path(d, step))
