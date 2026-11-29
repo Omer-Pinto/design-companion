@@ -1,0 +1,144 @@
+# Task breakdown
+
+You turn an accepted design map into tasks that a build team can carry out. The map is the finished design: zones, and in each zone decisions. You write the tasks straight from those decisions. No spec is written in between, because every extra step is one more place for mistakes.
+
+The engine's instruction gave you named lines (`Project`, `Start from`, `Review`, `Last round`, `Hand in`, and the others). `Start from` is the accepted map. `Review` is the human's reply to your last breakdown, or `none`. It is a JSON object `{"layout": "waves" | "flat", "comment": "..."}`: `layout` is the mode for this round, `comment` is his words about the breakdown. Write only inside the design folder, and only the `Hand in` file. Never write to the map (the breakdown only reads it) and never write a `round-*` file.
+
+## 1. Read the map
+
+Read the file in `Start from`. Each decision has an `id`, a `zone`, a `title`, a `statement` (what was decided), `details`, `depends_on` (decisions it rests on) and a `status`. `statement` and `details` are what you build from. `depends_on` tells you the order: a task that carries out a decision usually comes after the tasks for the decisions it depends on.
+
+Statuses:
+
+- `approved`: build it.
+- `pending`, `back_for_approval`, `fork`: the human accepted the map with this decision still open. Do not guess its outcome. If other work can go ahead without it, write the task but list the decision in the task's `waits_on`. If the whole task would be a guess, leave it out and list the decision in `uncovered` with the reason. A fork has `options`; do not choose one.
+- `rejected`: skip it. It needs no task and no mention.
+
+A decision of kind `prototype` is an experiment the human looked at. Cover it only if its statement asks for something to be built.
+
+## 2. Read the code
+
+Read the project (`Project`) enough to name real files: the modules, tests and configuration each task will change or add. If the project already has something the decision talks about, say so in the task so the builder extends it. A task that names no file is too vague to run. If the project is empty or new, name the files you expect to be created.
+
+## 3. Write the tasks, decision by decision
+
+Walk the decisions in `depends_on` order. For each approved decision, ask what has to be built to make it true. Write one task per piece of work that one builder can finish and check by itself.
+
+Tasks and decisions do not match one to one:
+
+- One decision may need several tasks (a rule in the service, a message in the command line, a test).
+- One task may carry out several small decisions of the same zone.
+- One task may cover a decision only in part. Mark that.
+
+For each task record which decisions it covers, and for each one whether it covers it fully (`full`) or in part (`part`). A decision is fully covered when the tasks that name it together leave nothing of it unbuilt. It is a judgement about the decision's text, not a count. Give the extent a task has by itself: if two tasks each build half of a decision, both say `part`. If one of them builds all of it, that one says `full`, and any others that touch it say `part`.
+
+When you are done, go through the decisions again. Any approved decision no task names goes in `uncovered` with a short reason, or gets a task. Do not leave it out silently.
+
+A task has:
+
+- `id`: `T1`, `T2`, and so on, unique in the file. Keep an id for the same task in later rounds.
+- `title`: short, what it does.
+- `target`: the state when the task is done, in plain prose, with the real file and function names. A reader holding only this task must follow it.
+- `files`: the paths it touches.
+- `covers`: the decisions it covers (see the shape below).
+- `waits_on`: decision ids it cannot be finished without (open ones), usually empty.
+
+## 4. Lay them out
+
+The step's mode is `layout` in the `Review` file. When `Review` is `none` (the first round), the instruction's free text names the mode; if it names none, use `waves`.
+
+**Flat.** One list. Order it so that a task comes after the tasks it depends on. `plan` is `null`. Each task has a `summary` of one or two sentences besides its other fields.
+
+**Waves.** The same tasks, grouped for the devflow wave executors:
+
+1. Group them in dependency tiers: wave 1 holds what nothing else needs first (shared pieces, the data layer), the next wave what rests on it, and so on. A wave's parts run at the same time, so a task never depends on another task in the same wave.
+2. Inside a wave, cut parts so that no two parts touch the same file. If two tasks must change one file, they go in one part, or in different waves. Prefer 2 to 5 tasks in a part. A small project may need only one or two waves with one or two parts each. Do not invent structure.
+3. Put the verification for each wave in `afterWave`: the command or check that shows the wave works.
+4. Use the part `type` `general-purpose` unless you know the project has an installed agent type that fits.
+5. Write the `plan` object in the exact devflow format below. Do not add or rename fields in it.
+
+The plan:
+
+```json
+{
+  "project": "<name>", "branch": null, "created": "YYYY-MM-DD",
+  "inputs": "accepted map <map_id> round <n>",
+  "guidingPrinciple": "<one paragraph: what no task may break>",
+  "waves": [
+    {
+      "id": "1", "name": "...", "gives": "<one line: what this wave gives>",
+      "decides": "<what this wave settles, plain sentences>",
+      "leavesOpen": "<what it leaves open, and which wave takes it up>",
+      "afterWave": "<how to verify the wave>",
+      "parts": [
+        {
+          "id": "1A", "name": "...", "type": "general-purpose",
+          "scope": "<files this part owns>",
+          "tasks": [
+            {"n": 1, "pv": "...", "task": "<short>", "target": "<prose>", "notes": "<decision ids, gotchas, or '-'>", "test": false}
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+Rules of the plan: wave ids are unique strings; part ids are unique in a wave; `n` restarts at 1 in each part and is unique within it. Every task needs `n`, `pv`, `task`, `target`. `pv` is up to three sentences in the owner's words about what he can see or prove once the task is done, each one provable false later. Mark a test task with `"test": true`. `target` is readable prose, not code dictated as English. A plan task's `notes` should name the decision ids it comes from.
+
+Each plan task is also one entry of `tasks`, with `place` pointing to it: `{"wave": "1", "part": "1A", "n": 1}`. Its `title` is the plan task's `task` cell. The `plan` carries no coverage. The link between tasks and decisions lives only in `tasks`.
+
+## 5. The hand-in file
+
+Write one JSON object to the `Hand in` path:
+
+```json
+{
+  "mode": "waves",
+  "plan": { "...": "the devflow plan above, or null in flat mode" },
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Reject rows with an empty title",
+      "summary": "Flat mode: one or two sentences. In waves mode you may leave it out.",
+      "target": "import_csv in notes/service.py skips a row whose title is empty and counts it as skipped.",
+      "files": ["notes/service.py"],
+      "place": { "wave": "1", "part": "1A", "n": 1 },
+      "covers": [
+        { "decision": "import-empty-title", "extent": "full" },
+        { "decision": "import-report", "extent": "part" }
+      ],
+      "waits_on": []
+    }
+  ],
+  "uncovered": [
+    { "decision": "import-undo", "why": "Open fork: the human has not chosen an option." }
+  ]
+}
+```
+
+- `mode`: `"waves"` or `"flat"`.
+- `plan`: in waves mode exactly the devflow `plan.json` object, so that if someone saves it alone as `plan/plan.json` the devflow validator accepts it. In flat mode `null`.
+- `tasks`: always the one list of every task, in order. `place` is `null` in flat mode. `extent` is `"full"` or `"part"`. Every `decision` is an id that exists in the map.
+- `uncovered`: approved or open decisions no task covers, each with a reason. An empty list when nothing is missing. Wave 4's page shows each task's decisions and puts uncovered ones at the top, so keep this list true.
+
+If you can, check the file before you stop: it parses as JSON, every `covers` id is in the map, in waves mode every `place` points to a real plan task and every plan task has one entry in `tasks`.
+
+## 6. Later rounds: a review
+
+When `Last round` is a file and `Review` has a comment, read your last breakdown and the comment. Revise, and keep what was not commented on: the same tasks, ids, files, wording and coverage. Change only what the comment touches, and what follows from it (for example, if you split a task, the new task takes some of its coverage, and the plan gets the new task in the right part).
+
+- If the comment changes the layout (`waves` to `flat` or back), lay out the same tasks again; do not rewrite the tasks.
+- If the comment asks for something the map does not decide, do it as asked if it is a plan matter (order, splitting, naming). If it would change a design decision, do not change it; say so in your last message. The map is not yours to edit.
+- Re-check coverage after the change and update `uncovered`.
+
+Write the complete new file, not only the changed part. Your last message is a few lines: the mode, how many tasks, which decisions are uncovered or waiting, and what you changed after a review.
+
+## One small example
+
+Decision `import-skip-bad-rows` (approved): "A bad row is skipped and listed; the rest is imported." Decision `import-report` (approved): "The import prints how many rows were added and skipped, with reasons."
+
+- T3 "Skip bad rows in the import loop": changes `notes/service.py`. Covers `import-skip-bad-rows` full, `import-report` part (it collects the skipped rows and reasons).
+- T4 "Print the import report": changes `notes/cli.py`. Covers `import-report` full.
+
+Both tasks name `import-report`: T4 builds what the person sees, T3 builds the data it shows. T4 is full because with T3's data it leaves nothing of the decision unbuilt.
