@@ -279,3 +279,40 @@ def test_a_comment_typed_on_the_task_breakdown_survives_a_redraw(page, server_ur
     page.click("#look-back")
     page.wait_for_selector("#verdict")
     assert page.input_value("#comments") == "keep T4 after T2"
+
+
+def test_a_comment_typed_before_back_does_not_come_back_with_the_step(page, server_url):
+    page.goto(f"{server_url}/app/?project=%2Ftmp&design=team-invitations")
+    page.wait_for_selector("iframe#map")
+    page.click("#accept")
+    page.wait_for_selector("#comments")  # the task breakdown, no round yet
+    page.fill("#comments", "from before Back")
+    page.click("#back")
+    page.click("#back-yes")
+    page.wait_for_selector("iframe#map")
+    page.click("#accept")
+    page.wait_for_selector("#comments")
+    page.wait_for_timeout(500)
+    assert page.input_value("#comments") == ""
+    saved = json.load(urllib.request.urlopen(f"{server_url}/api/designs/team-invitations/steps/tasks/changes?project=%2Ftmp"))
+    assert saved["comment"] == ""
+
+
+def test_a_round_that_fails_at_once_does_not_bring_the_sent_comment_back(page, server_url):
+    at = f"{server_url}/api/designs/zones-sample"
+    status = json.load(urllib.request.urlopen(f"{at}/status?project=%2Ftmp"))
+    empty = json.load(urllib.request.urlopen(f"{at}/steps/zones/changes?project=%2Ftmp"))
+    page.goto(f"{server_url}/app/?project=%2Ftmp&design=zones-sample")
+    page.wait_for_selector("#comments")
+    page.fill("#comments", "sent with the round")
+    puts = []
+    page.on("request", lambda r: puts.append(r.url) if r.method == "PUT" else None)
+    # the round fails before the page ever sees it running, and the server has emptied the changes it sent
+    page.route("**/designs/zones-sample/steps/zones/run*", lambda route: route.fulfill(json={**status, "state": "failed", "faults": ["zones.2: a zone has no title"]}))
+    page.click("#run")
+    page.route("**/designs/zones-sample/status*", lambda route: route.fulfill(json={**status, "state": "failed", "faults": ["zones.2: a zone has no title"]}))
+    page.route("**/designs/zones-sample/steps/zones/changes*", lambda route: route.fulfill(json=empty))
+    page.wait_for_selector("#why-off")
+    page.wait_for_timeout(500)
+    assert page.input_value("#comments") == "" and page.is_disabled("#comments")
+    assert len(puts) == 1 and page.locator("#toast").count() == 0  # the one save of the blur, before the round; nothing after

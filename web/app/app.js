@@ -166,7 +166,7 @@ function askBack(e) {
     : !n ? "Nothing is lost: this step has no round yet."
     : `The ${label(cur).toLowerCase()} will start again from the beginning: its ${n} round${n > 1 ? "s" : ""} will no longer be used.`;
   $("strip").append(h("div", { id: "back-box", class: "box" }, h("span", { text: first + says }), " ",
-    h("button", { id: "back-yes", text: "Go back", onclick: async () => { closeBack(); await act("POST", `${D}/steps/${before}/reopen`); } }),
+    h("button", { id: "back-yes", text: "Go back", onclick: async () => { closeBack(); typed = {}; await act("POST", `${D}/steps/${before}/reopen`); } }), // the step starts again: what was typed on it must not come back
     h("button", { id: "back-no", text: "Stay", onclick: closeBack })));
 }
 const closeBack = () => $("back-box")?.remove();
@@ -186,7 +186,7 @@ function strip() {
   if (i > 1 && !look) row.append(h("button", { id: "back", disabled: blocked ? "" : null, text: "Back", title: "Reopen the step before", onclick: askBack }));
   const again = cur === "map" && (status.state === "stopped" || status.state === "failed"); // the map page runs the round only after "Send changes"
   const word = cur === "tasks" && state.steps.tasks.rounds.length ? "Send back for fixes" : "Run Round";
-  if (!look && (cur === "zones" || cur === "tasks" || !goodMap || again)) row.append(h("button", { id: "run", disabled: busy ? "" : null, text: word, onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/run`); } }));
+  if (!look && (cur === "zones" || cur === "tasks" || !goodMap || again)) row.append(h("button", { id: "run", disabled: busy ? "" : null, text: word, onclick: async () => { await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
   if (!look && working && goodMap) row.append(h("button", { id: "accept", class: "go", disabled: blocked ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
   if (status.state === "idle" && i > 0) row.append(glimpseBtn()); // no running row to hold it: the last round stays readable from here
   row.append(h("a", { id: "help", href: "/help", target: "_blank", text: "Help", title: "The map, explained" }));
