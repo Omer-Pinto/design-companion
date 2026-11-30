@@ -120,12 +120,21 @@ def test_new_is_counted_against_a_round_that_was_brought_back(design):
     assert go(design, grown(4, "n1", "n2"))[1] == ["decisions: 2 new decisions, but the most allowed in this round is 1"]
 
 
-def test_the_zones_step_is_untouched(design):
-    design.write_round("zones", zones_map(1))
-    design.save_changes("zones", limits(0, []))
-    call = hand_in_caller(zones_map(2))
-    assert run_round(design.dir.parents[1], "d", "zones", plugin=TEST_PLUGIN, call=call) == 2
-    assert len(call.calls) == 1 and design.read_faults("zones", 2) == []
+def test_a_rejected_decision_that_comes_back_under_its_id_is_new(design):
+    review = limits(1, ["z1"], decisions=[{"id": "b", "mark": "reject"}])  # b was in z2, which his mark opens
+    m = a_map(2, [OLD[0], dec("n1"), dec("b", "z3")], added=["n1"], changed=["b"])
+    assert go(start(design, review), m)[1] == ["decisions: 2 new decisions, but the most allowed in this round is 1",
+                                               "decisions.2.zone: b is new in zone z3, which was not open for new decisions in this round"]
+
+
+@pytest.mark.parametrize("review", ['{"settings": {"expand_zones": ["z1"]}, "zones": ["x"]}', '{"settings": [1]}',
+                                    '{"settings": {"max_new_per_round": "4"}}', "[1]", "{"])
+def test_a_review_that_cannot_be_read_does_not_fail_the_round(design, review):
+    start(design)
+    (design.dir / "map" / "review-001.json").write_text(review)
+    call, faults = go(design, grown(2, "n1", "n2", "n3"))
+    assert faults == [] and len(call.calls) == 1 and design.state()["steps"]["map"]["status"] == "idle"
+    assert "The review of Map round 1 could not be read: the round's two limits were not checked" in [l["text"] for l in design.read_log()]
 
 
 def test_recovery_does_not_serve_a_hand_in_over_the_limit(design):

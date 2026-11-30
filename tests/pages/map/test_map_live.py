@@ -429,3 +429,20 @@ def test_a_zones_comment_field_is_off_like_the_marks_when_nothing_can_be_marked(
     open_page(page, live_url(server_url, "focus=api&core=1&key=0", "failed-sample"))
     page.wait_for_selector("#znote")
     assert page.is_disabled("#znote")
+
+
+def test_the_limit_shown_is_the_limit_sent_also_when_the_map_has_none_and_nothing_is_marked(page, server_url):
+    def no_limit(route):
+        body = route.fetch().json()
+        body["content"]["settings"].pop("max_new_per_round", None)
+        route.fulfill(json=body)
+    page.route("**/steps/map/rounds/*", no_limit)
+    sent = []
+    page.on("request", lambda q: q.method == "PUT" and "/steps/map/changes" in q.url and sent.append(q.post_data_json))
+    open_page(page, live_url(server_url, "key=0"))
+    page.click("[data-act=set]")
+    shown = int(page.inner_text("#set .numb b"))
+    assert page.inner_text("#cnt") == "nothing marked yet"  # the default is not a change of his
+    send_changes(page)
+    page.wait_for_function("document.querySelector('#savet').textContent.includes('Changes sent')")
+    assert sent[-1]["settings"]["max_new_per_round"] == shown == 8 and sent[-1]["settings"].get("expand_zones") is None

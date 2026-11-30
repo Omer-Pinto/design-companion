@@ -191,7 +191,7 @@ A fork the human chose on is not a change of yours: the merge already lists it.
 
 The engine also holds the round to the two limits in the settings, as the review set them (a setting the review does not carry stays as the last round had it). The check program does not see the review, so count for yourself before you hand in. The engine refuses:
 
-- more new decisions (in the map, not in the last round) than `max_new_per_round`: `decisions: 9 new decisions, but the most allowed in this round is 4`;
+- more new decisions (in the map and not in the last round; a decision he rejected is new even when it comes back under its old id) than `max_new_per_round`: `decisions: 9 new decisions, but the most allowed in this round is 4`;
 - a new decision in a zone that is not open: `decisions.5.zone: api-retry is new in zone api, which was not open for new decisions in this round`. Open are the zones in `expand_zones`, every zone the review has an entry for, and the zone of every decision the review has an entry for.
 
 A limit that is `null` is no limit: any number, every zone. A decision already in the last round is never one of these faults, whatever you change in it.
