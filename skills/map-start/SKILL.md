@@ -91,3 +91,5 @@ A real choice the human would want to make is never buried in `details`. Make it
 ## The report
 
 Write the report as the map's structure asks. Its `summary` says in a few plain sentences what this round is. Its counts must be true. Its `progress` is one sober line with its reason, saying where the design really stands (do not claim that something waits if a decision here already leans on it), for example: "First sketch: the import's error rule and the storage shape are laid; everything else waits for your reaction to them."
+
+Its `points` are the list he reads on the site when the round arrives, so he need not move around the map to find what you did. One point per thing he would want to know of, in plain words a manager understands: what you laid and why these first, what you held back, and anything he would not expect, with its reason. Name a decision by what it says, never by its id alone. Use `sub` where one point holds several parts, for example the decisions laid in one zone. It is the same truth as the per-zone lists of ids, said for a human. Nobody checks what it says but you.

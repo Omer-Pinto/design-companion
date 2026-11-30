@@ -22,7 +22,7 @@ OLD = [dec("a"), dec("b", "z2")]
 
 def a_map(n, decisions, added=(), changed=(), **settings):
     zones = [{"id": z, "title": z, "summary": "s", "state": "in_process"} for z in ("z1", "z2", "z3")]
-    report = {"summary": "s", "zones": [{"zone": "z1", "summary": "s", "added": list(added), "changed": list(changed),
+    report = {"summary": "s", "points": [{"text": "p"}], "zones": [{"zone": "z1", "summary": "s", "added": list(added), "changed": list(changed),
                                          "back_for_approval": [], "removed": []}]}
     return zones_map(n, phase="design", zones=zones, decisions=decisions, report=report, settings={"agent_runway": 3} | settings)
 

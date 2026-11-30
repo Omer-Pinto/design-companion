@@ -36,6 +36,11 @@ code { font-family: ui-monospace, Menlo, monospace; background: #1a2040; padding
 #sessions { position: absolute; right: 10px; top: 100%; background: var(--bar); border: 1px solid var(--line); padding: 6px 10px; z-index: 5; }
 #log { max-height: 30vh; overflow: auto; font-size: 13px; padding: 6px 0 2px; }
 #log div { white-space: nowrap; }
+#changes { max-height: 30vh; overflow: auto; font-size: 13px; padding: 6px 0 2px; }
+#changes ul { margin: 0; padding-left: 20px; }
+#changes li { margin: 2px 0; }
+#changes-box.unread > summary { color: var(--gold); }
+#changes-box.unread > summary::after { content: " \25CF"; }
 #log-last { flex: 0 1 22em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #running.one { flex-wrap: nowrap; overflow: hidden; }
 #running.one > * { flex: none; white-space: nowrap; }

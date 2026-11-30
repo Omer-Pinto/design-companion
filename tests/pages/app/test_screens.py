@@ -800,3 +800,63 @@ def test_the_page_follows_even_when_its_first_look_fails(page, server_url):
     page.route("**/designs/zones-sample/status*", lambda route: route.continue_() if failed else (failed.append(1), route.abort())[1])
     page.goto(f"{server_url}/app/?project={quote(PROJECT, safe='')}&design=zones-sample")
     page.wait_for_selector("tr[data-zone]")
+
+
+# ---------- the round's list of changes, in the bar ----------
+
+def test_the_rounds_list_of_changes_opens_from_the_bar_and_its_mark_clears(page, server_url):
+    open_design(page, server_url, "team-invitations")
+    page.wait_for_selector("iframe#map")
+    assert page.inner_text("#changes-box summary") == "Round 4: what changed"
+    assert page.locator("#changes-box.unread").count() == 1 and not page.locator("#changes").is_visible()  # marked, never opened by itself
+    page.click("#changes-box summary")
+    page.wait_for_selector("#changes", state="visible")
+    assert page.locator("#changes-box.unread").count() == 0
+    points = page.locator("#changes > ul > li")
+    assert points.count() == 7 and points.nth(0).inner_text() == "You rejected passwordless sign-in. It was removed."
+    assert points.nth(4).locator("li").all_inner_texts() == ["The expiry on the row: it follows the lifetime, which changed.",
+                                                             "The accept page: it follows the accept route, which changed."]
+    # nothing of the map is covered, and working on the map does not shut the list
+    page.wait_for_timeout(300)
+    box = page.frame_locator("#map").locator("#save").bounding_box()
+    assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).tagName", [box["x"] + 20, box["y"] + 10]) == "IFRAME"
+    page.frame_locator("#map").locator("#ttl").click()
+    page.click("#strip b")
+    page.wait_for_timeout(1500)  # the polling too
+    assert page.locator("#changes").is_visible()
+    # a round that arrives while the list is open is shown in it, and is read
+    api_post(server_url, "/designs/team-invitations/steps/map/run")
+    page.wait_for_selector("#changes-box summary:has-text('Round 5: what changed')", timeout=8000)
+    assert page.locator("#changes").is_visible() and page.locator("#changes-box.unread").count() == 0
+    # shut, the next round is marked; the mark is still there after a reload, and gone for good once he opened it
+    page.click("#changes-box summary")
+    page.wait_for_selector("#changes", state="hidden")
+    api_post(server_url, "/designs/team-invitations/steps/map/run")
+    page.wait_for_selector("#changes-box.unread summary:has-text('Round 6: what changed')", timeout=8000)
+    assert not page.locator("#changes").is_visible()
+    page.reload()
+    page.wait_for_selector("#changes-box.unread")
+    page.click("#changes-box summary")
+    page.wait_for_selector("#changes-box:not(.unread)")
+    page.reload()
+    page.wait_for_selector("#changes-box")
+    assert page.locator("#changes-box.unread").count() == 0
+
+
+def test_the_list_has_no_button_for_a_round_without_one_and_shows_only_with_the_map(page, server_url):
+    def bare(route):  # a round stored before the list existed
+        body = route.fetch().json()
+        body["content"]["report"].pop("points", None)
+        route.fulfill(json=body)
+    page.route("**/designs/team-invitations/steps/map/rounds/*", bare)
+    open_design(page, server_url, "team-invitations")
+    page.frame_locator("#map").locator("#ttl").wait_for()
+    assert page.locator("#changes-box").count() == 0
+    open_design(page, server_url, "tasks-sample")
+    page.wait_for_selector("#verdict")
+    assert page.locator("#changes-box").count() == 0  # the task breakdown has its own "How this round went"
+    page.click("#strip a[data-step=map]")
+    assert page.inner_text("#changes-box summary") == "Round 4: what changed"  # the accepted map, looked at
+    page.click("#look-back")
+    page.wait_for_selector("#verdict")
+    assert page.locator("#changes-box").count() == 0

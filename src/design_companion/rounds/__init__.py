@@ -23,7 +23,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from design_companion import runner
-from design_companion.model.check import load
+from design_companion.model.check import hand_in_faults, load
 from design_companion.model.compare import compare_rounds, limit_faults
 from design_companion.model.verdict import Verdict
 from design_companion.store import NAMES, STEPS, Design, list_designs
@@ -183,6 +183,8 @@ def _faults_of(d: Design, step: str, path: Path) -> tuple[dict, list[str]]:
     if step == "tasks":
         return content, []
     new, faults = load(str(path))
+    if new:
+        faults += hand_in_faults(new)
     n = max(d.rounds(step), default=0) + 1
     if new and new.round != n:
         faults.append(f"round: is {new.round}, but the round to write is {n}")

@@ -87,7 +87,7 @@ def test_a_reply_with_an_unknown_mark_is_refused():
 def two_rounds():
     before = make([dec("x"), dec("gone"), dec("keep", status="approved")], round=1)
     after = make([dec("x"), dec("keep", status="approved")], round=2,
-                 report=report(removed=[{"id": "gone", "statement": "s", "why": "w"}]))
+                 report=report(removed=[{"id": "gone", "statement": "s", "why": "w"}]) | {"points": [{"text": "Removed gone."}]})
     return before, after
 
 
@@ -179,3 +179,19 @@ def test_check_program_exit_codes(tmp_path, capsys):
     assert main([write(tmp_path, "sly.json", after), prev]) == 1
     assert "x changed" in capsys.readouterr().out
     assert main([str(tmp_path / "none.json")]) == 1
+    capsys.readouterr()
+    # a hand-in of the design phase needs its list of changes; the last round's file, and a zones round, do not
+    after["decisions"][0]["statement"] = "x."
+    after["report"]["points"] = [{"text": "  "}]
+    assert main([write(tmp_path, "bare.json", after), prev]) == 1
+    assert capsys.readouterr().out == "report.points: the list of the round's changes is empty; write at least one point\n"
+    assert main([write(tmp_path, "zones.json", make([], phase="zones"))]) == 0
+
+
+def test_the_list_of_changes_has_one_shape_and_an_old_round_loads_without_it():
+    m = Map.model_validate(make(report={"summary": "s", "points": [{"text": "One."}, {"text": "Two.", "sub": ["a", "b"]}]}))
+    assert [(p.text, p.sub) for p in m.report.points] == [("One.", []), ("Two.", ["a", "b"])]
+    assert Map.model_validate(make()).report.points == []  # a round stored before the list existed
+    for bad in (["One."], [{"sub": ["a"]}], [{"text": "One.", "sub": [{"text": "deeper"}]}], [{"text": "One.", "more": 1}]):
+        with pytest.raises(ValidationError, match="report.points"):
+            Map.model_validate(make(report={"summary": "s", "points": bad}))
