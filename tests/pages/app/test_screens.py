@@ -804,6 +804,7 @@ def test_the_page_follows_even_when_its_first_look_fails(page, server_url):
 
 # ---------- the agent working ----------
 LINES = "document.querySelectorAll('#glimpse div').length"
+GLIMPSE_SHOTS = SHOTS.parent.parent / "c87028e2-c838-4067-9ee8-8df4a565caec" / "scratchpad" / "glimpse"
 
 
 def test_the_agent_working_opens_grows_stays_open_and_keeps_the_last_round(page, server_url):
@@ -883,3 +884,115 @@ def test_the_agent_working_stays_under_the_bar_while_an_earlier_step_is_looked_a
     n = page.evaluate(LINES)
     page.wait_for_function(f"{LINES} > {n}")
     assert page.locator("#glimpse").is_visible() and page.locator("#running #glimpse-btn").is_visible()
+
+
+# ---------- the round's list of changes, in the bar ----------
+
+def test_the_rounds_list_of_changes_opens_from_the_bar_and_its_mark_clears(page, server_url):
+    open_design(page, server_url, "team-invitations")
+    page.wait_for_selector("iframe#map")
+    assert page.inner_text("#changes-box summary") == "Round 4: what changed"
+    assert page.locator("#changes-box.unread").count() == 1 and not page.locator("#changes").is_visible()  # marked, never opened by itself
+    page.click("#changes-box summary")
+    page.wait_for_selector("#changes", state="visible")
+    assert page.locator("#changes-box.unread").count() == 0
+    points = page.locator("#changes > ul > li")
+    assert points.count() == 7 and points.nth(0).inner_text() == "You rejected passwordless sign-in. It was removed."
+    assert points.nth(4).locator("li").all_inner_texts() == ["The expiry on the row: it follows the lifetime, which changed.",
+                                                             "The accept page: it follows the accept route, which changed."]
+    # nothing of the map is covered, and working on the map does not shut the list
+    page.wait_for_timeout(300)
+    box = page.frame_locator("#map").locator("#save").bounding_box()
+    assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).tagName", [box["x"] + 20, box["y"] + 10]) == "IFRAME"
+    page.frame_locator("#map").locator("#ttl").click()
+    page.click("#strip b")
+    page.wait_for_timeout(1500)  # the polling too
+    assert page.locator("#changes").is_visible()
+    # a round that arrives while the list is open is shown in it, and is read
+    api_post(server_url, "/designs/team-invitations/steps/map/run")
+    page.wait_for_selector("#changes-box summary:has-text('Round 5: what changed')", timeout=8000)
+    assert page.locator("#changes").is_visible() and page.locator("#changes-box.unread").count() == 0
+    # shut, the next round is marked; the mark is still there after a reload, and gone for good once he opened it
+    page.click("#changes-box summary")
+    page.wait_for_selector("#changes", state="hidden")
+    api_post(server_url, "/designs/team-invitations/steps/map/run")
+    page.wait_for_selector("#changes-box.unread summary:has-text('Round 6: what changed')", timeout=8000)
+    assert not page.locator("#changes").is_visible()
+    page.reload()
+    page.wait_for_selector("#changes-box.unread")
+    page.click("#changes-box summary")
+    page.wait_for_selector("#changes-box:not(.unread)")
+    page.reload()
+    page.wait_for_selector("#changes-box")
+    assert page.locator("#changes-box.unread").count() == 0
+
+
+def test_the_list_has_no_button_for_a_round_without_one_and_shows_only_with_the_map(page, server_url):
+    def bare(route):  # a round stored before the list existed
+        body = route.fetch().json()
+        body["content"]["report"].pop("points", None)
+        route.fulfill(json=body)
+    page.route("**/designs/team-invitations/steps/map/rounds/*", bare)
+    open_design(page, server_url, "team-invitations")
+    page.frame_locator("#map").locator("#ttl").wait_for()
+    assert page.locator("#changes-box").count() == 0
+    open_design(page, server_url, "tasks-sample")
+    page.wait_for_selector("#verdict")
+    assert page.locator("#changes-box").count() == 0  # the task breakdown has its own "How this round went"
+    page.click("#strip a[data-step=map]")
+    assert page.inner_text("#changes-box summary") == "Round 4: what changed"  # the accepted map, looked at
+    page.click("#look-back")
+    page.wait_for_selector("#verdict")
+    assert page.locator("#changes-box").count() == 0
+
+
+def test_the_agent_working_has_no_panel_on_the_running_mode_step_whatever_was_remembered(page, server_url):
+    open_design(page, server_url, "zones-sample")
+    page.click("#glimpse-btn")
+    page.wait_for_selector("#glimpse:not([hidden])")
+    page.goto(f"{server_url}/app/?project={quote(PROJECT, safe='')}")
+    page.fill("#name", "No round here")
+    page.fill("#feature", "x")
+    page.click("#start")
+    page.wait_for_selector("#basic")
+    page.wait_for_timeout(1500)  # a look or two of the polling
+    assert page.locator("#glimpse").is_hidden() and page.locator("#glimpse-btn").count() == 0
+    page.click("#basic")  # the zones step: a round can run, so the remembered panel and its button are back
+    page.wait_for_selector("#glimpse:not([hidden])")
+    assert page.inner_text("#glimpse-btn") == "Hide the agent working"
+
+
+def test_the_agent_working_stands_at_the_newest_line_when_shown_again_and_after_a_reload(page, server_url):
+    at_end = "(() => { const b = document.querySelector('#glimpse'); return b.scrollHeight > b.clientHeight && b.scrollHeight - b.scrollTop - b.clientHeight < 2; })()"
+    open_design(page, server_url, "zones-sample")
+    page.click("#run")
+    page.click("#running #glimpse-btn")
+    page.wait_for_function(f"{LINES} > 30")
+    page.click("#glimpse-btn")
+    page.click("#glimpse-btn")  # hidden and shown again, in the middle of the round
+    page.wait_for_function(at_end)
+    n = page.evaluate(LINES)
+    page.wait_for_function(f"{LINES} > {n}")
+    page.wait_for_function(at_end)  # and it follows
+    page.reload()
+    page.wait_for_function(at_end)
+    page.wait_for_selector("#running", state="detached", timeout=8000)
+    page.wait_for_function(at_end)
+    page.reload()  # the last round, read after it ended
+    page.wait_for_function(at_end)
+
+
+def test_the_agent_working_and_what_changed_open_together_leave_the_map_reachable(page, server_url):
+    open_design(page, server_url, "team-invitations")
+    page.wait_for_selector("iframe#map")
+    page.click("#changes-box summary")
+    page.click("#glimpse-btn")
+    api_post(server_url, "/designs/team-invitations/steps/map/run")
+    page.wait_for_selector("#glimpse div")
+    page.wait_for_selector("#running #stop")
+    assert page.locator("#changes").is_visible() and page.inner_text("#glimpse-btn") == "Hide the agent working"
+    ch, gl, m = (page.locator(x).bounding_box() for x in ("#changes", "#glimpse", "iframe#map"))
+    assert ch["y"] + ch["height"] <= gl["y"] + 1 and gl["y"] + gl["height"] <= m["y"] + 1 and m["height"] > 300  # one under the other, the map last
+    if GLIMPSE_SHOTS.is_dir():
+        page.screenshot(path=str(GLIMPSE_SHOTS / "both.png"))
+    page.frame(url=re.compile("/map/")).click("[placeholder*=Search]", trial=True)  # the map's own controls still take a click

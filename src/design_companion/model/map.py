@@ -35,9 +35,15 @@ class ZoneReport(Strict):
     removed: list[Removed]
 
 
+class Point(Strict):
+    text: str
+    sub: list[str] = []
+
+
 class Report(Strict):
     summary: str
     progress: str | None = None
+    points: list[Point] = []  # the round's changes as a list for the human; empty in the `zones` phase and in rounds older than the list
     zones: list[ZoneReport] = []  # empty in the `zones` phase: the summary alone
 
 

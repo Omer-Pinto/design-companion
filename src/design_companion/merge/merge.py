@@ -35,7 +35,7 @@ def merge(last: Map, reply: Reply) -> tuple[dict, dict]:
         if nz.id in zones:
             raise MergeError(f"the reply adds zone {nz.id}, which is already in the map")
 
-    work: dict = {"report": "write the report: summary, progress, and each zone's summary and lists",
+    work: dict = {"report": "write the report: summary, progress, the points, and each zone's summary and lists",
                   "comments_to_answer": [], "needs_details": [], "finished_prototypes": [], "candidates_for_removal": [],
                   "dangling_links": [], "zone_comments": [], "reopened_zones": []}
     if reply.comment:

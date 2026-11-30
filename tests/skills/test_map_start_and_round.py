@@ -138,7 +138,7 @@ def test_map_start(runs):
     assert 1 <= len(m.decisions) <= CAP_START
     assert {d.status for d in m.decisions} <= {"pending", "fork"}  # nothing is approved in a first round
     assert {x for zr in m.report.zones for x in zr.added} == {d.id for d in m.decisions}
-    assert m.report.progress
+    assert m.report.progress and any(p.text.strip() for p in m.report.points)
     assert all(z.state == "in_process" for z in m.zones)
     files = [f for f in (design / "analysis").rglob("*") if f.is_file()]
     assert files and sum(f.stat().st_size for f in files) > 500
@@ -154,6 +154,7 @@ def test_map_round_every_mark(runs, name, runway):
     new = load(design)
     assert not [str(f) for f in compare_rounds(last, new)]  # the report says every change
     assert new.round == 4 and new.settings.agent_runway == runway and new.report.progress
+    assert any(p.text.strip() for p in new.report.points)  # the round's changes, as a list for the human
     by = {d.id: d for d in new.decisions}
     # the server's own round check passes: class, rules, comparison, and the two limits of the review (the cap, the open zones)
     assert _faults_of(Design(design.parents[1], design.name), "map", design / "map" / "incoming.json")[1] == []

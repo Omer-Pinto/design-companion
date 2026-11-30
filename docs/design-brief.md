@@ -1,6 +1,6 @@
 # Dynamic Design Map: decisions
 
-Last updated 2026-11-25. This is the one decision document of the project. Nothing here is built yet.
+Last updated 2026-11-30. This is the one decision document of the project. Nothing here is built yet.
 
 There are two things to keep in step, and each has its own job:
 
@@ -85,6 +85,7 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | C1 | Whether the design is converging is a main number of the page. | ruled |
 | C2 | It is not measured by the share of open decisions: the map grows every round, so a later round has more open decisions and is still further along. | ruled |
 | C4 | How the design is progressing is said by the agents, not worked out by the page: one short line each round, with its reason (`report.progress`). Example: "Settling: Security and Email are closed, the open work is all in API." The mock still shows the page's own word (First sketch, Converging, Growing, Holding, Reopened, Diverging) and is not changed for now. | ruled |
+| C8 | Every round of the map the agents also send a list of all the changes they made, in plain words, for the human to read in one place when the round arrives (`report.points`): a list of points, each of which may hold its own list of sub-points. It names what was added, changed, removed and sent back for approval, what was done with each of his comments and marks, and explains the changes he did not ask for directly (a decision in one zone changed because a decision in another changed). It stands beside the report's sentences and does not replace them. The map's class guards its shape; a round of the map without it is refused; that it names every change truthfully is the agents' responsibility and is not verified. The zones phase has no list. Not in the mock. Owner, issue #2, 2026-11-30. | ruled |
 | C7 | The picture per round is kept simple: one bar per round, its height the number of decisions, its filled part the approved ones, and dots for zones done. In current changes a last bar, "current", is live. No stacked slices, no sentences. | ruled |
 | C5 | Zones done, out of all zones, is part of progress. A done zone that stops being done is lost ground. | ruled |
 
@@ -186,6 +187,12 @@ Two files per round: the map, written by the agents, and the reply, written by t
   "report": {
     "summary": "The round in a few sentences.",
     "progress": "Settling: Security and Email are closed, the open work is all in API.",
+    "points": [
+      { "text": "The lifetime of an invitation is now 72 hours, as you asked." },
+      { "text": "Two decisions you had approved are back for your approval. You did not ask for this:",
+        "sub": ["The expiry on the row: it follows the lifetime, which changed.",
+                "The accept page: it follows the accept route, which changed."] }
+    ],
     "zones": [
       {
         "zone": "db",
@@ -229,6 +236,7 @@ Rules for the map:
 
 - It is the full state. Every decision is in it every round, approved ones included.
 - `report` is written fresh each round and covers only the last round. `progress` is the agents' one line on how the design is progressing, with the reason (C4). In the `zones` phase it is the summary alone.
+- `report.points` is the agents' list of every change of the round, in plain words (C8). A point is `{ "text": "...", "sub": ["...", "..."] }`; `sub` is for a point that holds several parts and may be left out. Empty in the `zones` phase.
 - `from_agents.change`: `new`, `changed`, `back_for_approval`, or null. `reply` is the agents' answer to the human's last comment on this decision.
 - A zone's `state`: `in_process` or `complete` (done).
 - `options` and `recommended` are filled only on a fork. An option is `{ "id": "fifty", "text": "Up to 50 addresses per request." }`; `recommended` is an option id.
