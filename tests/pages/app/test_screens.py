@@ -1,10 +1,12 @@
 """Each screen of the app page, opened headless against the skeleton server; each button's call is watched."""
 import json
 import re
+import time
 import urllib.request
 from pathlib import Path
 from urllib.parse import quote
 
+from design_companion.server.skeleton import ROUND_SECONDS
 
 SHOTS = Path("/private/tmp/claude-501/-Users-omerpinto-code-dynamic-design-map/8906b7cd-84a9-4f98-a5c3-9cb32b86e5dd/scratchpad")
 PROJECT = "/tmp"
@@ -591,3 +593,84 @@ def test_the_log_shows_time_on_every_line_and_the_lines_of_all_steps(page, serve
     assert "Zones round 1 arrived" in text and "Map accepted" in text and "round 1 arrived" in text  # every step, not only the tasks
     assert "Zones: Zones" not in text and "Map: Map" not in text  # the step is not said twice
     assert any(re.match(TIME + "Task breakdown: The reviewer started$", r) for r in rows)  # said when the text does not
+
+
+# ---------- issue #3: the round shows by itself, the new session, Copy, looking at an earlier step ----------
+
+def test_the_first_map_shows_by_itself_when_one_call_fails_as_the_round_arrives(page, server_url):
+    open_design(page, server_url, "map-first")
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    failed = []
+    page.route("**/designs/map-first/state*", lambda route: route.continue_() if failed else (failed.append(1), route.abort())[1])
+    page.wait_for_selector("iframe#map", timeout=10000)  # the next look draws what the failed one could not
+    assert failed and page.locator("#running").count() == 0
+
+
+def test_a_call_that_never_answers_does_not_stop_the_page_from_following(page, server_url):
+    open_design(page, server_url, "map-first")
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    hung = []
+    page.route("**/designs/map-first/status*", lambda route: route.continue_() if hung else hung.append(1))  # the first one is never answered
+    page.wait_for_selector("iframe#map", timeout=20000)
+    assert hung
+
+
+def test_coming_back_to_the_tab_shows_the_round_at_once(page, server_url):
+    page.clock.install()
+    open_design(page, server_url, "map-first")
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    page.clock.pause_at(page.evaluate("Date.now() + 100"))  # a tab in the background: its timers do not fire
+    time.sleep(ROUND_SECONDS + 1)
+    assert page.locator("#no-map").count() == 1
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_selector("iframe#map")
+
+
+def test_the_new_session_shows_under_sessions_while_its_first_round_runs(page, server_url):
+    named = []
+    map_session = "00000000-0000-4000-8000-000000000002"
+
+    def status(route):
+        body = route.fetch().json()
+        route.fulfill(json=body if named else {**body, "session_id": None, "reattach_command": None})
+
+    def state(route):
+        body = route.fetch().json()
+        if not named:
+            body["steps"]["map"].update(session_id=None, reattach_command=None)
+        route.fulfill(json=body)
+    page.route("**/designs/map-first/status*", status)
+    page.route("**/designs/map-first/state*", state)
+    open_design(page, server_url, "map-first")
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    assert map_session not in page.text_content("#sessions")
+    named.append(1)  # the session names itself a moment after the round starts
+    page.wait_for_function(f"document.querySelector('#sessions').textContent.includes('claude --resume {map_session}')", timeout=2500)
+    assert page.locator("#running").count() == 1  # still in its first round
+
+
+def test_copy_works_without_navigator_clipboard_and_says_it_copied(page, server_url):
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.add_init_script("window.realClipboard = navigator.clipboard; Object.defineProperty(navigator, 'clipboard', { value: undefined });")  # as on plain http from another machine
+    open_design(page, server_url, "team-invitations")
+    page.evaluate("realClipboard.writeText('something else')")
+    page.click("#sessions-box summary")
+    button = page.locator("#sessions .copy").first
+    button.click()
+    assert button.inner_text() == "Copied" and page.locator("#sessions").is_visible()
+    assert page.evaluate("realClipboard.readText()") == "claude --resume 00000000-0000-4000-8000-000000000001"
+    page.wait_for_function("document.querySelector('#sessions .copy').textContent === 'Copy'")
+    assert page.locator("textarea").count() == 0  # the helper box is gone
+
+
+def test_copy_with_navigator_clipboard_says_it_copied(page, server_url):
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    open_design(page, server_url, "team-invitations")
+    page.click("#sessions-box summary")
+    page.locator("#sessions .copy").nth(1).click()
+    page.wait_for_function("document.querySelectorAll('#sessions .copy')[1].textContent === 'Copied'")
+    assert page.evaluate("navigator.clipboard.readText()") == "claude --resume 00000000-0000-4000-8000-000000000002"

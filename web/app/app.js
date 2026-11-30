@@ -12,9 +12,10 @@ function h(tag, props = {}, ...kids) {
   return e;
 }
 const enc = encodeURIComponent;
+const patience = () => AbortSignal.timeout(10000); // a call that never answers would stop the page from following the round
 async function call(method, path, body) {
   const url = `/api${path}${path.includes("?") ? "&" : "?"}project=${enc(project || "")}`;
-  const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, signal: patience() });
   const data = await r.json();
   if (!r.ok) { toast(data.error || r.statusText); throw new Error(data.error); }
   return data;
@@ -58,7 +59,15 @@ async function first() {
 }
 
 // ---------- strip ----------
-const copyBtn = (cmd) => h("button", { class: "copy", text: "Copy", onclick: () => navigator.clipboard?.writeText(cmd).catch(() => {}) });
+const copyBtn = (cmd) => h("button", { class: "copy", text: "Copy", onclick: async (e) => {
+  let ok = await navigator.clipboard?.writeText(cmd).then(() => true, () => false);
+  if (!ok) { // plain http from another machine has no navigator.clipboard
+    const t = document.body.appendChild(h("textarea", { style: "position:fixed;opacity:0" }));
+    t.value = cmd; t.select(); ok = document.execCommand("copy"); t.remove();
+  }
+  e.target.textContent = ok ? "Copied" : "Not copied";
+  setTimeout(() => (e.target.textContent = "Copy"), 1500);
+} });
 
 // Back asks first: it drops the current step's session and stops using its rounds.
 const label = (k) => STEPS.find(([x]) => x === k)[1];
@@ -304,12 +313,14 @@ async function refresh(force) {
   const sig = JSON.stringify([status.step, status.latest_round, status.state, status.faults]);
   if (force || sig !== seen) {
     seen = sig;
-    state = await call("GET", `${D}/state`);
-    goodMap = state.step !== "map" || await hasGoodMap();
-    strip();
-    await render();
+    try {
+      state = await call("GET", `${D}/state`);
+      goodMap = state.step !== "map" || await hasGoodMap();
+      strip();
+      await render();
+    } catch (e) { seen = ""; throw e; } // a call failed: the next look draws it again, or the page would stay on "Running"
   } else if (status.state === "running") {
-    if (status.session_id !== shown) strip();  // the session names itself a moment after the round starts
+    if (status.session_id !== shown) { state = await call("GET", `${D}/state`); strip(); } // the session names itself a moment after the round starts; Sessions shows it from `state`
     $("elapsed").textContent = elapsed(status);
     $("live").textContent = status.live_line || "";
   }
@@ -317,4 +328,8 @@ async function refresh(force) {
 }
 
 if (!design) first();
-else refresh(true).then(function tick() { refresh(false).catch(() => {}).then(() => setTimeout(tick, 1000)); });
+else {
+  refresh(true).then(function tick() { refresh(false).catch(() => {}).then(() => setTimeout(tick, 1000)); });
+  // a tab in the background has its timers slowed down: on coming back, look at once
+  document.addEventListener("visibilitychange", () => document.hidden || refresh(false).catch(() => {}));
+}
