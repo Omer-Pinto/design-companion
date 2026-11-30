@@ -217,3 +217,20 @@ def test_the_log_link_answers_the_lines_oldest_first(client, project):
     d.log(None, "second")
     lines = client.get(f"/api/designs/{design}/log", params=q(project)).json()["lines"]
     assert [(l["step"], l["text"]) for l in lines] == [("zones", "Zones round 1 started"), (None, "second")] and lines[0]["at"]
+
+
+def test_the_stream_link_answers_only_what_is_new(client, project):
+    design = on_zones(client, project)
+    url = f"/api/designs/{design}/stream"
+    assert client.get(url, params=q(project)).json() == {"start": None, "lines": [], "count": 0}
+    d = Design(project, design)
+    d.stream(["Zones round 1, started t1"], new=True)
+    d.stream(["> Read: a.py", "  | 1"])
+    assert client.get(url, params=q(project)).json() == {"start": "Zones round 1, started t1", "lines": ["Zones round 1, started t1", "> Read: a.py", "  | 1"], "count": 3}
+    d.stream(["more"])
+    assert TestClient(create_app()).get(url, params={**q(project), "after": 3}).json() == {"start": "Zones round 1, started t1", "lines": ["more"], "count": 4}
+    d.stream(["Zones round 2, started t2"], new=True)  # the next round: the page sees another start and reads from the top
+    assert client.get(url, params={**q(project), "after": 4}).json() == {"start": "Zones round 2, started t2", "lines": [], "count": 1}
+    d.stream([str(i) for i in range(2500)])
+    r = client.get(url, params=q(project)).json()
+    assert len(r["lines"]) == 2000 and r["lines"][-1] == "2499" and r["count"] == 2501

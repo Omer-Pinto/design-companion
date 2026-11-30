@@ -802,6 +802,90 @@ def test_the_page_follows_even_when_its_first_look_fails(page, server_url):
     page.wait_for_selector("tr[data-zone]")
 
 
+# ---------- the agent working ----------
+LINES = "document.querySelectorAll('#glimpse div').length"
+GLIMPSE_SHOTS = SHOTS.parent.parent / "c87028e2-c838-4067-9ee8-8df4a565caec" / "scratchpad" / "glimpse"
+
+
+def test_the_agent_working_opens_grows_stays_open_and_keeps_the_last_round(page, server_url):
+    open_design(page, server_url, "zones-sample")
+    assert page.locator("#glimpse").is_hidden() and page.inner_text("#glimpse-btn") == "Show the agent working"
+    page.click("#run")
+    page.wait_for_selector("#running #glimpse-btn")
+    assert page.locator("#glimpse").is_hidden()  # closed until he asks
+    page.click("#glimpse-btn")
+    page.wait_for_selector("#glimpse div")
+    assert page.inner_text("#glimpse-btn") == "Hide the agent working"
+    assert page.inner_text("#glimpse div:first-child").startswith("Zones round 2, started ")
+    n = page.evaluate(LINES)
+    page.wait_for_function(f"{LINES} > {n} + 20")  # it grows with the polling, and the polling leaves it open
+    assert page.locator("#glimpse .tool").count() and page.locator("#glimpse .out").count() and page.locator("#glimpse .bad").count()
+    box, bar = page.locator("#glimpse").bounding_box(), page.locator("#strip").bounding_box()
+    assert box["y"] >= bar["y"] + bar["height"] - 1 and page.locator("#main").bounding_box()["y"] >= box["y"] + box["height"] - 1  # it pushes the screen down
+    assert page.evaluate("(() => { const b = document.querySelector('#glimpse'); return b.scrollHeight - b.scrollTop - b.clientHeight; })()") < 30  # at the newest line
+    shot(page, "glimpse-running")
+    page.wait_for_selector("#running", state="detached", timeout=8000)  # the round arrived: the bar was drawn again
+    assert page.locator("#glimpse").is_visible() and page.locator("#strip .row #glimpse-btn").is_visible()
+    assert page.evaluate(LINES) == api(server_url, "/designs/zones-sample/stream")["count"] > 50  # the whole last round stays to read
+    assert page.locator("#glimpse div").nth(1).inner_text() == "> Read: notes/service.py"
+    shot(page, "glimpse-after")
+    page.click("#glimpse-btn")
+    assert page.locator("#glimpse").is_hidden() and page.inner_text("#glimpse-btn") == "Show the agent working"
+
+
+def test_the_agent_working_stays_where_he_scrolled(page, server_url):
+    open_design(page, server_url, "zones-sample")
+    page.click("#run")
+    page.click("#running #glimpse-btn")
+    page.wait_for_function(f"{LINES} > 30")
+    page.evaluate("document.querySelector('#glimpse').scrollTop = 40")
+    n = page.evaluate(LINES)
+    page.wait_for_function(f"{LINES} > {n} + 10")
+    assert page.evaluate("document.querySelector('#glimpse').scrollTop") == 40
+    page.evaluate("(() => { const b = document.querySelector('#glimpse'); b.scrollTop = b.scrollHeight; })()")  # back at the end: it follows again
+    page.wait_for_selector("#running", state="detached", timeout=8000)
+    page.wait_for_function("(() => { const b = document.querySelector('#glimpse'); return b.scrollHeight - b.scrollTop - b.clientHeight < 2; })()")
+
+
+def test_a_reload_in_the_middle_of_a_round_shows_the_lines_so_far(page, server_url):
+    open_design(page, server_url, "zones-sample")
+    page.click("#run")
+    page.click("#running #glimpse-btn")
+    page.wait_for_function(f"{LINES} > 20")
+    page.reload()
+    page.wait_for_selector("#glimpse div")  # still open, and from the round's first line
+    assert page.inner_text("#glimpse div:first-child").startswith("Zones round 2, started ") and page.evaluate(LINES) > 20
+    assert page.locator("#running #stop").is_visible() and page.inner_text("#glimpse-btn") == "Hide the agent working"
+
+
+def test_the_agent_working_names_the_two_agents_and_starts_over_with_the_next_round(page, server_url):
+    open_design(page, server_url, "tasks-good")
+    page.click("#run")
+    page.click("#running #glimpse-btn")
+    page.wait_for_selector("#glimpse div:has-text('Reviewer: ')")
+    assert page.locator("#glimpse div:has-text('Builder: ')").count() and page.locator("#glimpse .tool:has-text('Reviewer: > ')").count()
+    page.wait_for_selector("#running", state="detached", timeout=8000)
+    page.click("#run")
+    page.wait_for_selector("#glimpse div:first-child:has-text('Task breakdown round 3')")
+    assert page.locator("#glimpse div:has-text('Task breakdown round 2')").count() == 0
+
+
+def test_the_agent_working_stays_under_the_bar_while_an_earlier_step_is_looked_at(page, server_url):
+    open_design(page, server_url, "team-invitations")
+    page.wait_for_selector("iframe#map")
+    api_post(server_url, "/designs/team-invitations/steps/map/run")
+    page.click("#running #glimpse-btn")
+    page.wait_for_selector("#glimpse div")
+    box = page.locator("#glimpse").bounding_box()
+    assert page.locator("iframe#map").bounding_box()["y"] >= box["y"] + box["height"] - 1  # the map is under it, not behind it
+    shot(page, "glimpse-map")
+    page.click("#strip a[data-step=zones]")
+    page.wait_for_selector("#main tr[data-zone]")
+    n = page.evaluate(LINES)
+    page.wait_for_function(f"{LINES} > {n}")
+    assert page.locator("#glimpse").is_visible() and page.locator("#running #glimpse-btn").is_visible()
+
+
 # ---------- the round's list of changes, in the bar ----------
 
 def test_the_rounds_list_of_changes_opens_from_the_bar_and_its_mark_clears(page, server_url):
@@ -860,3 +944,55 @@ def test_the_list_has_no_button_for_a_round_without_one_and_shows_only_with_the_
     page.click("#look-back")
     page.wait_for_selector("#verdict")
     assert page.locator("#changes-box").count() == 0
+
+
+def test_the_agent_working_has_no_panel_on_the_running_mode_step_whatever_was_remembered(page, server_url):
+    open_design(page, server_url, "zones-sample")
+    page.click("#glimpse-btn")
+    page.wait_for_selector("#glimpse:not([hidden])")
+    page.goto(f"{server_url}/app/?project={quote(PROJECT, safe='')}")
+    page.fill("#name", "No round here")
+    page.fill("#feature", "x")
+    page.click("#start")
+    page.wait_for_selector("#basic")
+    page.wait_for_timeout(1500)  # a look or two of the polling
+    assert page.locator("#glimpse").is_hidden() and page.locator("#glimpse-btn").count() == 0
+    page.click("#basic")  # the zones step: a round can run, so the remembered panel and its button are back
+    page.wait_for_selector("#glimpse:not([hidden])")
+    assert page.inner_text("#glimpse-btn") == "Hide the agent working"
+
+
+def test_the_agent_working_stands_at_the_newest_line_when_shown_again_and_after_a_reload(page, server_url):
+    at_end = "(() => { const b = document.querySelector('#glimpse'); return b.scrollHeight > b.clientHeight && b.scrollHeight - b.scrollTop - b.clientHeight < 2; })()"
+    open_design(page, server_url, "zones-sample")
+    page.click("#run")
+    page.click("#running #glimpse-btn")
+    page.wait_for_function(f"{LINES} > 30")
+    page.click("#glimpse-btn")
+    page.click("#glimpse-btn")  # hidden and shown again, in the middle of the round
+    page.wait_for_function(at_end)
+    n = page.evaluate(LINES)
+    page.wait_for_function(f"{LINES} > {n}")
+    page.wait_for_function(at_end)  # and it follows
+    page.reload()
+    page.wait_for_function(at_end)
+    page.wait_for_selector("#running", state="detached", timeout=8000)
+    page.wait_for_function(at_end)
+    page.reload()  # the last round, read after it ended
+    page.wait_for_function(at_end)
+
+
+def test_the_agent_working_and_what_changed_open_together_leave_the_map_reachable(page, server_url):
+    open_design(page, server_url, "team-invitations")
+    page.wait_for_selector("iframe#map")
+    page.click("#changes-box summary")
+    page.click("#glimpse-btn")
+    api_post(server_url, "/designs/team-invitations/steps/map/run")
+    page.wait_for_selector("#glimpse div")
+    page.wait_for_selector("#running #stop")
+    assert page.locator("#changes").is_visible() and page.inner_text("#glimpse-btn") == "Hide the agent working"
+    ch, gl, m = (page.locator(x).bounding_box() for x in ("#changes", "#glimpse", "iframe#map"))
+    assert ch["y"] + ch["height"] <= gl["y"] + 1 and gl["y"] + gl["height"] <= m["y"] + 1 and m["height"] > 300  # one under the other, the map last
+    if GLIMPSE_SHOTS.is_dir():
+        page.screenshot(path=str(GLIMPSE_SHOTS / "both.png"))
+    page.frame(url=re.compile("/map/")).click("[placeholder*=Search]", trial=True)  # the map's own controls still take a click

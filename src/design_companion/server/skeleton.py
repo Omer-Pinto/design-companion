@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as AnyHTTPException
 
 from .contract import (ROUTES, DesignList, DesignState, DesignSummary, LiveStatus, Log, ModeChoice,
-                       NewDesign, ProjectInfo, Restore, Round, Step, StepResult, StepState)
+                       NewDesign, ProjectInfo, Restore, Round, Step, StepResult, StepState, Stream)
 
 WEB = Path(__file__).resolve().parents[3] / "web"
 SAMPLE_ROUNDS = json.loads((Path(__file__).parent / "sample" / "rounds.json").read_text())
@@ -46,6 +46,10 @@ RUN_SCRIPT = [(0.4, "The builder is writing the plan"), (0.9, "The reviewer star
               (1.5, "The reviewer asks for fixes: 1 decision, 0 plan faults. One decision is not covered."),
               (1.6, "To fix: api-rate is not covered"), (1.8, "The fixes went back to the builder (1 of 2)"),
               (2.0, "The builder is fixing the plan"), (2.5, "The reviewer started again (pass 2)")]
+# what the agent of a running round "says": 20 of these lines a second, round and round
+STREAM_SAMPLE = ["I will read the notes before I change anything.", "> Read: notes/service.py", "  | 1\tclass Service:", "  | 2\t    def add(self, note):",
+                 "> Bash: ls notes", "  | service.py", "  | store.py", "> Read: notes/missing.py", "  ! File does not exist.",
+                 "> Agent: Check the store", "    > Bash: grep -n save notes/store.py", "      | 12:    def save(self, note):"]
 
 
 def _lines(*rows: tuple[int, str, str]) -> list[dict]:
@@ -114,7 +118,7 @@ def _sample() -> dict:
         "state": "idle", "started_at": None, "script": [],
         "rounds": {"zones": [zones_round], "map": copy.deepcopy(SAMPLE_ROUNDS), "tasks": [copy.deepcopy(SAMPLE_TASKS)]},
         "status": {"zones": "accepted", "map": "open", "tasks": "not_started"},
-        "changes": {},
+        "changes": {}, "stream": [],
         "log": [{"at": LOG_AT.format(1), "step": "map", "text": "Map round 4 started"},
                 {"at": LOG_AT.format(30), "step": "map", "text": "Map round 4 arrived"}],
     }
@@ -139,6 +143,9 @@ def create_app() -> FastAPI:
         d = designs[design]
         if d["state"] == "running":
             late = time.monotonic() - d["running_since"]
+            who = "" if d["step"] != "tasks" else "Builder: " if late < 1 else "Reviewer: "
+            while len(d["stream"]) < 1 + min(late, ROUND_SECONDS) * 20:
+                d["stream"].append(who + STREAM_SAMPLE[len(d["stream"]) % len(STREAM_SAMPLE)])
             while d["script"] and (d["script"][0][0] < late or late > ROUND_SECONDS):
                 note(d, d["script"].pop(0)[1])
             if late > ROUND_SECONDS:
@@ -250,6 +257,11 @@ def create_app() -> FastAPI:
     def get_log(design: str, project: str) -> Log:
         return Log(lines=get(design)["log"])
 
+    @app.get("/api/designs/{design}/stream")
+    def get_stream(design: str, project: str, after: int = 0) -> Stream:
+        lines = get(design)["stream"]
+        return Stream(start=lines[0] if lines else None, lines=lines[max(after, 0):][-2000:], count=len(lines))
+
     @app.get("/api/designs/{design}/steps/{step}/rounds/{n}")
     def get_round(design: str, step: Step, n: int, project: str) -> Round:
         return round_of(get(design), step, n)
@@ -292,6 +304,7 @@ def create_app() -> FastAPI:
         d["running_since"] = time.monotonic()
         d["script"] = list(RUN_SCRIPT) if step == "tasks" else []
         note(d, f"{NAMES[step]} round {len(d['rounds'][step]) + 1} started")
+        d["stream"] = [f"{NAMES[step]} round {len(d['rounds'][step]) + 1}, started {d['started_at']}"]
         return status(d)
 
     @app.post("/api/designs/{design}/steps/{step}/stop")

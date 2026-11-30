@@ -55,14 +55,19 @@ def build_command(prompt: str, session_id: str | None = None,
     return cmd
 
 
-def live_line(tool: str, args: dict, project: Path | None = None) -> str:
-    """A short plain line for one tool use."""
-    path = args.get("file_path") or args.get("path") or ""
+def _path(args: dict, project: Path | None) -> str:
+    path = str(args.get("file_path") or args.get("path") or "")
     if project and path:
         try:
             path = str(Path(path).relative_to(project))
         except ValueError:
             pass
+    return path
+
+
+def live_line(tool: str, args: dict, project: Path | None = None) -> str:
+    """A short plain line for one tool use."""
+    path = _path(args, project)
     if tool == "Read":
         return f"Reading {path}".strip()
     if tool in ("Write", "Edit", "MultiEdit"):
@@ -78,11 +83,48 @@ def live_line(tool: str, args: dict, project: Path | None = None) -> str:
     return "Working"
 
 
+STREAM_LINE, STREAM_RESULT, STREAM_TEXT = 300, 5, 200  # the longest line; the lines shown of a tool's result, and of one text of the agent
+
+
+def _head(text, n: int) -> list[str]:
+    lines = str(text).strip().splitlines()
+    return [l[:STREAM_LINE] for l in lines[:n]] + ([f"... ({len(lines) - n} more lines)"] if len(lines) > n else [])
+
+
+def stream_lines(event: dict, project: Path | None = None) -> list[str]:
+    """What the page's "agent working" panel shows for one event of the stream, like a terminal:
+    the agent's text, each tool with the part a human wants ("> "), the top of each result ("  | ", a failed one "  ! ").
+    A helper's own events are indented. Thinking comes empty in the stream, and the system's events say nothing to a human: left out."""
+    kind, out = event.get("type"), []
+    content = (event.get("message") or {}).get("content")
+    if kind == "result" and event.get("is_error"):
+        out = [f"  ! {l}" for l in _head(event.get("result") or "the call ended with an error", STREAM_RESULT)]
+    for b in content if kind in ("assistant", "user") and isinstance(content, list) else []:
+        if b.get("type") == "text" and kind == "assistant":
+            out += _head(b["text"], STREAM_TEXT)
+        elif b.get("type") == "tool_use":
+            tool, args = b["name"], b.get("input") or {}
+            path = _path(args, project)
+            part = (" ".join(_head(args.get("command", ""), 1)) if tool == "Bash"
+                    else f"{args.get('pattern', '')}{' in ' + path if path else ''}" if tool in ("Grep", "Glob")
+                    else args.get("skill", "") if tool == "Skill"
+                    else args.get("description", "") if tool in ("Task", "Agent")
+                    else path or json.dumps(args))
+            out.append(f"> {tool}: {part}"[:STREAM_LINE])
+        elif b.get("type") == "tool_result":
+            c = b.get("content") or ""
+            text = c if isinstance(c, str) else "\n".join(x.get("text", "") for x in c if isinstance(x, dict))
+            out += [f"  {'!' if b.get('is_error') else '|'} {l}" for l in _head(text, STREAM_RESULT)]
+    return [("    " if event.get("parent_tool_use_id") else "") + l for l in out]
+
+
 def run(project: Path, prompt: str, *, session_id: str | None = None,
         model: str = FABLE, plugin: Path = PLUGIN,
         on_line: Callable[[str], None] | None = None, on_start: Callable[[int], None] | None = None,
-        on_session: Callable[[str], None] | None = None) -> Result:
-    """One call; returns when it ends. on_start gets the process number as soon as it exists, on_session the session id as soon as the call names it."""
+        on_session: Callable[[str], None] | None = None,
+        on_stream: Callable[[list[str]], None] | None = None) -> Result:
+    """One call; returns when it ends. on_start gets the process number as soon as it exists, on_session the session id as soon as the call names it,
+    on_stream the lines of stream_lines for every event that has some."""
     errors = tempfile.TemporaryFile("w+")  # a file, so a chatty stderr cannot block the call
     p = subprocess.Popen(build_command(prompt, session_id, model, plugin), cwd=project, env=build_env(),
                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True, start_new_session=True)
@@ -98,6 +140,9 @@ def run(project: Path, prompt: str, *, session_id: str | None = None,
                 event = json.loads(raw)
             except json.JSONDecodeError:
                 continue
+            if on_stream:
+                with contextlib.suppress(Exception):  # an event of a shape not seen before must not end the round
+                    (lines := stream_lines(event, project)) and on_stream(lines)
             if event.get("session_id") and event["session_id"] != sid:
                 sid = event["session_id"]
                 on_session and on_session(sid)
