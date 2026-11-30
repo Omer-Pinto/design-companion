@@ -93,6 +93,17 @@ def test_hidden_change_is_a_fault(design):
     assert "d1 changed" in call.calls[1]["prompt"] and design.read_faults("map", 2)
 
 
+def test_a_map_round_without_its_list_of_changes_goes_back(design):
+    assert go(design, hand_in_caller(zones_map(1))) == 1 and design.read_faults("zones", 1) == []  # a zones round needs no list
+    design.update_state(step="map")
+    design.write_round("map", zones_map(1, phase="design"))  # stored before the list existed: it still loads for the comparison
+    listed = zones_map(2, phase="design", report={"summary": "s", "points": [{"text": "Nothing changed."}]})
+    call = hand_in_caller(zones_map(2, phase="design"), listed)
+    assert go(design, call, "map") == 2 and len(call.calls) == 2
+    assert "- report.points: the list of the round's changes is empty" in call.calls[1]["prompt"]
+    assert design.read_faults("map", 2) == []
+
+
 def two_agents(plans, verdicts, on_review=None):
     """The seam for the tasks step: the builder writes the next plan, the reviewer the next verdict (a str is written as it is)."""
     calls, plans, verdicts = [], list(plans), list(verdicts)
@@ -609,3 +620,41 @@ def test_failed_first_map_round_is_still_a_first_round_and_keeps_the_first_notes
     go(design, ok, step="map")
     v = dict(fields(ok.calls[0]["prompt"]))
     assert (v["Skill"].split(":")[-1], v["Last round"], v["Review"]) == ("map-start", "none", str(notes))
+
+
+def talking(base, *said):
+    """A worker that also says these lines on the stream."""
+    def call(*a, on_stream=None, **kw):
+        on_stream(list(said))
+        return base(*a, **kw)
+    return call
+
+
+def test_the_stream_file_holds_the_running_round_and_starts_over_with_the_next(design):
+    go(design, talking(hand_in_caller(zones_map(1)), "> Read: a.py", "  | 1"))
+    s = design.read_stream()
+    assert s["lines"][1:] == ["> Read: a.py", "  | 1"] and s["start"].startswith("Zones round 1, started 20")
+    go(design, talking(hand_in_caller(zones_map(2)), "second"))
+    assert design.read_stream()["lines"][1:] == ["second"] and design.read_stream()["start"].startswith("Zones round 2, started 20")
+
+
+def test_every_line_of_the_stream_names_the_agent_in_the_task_breakdown(design):
+    tasks_design(design)
+    go(design, talking(two_agents([{"p": 1}], [verdict("good")]), "> Read: a.py", "  | 1"), "tasks")
+    assert design.read_stream()["lines"][1:] == ["Builder: > Read: a.py", "Builder:   | 1", "Reviewer: > Read: a.py", "Reviewer:   | 1"]
+
+
+def test_a_stream_that_cannot_be_written_does_not_fail_the_round(design):
+    (design.dir / "stream.log").mkdir()
+    assert go(design, talking(hand_in_caller(zones_map(1)), "lost")) == 1 and design.state()["steps"]["zones"]["status"] == "idle"
+
+
+def test_after_a_restart_the_stream_keeps_its_lines_and_says_the_rest_is_not_shown(design, monkeypatch):
+    p = design.dir.parents[1]
+    design.stream(["Zones round 1, started t", "> Read: a.py"], new=True)
+    rounds._set(design, "zones", status="running", pid=999999, session_id="s1")
+    alive = iter([True])  # the worker lives on at the first look, then ends with nothing handed in
+    monkeypatch.setattr(runner, "is_alive", lambda pid: next(alive, False))
+    assert rounds.recover(p, plugin=TEST_PLUGIN, call=talking(hand_in_caller(zones_map(1)), "again")) == {"d/zones": "reran"}
+    assert design.read_stream()["lines"] == ["Zones round 1, started t", "> Read: a.py", "The server was restarted: the rest of this round cannot be shown.",
+                                             "The server was restarted: the round runs again.", "again"]

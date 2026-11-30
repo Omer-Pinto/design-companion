@@ -4,6 +4,7 @@ Called through the server's web address, as the pages call it.
 """
 import os
 from pathlib import Path
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -135,3 +136,14 @@ def test_the_real_server_browses_the_same_way(tmp_path):
     (tmp_path / "one").mkdir()
     got = TestClient(real()).get("/api/browse", params={"path": str(tmp_path)}).json()
     assert [e["name"] for e in got["entries"]] == ["one"]
+
+
+def test_the_skeleton_stream_grows_while_its_round_runs_and_starts_over_with_the_next(client):
+    at = "/api/designs/zones-sample"
+    assert client.get(f"{at}/stream?project=/tmp").json() == {"start": None, "lines": [], "count": 0}
+    client.post(f"{at}/steps/zones/run?project=/tmp")
+    first = client.get(f"{at}/stream?project=/tmp").json()
+    assert first["start"].startswith("Zones round 2, started ") and first["lines"][0] == first["start"]
+    time.sleep(0.3)
+    more = client.get(f"{at}/stream?project=/tmp&after={first['count']}").json()
+    assert more["count"] > first["count"] and len(more["lines"]) == more["count"] - first["count"] and more["start"] == first["start"]

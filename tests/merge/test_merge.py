@@ -145,12 +145,12 @@ def test_zones_phase_delete_edit_add():
 
 def test_settings_round_and_per_round_fields_are_renewed():
     last = Map.model_validate(make([dec("x", from_agents={"change": "new", "change_note": "n", "reply": "r"})],
-                                   report=report(added=["x"])))
+                                   report=report(added=["x"]) | {"points": [{"text": "Added x.", "sub": ["Because."]}]}))
     new, _ = merge(last, reply(settings={"agent_runway": 5, "max_new_per_round": 2},
                                restored_from={"round": 1, "note": "back"}))
     assert new["settings"] == {"agent_runway": 5, "max_new_per_round": 2, "expand_zones": None}
     assert new["restored_from"] is None
-    assert new["report"] == {"summary": "", "progress": None, "zones": []}
+    assert new["report"] == {"summary": "", "progress": None, "points": [], "zones": []}  # the last round's list is not carried
     assert by_id(new, "x")["from_agents"] == {"change": None, "change_note": "", "reply": ""}
     ok(new, last)
 

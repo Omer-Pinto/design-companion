@@ -119,6 +119,13 @@ class Log(BaseModel):
     lines: list[LogLine]  # oldest first
 
 
+class Stream(BaseModel):
+    """The session of the running round as the server saw it (or of the last round, until the next starts)."""
+    start: str | None  # the round's own first line; another value is another round: the page starts over
+    lines: list[str]  # the lines after `?after=`, the newest 2000 of them at most
+    count: int  # how many lines there are: the `after` of the next call
+
+
 D = "/api/designs/{design}"
 S = D + "/steps/{step}"
 
@@ -132,6 +139,7 @@ ROUTES: list[tuple[str, str, type | None, type, str]] = [
     ("PUT", D + "/mode", ModeChoice, DesignState, "pick the running mode"),
     ("GET", D + "/status", None, LiveStatus, "live status, polled"),
     ("GET", D + "/log", None, Log, "the design's log, oldest first"),
+    ("GET", D + "/stream", None, Stream, "the agent working, line by line: ?after=<count> answers only what is new"),
     ("GET", S + "/rounds/{n}", None, Round, "one round as it arrived"),
     ("POST", S + "/rounds/{n}/restore", Restore, Round, "bring an old round back as the latest"),
     ("GET", S + "/changes", None, dict, "the human's current changes (ChangesJson)"),

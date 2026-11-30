@@ -18,7 +18,7 @@ from design_companion import rounds
 from design_companion.store import STEPS, Design, StoreError, list_designs, results
 
 from .contract import (DesignList, DesignState, DesignSummary, LiveStatus, Log, ModeChoice, NewDesign, ProjectInfo,
-                       Restore, Round, Step, StepResult, StepState)
+                       Restore, Round, Step, StepResult, StepState, Stream)
 from .skeleton import _check_contract, browse
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -179,6 +179,10 @@ def create_app(**run_kw) -> FastAPI:
     @app.get("/api/designs/{design}/log")
     def get_log(d: Design = Depends(design_of)) -> Log:
         return Log(lines=d.read_log())
+
+    @app.get("/api/designs/{design}/stream")
+    def get_stream(after: int = 0, d: Design = Depends(design_of)) -> Stream:
+        return Stream(**d.read_stream(after))
 
     @app.get("/api/designs/{design}/steps/{step}/rounds/{n}")
     def get_round(step: Step, n: int, d: Design = Depends(design_of)) -> Round:

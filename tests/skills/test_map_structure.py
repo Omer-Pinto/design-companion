@@ -54,3 +54,11 @@ def test_skill_names_every_open_work_key_and_command():
         assert f"`{key}`" in text
     assert "api-bad-rows" in [x["id"] for x in work["dangling_links"]]  # the example's link stays and is listed
     assert json.loads(json.dumps(work))
+
+
+def test_a_design_map_without_its_list_of_changes_prints_the_line_the_skill_shows(tmp_path):
+    m = json.loads((EXAMPLES / "valid-map.json").read_text())
+    m["report"]["points"] = []
+    (tmp_path / "bare.json").write_text(json.dumps(m))
+    code, lines = check(tmp_path / "bare.json")
+    assert code == 1 and len(lines) == 1 and f"`{lines[0]}`" in (SKILL / "SKILL.md").read_text()

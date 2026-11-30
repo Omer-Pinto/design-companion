@@ -174,6 +174,7 @@ function strip() {
   const word = cur === "tasks" && state.steps.tasks.rounds.length ? "Send back for fixes" : "Run Round";
   if (!look && (cur === "zones" || cur === "tasks" || !goodMap || again)) row.append(h("button", { id: "run", disabled: busy ? "" : null, text: word, onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/run`); } }));
   if (!look && working && goodMap) row.append(h("button", { id: "accept", class: "go", disabled: blocked ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
+  if (status.state === "idle" && i > 0) row.append(glimpseBtn()); // no running row to hold it: the last round stays readable from here
   row.append(h("a", { id: "help", href: "/help", target: "_blank", text: "Help", title: "The map, explained" }));
   const ids = ["zones", "map", "tasks"].map((s) => [s, state.steps[s]]);
   const wasOpen = $("log-box")?.open;
@@ -183,6 +184,7 @@ function strip() {
   const panel = h("div", { id: "log", hidden: wasOpen ? null : "" });
   row.append(h("details", { id: "log-box", class: "pop", open: wasOpen ? "" : null, ontoggle: (e) => (panel.hidden = !e.target.open) }, h("summary", { text: "Log" })), h("span", { id: "log-last", class: "muted" }));
   el.replaceChildren(row, panel);
+  drawChanges();
   if (look) el.append(h("div", { id: "looking", class: "row" }, h("span", { text: `You are looking at ${label(look)}, a step already passed. Nothing can be changed here.` }),
     h("button", { id: "look-back", class: "go", "data-step": cur, text: `Return to ${label(cur)}`, onclick: see })));
   drawLog();
@@ -202,6 +204,31 @@ function drawLog() {
   box.replaceChildren(...(newest.length ? newest.map((l) => h("div", {}, h("span", { class: "muted", text: `${clock(l.at)}  ` }), said(l))) : [h("span", { class: "muted", text: "Nothing yet." })]));
   last.textContent = newest.length ? `${clock(newest[0].at)}  ${said(newest[0])}` : "";
   last.title = last.textContent;
+}
+
+// ---------- what the round changed ----------
+// The agent's list of the latest good map round, behind a button of the bar. Like the log it opens inside the bar and
+// pushes the page down; unlike it, it stays open while he works on the map, so he can read a point and go look.
+let mapRound = null, changesOpen = false; // mapRound: the latest good map round, or null
+const readKey = `read:${project}:${design}`; // the last round whose list he opened, kept by the browser
+const readRound = () => { try { return +localStorage.getItem(readKey); } catch { return 0; } };
+const markRead = (n) => { try { localStorage.setItem(readKey, n); } catch {} };
+async function latestMap() {
+  for (const i of [...state.steps.map.rounds].reverse()) { const r = await call("GET", `${D}/steps/map/rounds/${i}`); if (!r.failed) return r.content; }
+  return null;
+}
+function drawChanges() {
+  const points = mapRound?.report?.points || [], n = mapRound?.round;
+  if ((look || state.step) !== "map" || !points.length) return; // a round from before the list has no button
+  if (changesOpen) markRead(n);
+  const panel = h("div", { id: "changes", hidden: changesOpen ? null : "" }, h("ul", {}, points.map((p) =>
+    h("li", { text: p.text }, p.sub?.length ? h("ul", {}, p.sub.map((s) => h("li", { text: s }))) : null))));
+  const box = h("details", { id: "changes-box", class: readRound() === n ? null : "unread", open: changesOpen ? "" : null, ontoggle: (e) => {
+    panel.hidden = !(changesOpen = e.target.open);
+    if (changesOpen) { markRead(n); e.target.classList.remove("unread"); }
+  } }, h("summary", { text: `Round ${n}: what changed` }));
+  $("sessions-box").before(box);
+  $("log").before(panel);
 }
 
 // The task breakdown's lines of one run: from the last "round N started" or "round N run again" (the reviewer's own "started" lines do not count).
@@ -229,7 +256,41 @@ function running() {
   } else if (s.state === "failed") {
     box.append(h("b", { class: "bad", text: "The round failed:" }), h("ul", { id: "faults", style: "margin:0" }, s.faults.map((f) => h("li", { text: f }))), h("span", { id: "why-off", class: "muted", text: "Nothing can be changed until the round runs again. Only Run Round works." }));
   } else box.append(h("b", { class: "muted", text: "Stopped. Run Round to continue." }));
+  box.append(glimpseBtn());
   return box;
+}
+
+// ---------- the agent working ----------
+// The session of the running round (or of the last one) as the server saw it, like a terminal to read.
+// The panel is under the bar, outside it, so a redraw of the bar leaves its lines and its scroll alone.
+const KEEP = 2000; // lines kept on the page: a long round must not freeze it
+let glOpen = false, gl = { start: null, n: 0 };
+try { glOpen = localStorage["dc-glimpse"] === "1"; } catch {}
+function glimpseBtn() {
+  return h("button", { id: "glimpse-btn", text: glOpen ? "Hide the agent working" : "Show the agent working", onclick: (e) => {
+    glOpen = !glOpen;
+    try { localStorage["dc-glimpse"] = glOpen ? "1" : ""; } catch {}
+    e.target.textContent = glOpen ? "Hide the agent working" : "Show the agent working";
+    glimpse().catch(() => {});
+  } });
+}
+const glKind = (l) => { const m = /^(?:\w+: )?(?: {4})?(?:(>)|  ([|!])) /.exec(l); return m ? { ">": "tool", "|": "out", "!": "bad" }[m[1] || m[2]] : null; }; // the marks of runner.stream_lines
+async function glimpse() {
+  const box = $("glimpse"), at = gl.n, was = box.hidden;
+  box.hidden = !glOpen || state?.step === "mode"; // no round can have run on the mode step, and no button there would close it
+  if (box.hidden) return;
+  const r = await call("GET", `${D}/stream?after=${at}`);
+  if (at !== gl.n || box.hidden) return; // another look answered first
+  if (r.start !== gl.start) { // another round's lines: start over, from its first line
+    box.replaceChildren();
+    gl = { start: r.start, n: 0 };
+    if (at) return glimpse();
+  }
+  const follow = was || box.scrollHeight - box.scrollTop - box.clientHeight < 30; // he scrolled up to read: stay there; just shown: the newest line
+  box.append(...r.lines.map((l) => h("div", { class: glKind(l), text: l || "\u00a0" })));
+  gl.n = r.count;
+  while (box.childElementCount > KEEP) box.firstChild.remove();
+  if (follow) box.scrollTop = box.scrollHeight;
 }
 
 // Sessions stays shut unless clicked; any click elsewhere, leaving it, or focus going to the map iframe closes it.
@@ -398,11 +459,6 @@ async function render() {
   if (!view.parentNode) main.append(view);
 }
 
-async function hasGoodMap() {
-  for (const i of [...state.steps.map.rounds].reverse()) if (!(await call("GET", `${D}/steps/map/rounds/${i}`)).failed) return true;
-  return false;
-}
-
 async function refresh(force) {
   status = await call("GET", `${D}/status`);
   logLines = await fetch(`/api${D}/log?project=${enc(project)}`).then((r) => (r.ok ? r.json() : { lines: logLines })).then((j) => j.lines).catch(() => logLines);
@@ -412,7 +468,8 @@ async function refresh(force) {
     seen = sig;
     try {
       state = await call("GET", `${D}/state`);
-      goodMap = state.step !== "map" || await hasGoodMap();
+      mapRound = await latestMap();
+      goodMap = state.step !== "map" || !!mapRound;
       if (look && ORDER.indexOf(look) >= ORDER.indexOf(state.step)) look = null; // the step looked at is no longer a passed one
       strip();
       if (!look) await render(); // the screen he is looking at stays as it is
@@ -423,6 +480,7 @@ async function refresh(force) {
     $("live").textContent = status.live_line || "";
   }
   drawNow();
+  glimpse().catch(() => {});
 }
 
 if (!design) first();
