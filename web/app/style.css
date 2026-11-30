@@ -33,6 +33,10 @@ code { font-family: ui-monospace, Menlo, monospace; background: #1a2040; padding
 .stack > * { margin-bottom: 10px; }
 .box { max-width: 60em; }
 #running { padding: 3px 0 2px; }
+#glimpse { flex: none; height: 32vh; overflow: auto; padding: 6px 10px; background: #060814; border-bottom: 1px solid var(--line); font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+#glimpse .tool { color: var(--gold); }
+#glimpse .out { color: var(--muted); }
+#glimpse:empty::before { content: "No round has run yet."; color: var(--muted); }
 #sessions { position: absolute; right: 10px; top: 100%; background: var(--bar); border: 1px solid var(--line); padding: 6px 10px; z-index: 5; }
 #log { max-height: 30vh; overflow: auto; font-size: 13px; padding: 6px 0 2px; }
 #log div { white-space: nowrap; }

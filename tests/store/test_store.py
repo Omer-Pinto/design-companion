@@ -135,3 +135,22 @@ def test_half_made_design_can_be_created_again(tmp_path):
     (tmp_path / store.DESIGN_DIR / "a" / "zones").mkdir(parents=True)
     d = Design.create(tmp_path, "a", "A", "i")
     assert d.state()["title"] == "A"
+
+
+def test_the_stream_grows_starts_over_and_never_raises(tmp_path):
+    d = Design.create(tmp_path, "d", "D", "idea")
+    assert d.read_stream() == {"start": None, "lines": [], "count": 0}
+    d.stream(["Zones round 1, started t1"], new=True)
+    d.stream(["one", "two\nhalves"])
+    assert d.read_stream() == {"start": "Zones round 1, started t1", "lines": ["Zones round 1, started t1", "one", "two halves"], "count": 3}
+    assert d.read_stream(2)["lines"] == ["two halves"] and d.read_stream(3)["lines"] == [] and d.read_stream(99)["count"] == 3
+    with open(d.dir / "stream.log", "a") as f:
+        f.write("half a li")  # the writer is in the middle of a line
+    assert d.read_stream(3) == {"start": "Zones round 1, started t1", "lines": [], "count": 3}
+    d.stream(["Zones round 2, started t2"], new=True)
+    assert d.read_stream() == {"start": "Zones round 2, started t2", "lines": ["Zones round 2, started t2"], "count": 1}
+    d.stream([str(i) for i in range(50)])
+    assert d.read_stream(0, cap=10) == {"start": "Zones round 2, started t2", "lines": [str(i) for i in range(40, 50)], "count": 51}
+    (d.dir / "stream.log").unlink()
+    (d.dir / "stream.log").mkdir()  # it cannot be written
+    d.stream(["lost"])

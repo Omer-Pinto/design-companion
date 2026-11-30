@@ -242,6 +242,7 @@ def _run(d: Design, step: str, *, plugin: Path, model: str, extra: str, notes: t
         session = _get(d, step, key)
         go = lambda sid: call(d.dir.parents[1], text, session_id=sid, model=model, on_start=started, plugin=plugin,
                               on_line=on_line and (lambda line: on_line(who + line)),
+                              on_stream=lambda lines: d.stream([who + l for l in lines]),
                               on_session=lambda new: _set(d, step, **{key: new}))  # the page shows it while the round runs
         result = go(session)
         if session and result.is_error and "No conversation found" in (result.result or "") and not _get(d, step, "stop_requested"):
@@ -341,6 +342,7 @@ def run_round(project: Path, design_id: str, step: str, *, plugin: Path = runner
              faults=[], stop_requested=False, error=None, recovered=_cut_off)
     if not _cut_off:  # recovery says it in its own words
         d.log(step, f"{_label(d, step)} {'run again' if again else 'started'}")
+        d.stream([f"{_label(d, step)}, started {_get(d, step, 'started_at')}"], new=True)
     notes = ("You were cut off in the middle of this round. Do the round again from the Last round and the Review.",) if _cut_off else ()
     try:
         mine = step_rounds(d, step)
@@ -419,6 +421,8 @@ def recover(project: Path, **run_kw) -> dict[str, str]:
                     pick(how, label=f"{NAMES[step]} round {max(d.rounds(step))}")  # it is stored now
                 else:
                     waited = bool(st["pid"]) and runner.is_alive(st["pid"])
+                    if waited:  # the process is waited for, but its stream went to the server that died
+                        d.stream(["The server was restarted: the rest of this round cannot be shown."])
                     while waited and runner.is_alive(st["pid"]):
                         time.sleep(1)
                     if waited and _serve(d, step):
@@ -431,6 +435,7 @@ def recover(project: Path, **run_kw) -> dict[str, str]:
                     else:
                         how = "reran"
                         pick("run again")
+                        d.stream(["The server was restarted: the round runs again."])
                         _set(d, step, status="idle")  # run_round refuses a running step
                         run_round(project, design_id, step, _cut_off=True, **run_kw)
             except Exception as e:  # one design's failure must not stop the others

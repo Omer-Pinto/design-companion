@@ -2,6 +2,8 @@
 
 Called through the server's web address, as the pages call it.
 """
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -93,3 +95,14 @@ def test_the_map_page_loads_from_the_server(client):
     for name in ("data.js", "rounds.js", "why-small.js", "data-large.js", "sky.js"):
         assert client.get(f"/map/{name}").status_code == 200
     assert client.get("/", follow_redirects=False).headers["location"] == "/map/"
+
+
+def test_the_skeleton_stream_grows_while_its_round_runs_and_starts_over_with_the_next(client):
+    at = "/api/designs/zones-sample"
+    assert client.get(f"{at}/stream?project=/tmp").json() == {"start": None, "lines": [], "count": 0}
+    client.post(f"{at}/steps/zones/run?project=/tmp")
+    first = client.get(f"{at}/stream?project=/tmp").json()
+    assert first["start"].startswith("Zones round 2, started ") and first["lines"][0] == first["start"]
+    time.sleep(0.3)
+    more = client.get(f"{at}/stream?project=/tmp&after={first['count']}").json()
+    assert more["count"] > first["count"] and len(more["lines"]) == more["count"] - first["count"] and more["start"] == first["start"]

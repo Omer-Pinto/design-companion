@@ -3,6 +3,7 @@
 <project>/.design-companion/<design-id>/
     idea.txt            the idea, as typed
     log.jsonl           the design's log, one JSON line per event
+    stream.log          the running round's session as the server saw it (or the last round's), one shown line per line
     state.json          title, mode, current step, and per step: session, status, faults, process
     analysis.json       the saved code analysis
     zones/ map/ tasks/  one folder per step:
@@ -13,6 +14,7 @@
 Every write is all-or-nothing: temp file in the same folder, then an atomic rename.
 Task breakdown rounds are plain JSON, never the Map class. One writer at a time is assumed (the server).
 """
+import contextlib
 import json
 import os
 import re
@@ -194,6 +196,21 @@ class Design:
             return [json.loads(l) for l in (self.dir / "log.jsonl").read_text().splitlines() if l.strip()]
         except FileNotFoundError:
             return []
+
+    # the session of the running round, for the page's "agent working" panel (F12); the run thread is the only writer
+    def stream(self, lines: list[str], new: bool = False) -> None:
+        """Append shown lines (`new`: a round starts, the file starts over). Never raises: a full disk must not fail the round."""
+        with contextlib.suppress(OSError, ValueError), open(self.dir / "stream.log", "w" if new else "a") as f:
+            f.write("".join(l.replace("\n", " ") + "\n" for l in lines))
+
+    def read_stream(self, after: int = 0, cap: int = 2000) -> dict:
+        """The lines after line `after`, the newest `cap` of them at most. `start` is the round's own first line: it tells one round from the next.
+        shortcut: the whole file is read on every look; fine up to a few MB, read from a byte offset if rounds grow past that."""
+        try:
+            lines = (self.dir / "stream.log").read_text(errors="replace").split("\n")[:-1]  # a line still being written does not count
+        except FileNotFoundError:
+            lines = []
+        return {"start": lines[0] if lines else None, "lines": lines[max(after, 0):][-cap:], "count": len(lines)}
 
     # code analysis
     def save_analysis(self, analysis: dict) -> None:
