@@ -601,8 +601,16 @@ def test_the_first_map_shows_by_itself_when_one_call_fails_as_the_round_arrives(
     open_design(page, server_url, "map-first")
     page.click("#run")
     page.wait_for_selector("#running #stop")
-    failed = []
-    page.route("**/designs/map-first/state*", lambda route: route.continue_() if failed else (failed.append(1), route.abort())[1])
+    arrived, failed = [], []
+
+    def status(route):
+        body = route.fetch().json()
+        if body["state"] == "idle" and body["latest_round"]["map"] == 1:
+            arrived.append(1)
+        route.fulfill(json=body)
+    page.route("**/designs/map-first/status*", status)
+    # only the call made once the status says the round arrived: an earlier one (the session naming itself) must not use it up
+    page.route("**/designs/map-first/state*", lambda route: route.continue_() if failed or not arrived else (failed.append(1), route.abort())[1])
     page.wait_for_selector("iframe#map", timeout=10000)  # the next look draws what the failed one could not
     assert failed and page.locator("#running").count() == 0
 
@@ -690,9 +698,10 @@ def test_looking_at_an_earlier_step_in_the_middle_of_a_round_changes_nothing(pag
     api_post(server_url, "/designs/team-invitations/steps/map/run")
     page.wait_for_selector("#running #stop")
     seen = calls(page)
+    page.frame(url=re.compile("/map/")).evaluate("window.mine = 1")
     page.click("#strip a[data-step=zones]")
     page.wait_for_selector("#main tr[data-zone]")
-    assert page.locator("#main tr[data-zone]").count() == 5 and page.locator("iframe#map").count() == 0
+    assert page.locator("#main tr[data-zone]").count() == 5 and page.locator("iframe#map").is_hidden()
     assert page.locator("#main button, #main input, #main textarea").count() == 0  # the table without its controls
     said = page.inner_text("#looking")
     assert "Zones" in said and "Nothing can be changed here" in said and page.inner_text("#look-back") == "Return to Design map"
@@ -715,6 +724,8 @@ def test_looking_at_an_earlier_step_in_the_middle_of_a_round_changes_nothing(pag
     page.click("#look-back")
     page.wait_for_selector("iframe#map")
     assert page.locator("#looking").count() == 0 and page.inner_text("#accept") == "Accept map"
+    assert page.frame(url=re.compile("/map/")).evaluate("window.mine") == 1  # the same map, not loaded again: his place on it is kept
+    assert page.locator("iframe#map").bounding_box()["height"] > 800 and page.locator("#main > *").count() == 1
     assert seen == []
     after = api(server_url, "/designs/team-invitations/state")
     assert after["step"] == before["step"] == "map" and after["steps"]["zones"] == before["steps"]["zones"]
@@ -743,6 +754,9 @@ def test_looking_at_the_map_and_the_task_breakdown_after_they_were_accepted(page
     assert "Design map" in page.inner_text("#looking") and page.inner_text("#look-back") == "Return to Done"
     page.wait_for_timeout(1500)
     assert frame.locator("[data-mark]:not([disabled])").count() == 0  # the map's own read-only state
+    assert frame.locator("#save").is_disabled()  # nothing to send from here
+    frame.locator("#rounds .stop[data-round='1']").click()
+    assert frame.locator("#old [data-act=ask]").is_disabled()  # and no round to bring back
     page.click("#strip a[data-step=tasks]")
     page.wait_for_selector("#verdict")
     assert page.locator("#plan-link").count() == 1
@@ -751,3 +765,38 @@ def test_looking_at_the_map_and_the_task_breakdown_after_they_were_accepted(page
     page.wait_for_selector("a.result")
     assert page.locator("#looking").count() == 0 and page.locator("#back").count() == 1
     assert seen == [] and api(server_url, "/designs/done-sample/state")["step"] == "done"
+
+
+def test_a_map_looked_at_is_loaded_again_when_its_step_is_reopened_elsewhere(page, server_url):
+    open_design(page, server_url, "tasks-good")
+    page.click("#strip a[data-step=map]")
+    frame = page.frame_locator("#map")
+    frame.locator("#ttl").wait_for()
+    page.wait_for_timeout(1200)
+    assert frame.locator("#save").is_disabled()
+    api_post(server_url, "/designs/tasks-good/steps/map/reopen")  # Back, in another tab
+    page.wait_for_selector("#accept:has-text('Accept map')")
+    assert page.locator("#looking").count() == 0
+    frame.locator("#save:not([disabled])").wait_for()  # the map he can work on, not the read-only one left under the bar
+    assert "the map was accepted" not in frame.locator("#draft").inner_text()
+
+
+def test_a_save_or_a_click_that_does_not_reach_the_server_says_so(page, server_url):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(e))
+    open_design(page, server_url, "zones-sample")
+    page.route("**/designs/zones-sample/steps/zones/run*", lambda route: route.abort())
+    page.click("#run")
+    page.wait_for_selector("#toast:has-text('The server was not reached')")
+    page.route("**/designs/zones-sample/steps/zones/changes*", lambda route: None if route.request.method == "PUT" else route.continue_())  # never answered
+    page.fill("#comments", "do not lose me")
+    page.locator("#comments").blur()
+    page.wait_for_selector("#toast:has-text('did not answer in 10 seconds')", timeout=15000)
+    assert errors == [] and page.input_value("#comments") == "do not lose me"
+
+
+def test_the_page_follows_even_when_its_first_look_fails(page, server_url):
+    failed = []
+    page.route("**/designs/zones-sample/status*", lambda route: route.continue_() if failed else (failed.append(1), route.abort())[1])
+    page.goto(f"{server_url}/app/?project={quote(PROJECT, safe='')}&design=zones-sample")
+    page.wait_for_selector("tr[data-zone]")

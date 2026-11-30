@@ -263,6 +263,11 @@ def test_marking_is_off_and_says_why_when_the_map_was_accepted(page, server_url,
     assert page.locator("[data-mark]:not([disabled])").count() == 0
     assert page.locator("#slack .pips button:not([disabled])").count() == 0
     assert "the map was accepted" in page.inner_text("#draft")
+    # nothing can be sent and no round brought back: neither control is offered
+    assert page.is_disabled("#save")
+    page.click("#rounds .stop[data-round='1']")
+    assert page.is_disabled("#old [data-act=ask]") and page.is_disabled("#save")
+    assert page.locator("#old [data-act=now]").is_enabled()
 
 
 def test_a_failed_round_is_shown_with_its_faults(page, server_url):

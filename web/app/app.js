@@ -15,7 +15,10 @@ const enc = encodeURIComponent;
 const patience = () => AbortSignal.timeout(10000); // a call that never answers would stop the page from following the round
 async function call(method, path, body) {
   const url = `/api${path}${path.includes("?") ? "&" : "?"}project=${enc(project || "")}`;
-  const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, signal: patience() });
+  const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, signal: patience() }).catch((e) => {
+    if (method !== "GET") toast(e.name === "TimeoutError" ? "The server did not answer in 10 seconds: it was not done." : `The server was not reached: ${e.message}`); // a save or a click must not fail unseen
+    throw e;
+  });
   const data = await r.json();
   if (!r.ok) { toast(data.error || r.statusText); throw new Error(data.error); }
   return data;
@@ -169,7 +172,7 @@ document.addEventListener("click", closeSessions);
 window.addEventListener("blur", () => closeSessions());
 document.addEventListener("mouseleave", () => closeSessions());
 
-async function act(method, path, body) { await call(method, path, body); await refresh(true); }
+async function act(method, path, body) { await call(method, path, body).catch(() => {}); await refresh(true).catch(() => {}); } // call said why on a toast; the bar is drawn again either way
 
 // ---------- screens ----------
 const idea = () => h("div", { class: "box stack" }, h("h2", { text: "Idea" }), h("p", { style: "white-space:pre-wrap", text: state.feature }));
@@ -303,13 +306,18 @@ function done() {
 // ---------- the loop ----------
 async function render() {
   const main = $("main"), cur = look || state.step;
-  main.className = cur === "map" && goodMap ? "full" : "";
-  if (cur === "map" && goodMap && $("map")) return; // never reload the map under the human's hands
+  // The map as loaded on this step stays, hidden under an earlier step's screen: it is never reloaded under the human's hands.
+  const kept = () => ($("map")?.dataset.at === state.step ? $("map") : null);
   let view;
   if (cur === "map" && !goodMap) view = h("div", { id: "no-map", class: "box stack" }, h("h2", { text: "Design map" }), h("p", { class: "muted", text: "No map yet. Run Round starts the first round of the map: the code is analysed first, so it takes longer than the others." }));
-  else if (cur === "map") view = h("iframe", { id: "map", src: `/map/?project=${enc(project)}&design=${enc(design)}` });
+  else if (cur === "map") view = kept() || h("iframe", { id: "map", "data-at": state.step, src: `/map/?project=${enc(project)}&design=${enc(design)}` });
   else view = await { idea, mode, zones, tasks, done }[cur]();
-  if (cur === (look || state.step)) main.replaceChildren(view); // he may have gone to another step while this one loaded
+  if (cur !== (look || state.step)) return; // he may have gone to another step while this one loaded
+  const map = kept();
+  main.className = cur === "map" && goodMap ? "full" : "";
+  [...main.children].forEach((c) => c === map || c === view || c.remove());
+  if (map) map.style.display = map === view ? "" : "none";
+  if (!view.parentNode) main.append(view);
 }
 
 async function hasGoodMap() {
@@ -341,7 +349,7 @@ async function refresh(force) {
 
 if (!design) first();
 else {
-  refresh(true).then(function tick() { refresh(false).catch(() => {}).then(() => setTimeout(tick, 1000)); });
+  refresh(true).catch(() => {}).then(function tick() { refresh(false).catch(() => {}).then(() => setTimeout(tick, 1000)); });
   // a tab in the background has its timers slowed down: on coming back, look at once
   document.addEventListener("visibilitychange", () => document.hidden || refresh(false).catch(() => {}));
 }
