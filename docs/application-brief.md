@@ -11,9 +11,9 @@ Last updated 2026-11-30. This is the decision document of the application that r
 
 | # | Step | What the human does there |
 |---|---|---|
-| 1 | Idea | Writes the feature to design and picks the folder the workers work in. |
+| 1 | Idea | Picks the folder the workers work in, by browsing the server's disk or by typing its path, and writes the feature to design. Coming back, he opens a folder he opened lately in one click and picks the design from the list. |
 | 2 | Running mode | Picks Basic (Claude Code agents) or Advanced (Dragonpit quorums). |
-| 3 | Zone selection | Sees the zones as a table (name, description), starting empty. Deletes, edits and adds zones, writes comments, presses Run Round, and at the end Accept Zones. |
+| 3 | Zone selection | Sees the zones as a table (name, description), starting empty, and beside it the zones of the latest round on the map: planets only, to look at. Deletes, edits and adds zones in the table, writes comments, presses Run Round, and at the end Accept Zones. |
 | 4 | Design map | Works on the map, round by round, as `docs/design-brief.md` says. At the end, Accept map. |
 | 5 | Task breakdown | Picks wave system or flat task list and presses Run Round. One agent writes the plan, a second agent reviews it, and the reviewer's fixes go back to the first; he sees each of these happen on the page. He then reads the reviewer's verdict, may read the whole plan, may send it back for fixes with a comment, and at the end presses Accept. |
 | 6 | Design done | Gets the results: the task breakdown page and the design map page. |
@@ -106,6 +106,7 @@ Last updated 2026-11-30. This is the decision document of the application that r
 | F24 | The website shows a log of the whole design, for every step, one line per event, each with its time: a round started, arrived, failed its checks and went back by itself, was shown as failed, was stopped, was run again, the server picked a round up after a restart, a step was accepted or reopened, and each step of the two agents of the task breakdown (D6). The log is a file in the design's folder, so it survives a restart. Owner, 2026-11-29. | ruled |
 | F25 | A step already passed can be looked at without reopening it (F11): its name in the top bar is a link, the idea and the running mode included. The screen is read-only, one line says which step is looked at with a button back to the current step, and nothing is sent that changes anything. It works in the middle of a round too: the running row and Stop stay. Owner, issue #3, 2026-11-30. | ruled |
 | F26 | The round's list of changes (C8 in `docs/design-brief.md`) shows in the top bar, behind a button named for the round ("Round 4: what changed"). It opens inside the bar like the Log and pushes the page down, with a scroll of its own; unlike the Log it stays open while the human works on the map. A round that arrives marks the button until he opens it once; it never opens by itself. It shows with the map only (the map step, or the map looked at from a later step); a round without a list has no button. There is no mock of it. Issue #2. | proposed |
+| F27 | The browser remembers the project folders opened lately and the folder its picker showed last, to offer them on the opening page. It is a convenience of that browser only: nothing about a design is kept there, and F13 holds. | proposed |
 
 Known about F2: a continued session gets back its whole conversation (messages, tool calls, results). Session files are kept 30 days by default. The server runs with no `ANTHROPIC_API_KEY` set, so the owner's login is used. Proven on real sessions: `scripts/proof_headless.md`.
 

@@ -4,6 +4,9 @@
 window.LIVE = (() => {
   const q = new URLSearchParams(location.search), design = q.get("design"), project = q.get("project") || "";
   const STEP = "/steps/map";
+  // The frame's zones screen shows one zones round here (?step=zones&round=N): planets only, looked at, nothing marked or sent.
+  const zones = q.get("step") === "zones" ? +q.get("round") : 0;
+  if (zones) document.documentElement.classList.add("zones-only");
   // The saved result page carries the accepted map in <script id="map-json">: every call is answered from it, nothing is sent anywhere.
   const frozenEl = document.getElementById("map-json"), frozen = !!frozenEl;
   const answer = path => {
@@ -34,6 +37,7 @@ window.LIVE = (() => {
   // A round running or failed on a later step is not the map's: the accepted map only says it was accepted.
   const own = st => (st.step === "map" ? st : { ...st, state: "idle", faults: [] });
   async function load() {
+    if (zones) return { rounds: prep([(await call("GET", `/steps/zones/rounds/${zones}`)).content]), status: { state: "idle", latest_round: {}, faults: [] }, off: "the zones are only shown here", changes: null };
     const [state, status] = await Promise.all([call("GET", "/state"), call("GET", "/status").then(own)]);
     const got = await Promise.all(state.steps.map.rounds.map(n => call("GET", `${STEP}/rounds/${n}`)));
     const rounds = got.filter(r => !r.failed).map(r => r.content);   // a failed round has no map to draw
@@ -43,6 +47,7 @@ window.LIVE = (() => {
   // saves go one after the other, so the last one made is the last one stored
   let chain = Promise.resolve();
   const save = body => (chain = chain.catch(() => {}).then(() => call("PUT", `${STEP}/changes`, body)));
-  return { on: !!design || frozen, frozen, load, save, status: () => call("GET", "/status").then(own), run: () => call("POST", `${STEP}/run`),
-    restore: (n, note) => call("POST", `${STEP}/rounds/${n}/restore`, { note }), settled: () => chain.catch(() => {}) };
+  const never = () => Promise.reject(new Error("the zones are only shown here"));
+  return { on: !!design || frozen, frozen: frozen || !!zones, load, save: zones ? never : save, status: () => call("GET", "/status").then(own), run: zones ? never : () => call("POST", `${STEP}/run`),
+    restore: zones ? never : (n, note) => call("POST", `${STEP}/rounds/${n}/restore`, { note }), settled: () => chain.catch(() => {}) };
 })();

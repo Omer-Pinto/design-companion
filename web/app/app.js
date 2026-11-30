@@ -24,12 +24,22 @@ async function call(method, path, body) {
   return data;
 }
 const D = `/designs/${enc(design || "")}`;
-function toast(msg) { const t = $("toast") || document.body.appendChild(h("div", { id: "toast", class: "bad", style: "position:fixed;bottom:8px;left:12px" })); t.textContent = msg; }
+const TOAST_MS = 7000; // long enough to read two lines; the x closes it sooner
+let toastTimer;
+function toast(msg) {
+  $("toast")?.remove(); clearTimeout(toastTimer);
+  const t = document.body.appendChild(h("div", { id: "toast", role: "alert" }, h("span", { text: msg }), h("button", { class: "x", "aria-label": "Dismiss", text: "×", onclick: () => t.remove() })));
+  toastTimer = setTimeout(() => { t.classList.add("gone"); setTimeout(() => t.remove(), 400); }, TOAST_MS);
+}
 
 let state, status, seen = "", logLines = [], shown = null; // shown: the session id the top bar was last drawn with
 let look = null; // the passed step being looked at ("idea" too); null: the current step
 let goodMap = true; // false only on the map step with no round that passed its checks
 let saving = Promise.resolve();
+// What he typed and has not saved yet (a comment before its blur, a new zone half written), kept across a redraw of the screen.
+// It belongs to one round of one step, and is dropped when a round starts: by then everything was saved and sent.
+let typed = {};
+const typedOn = (key) => (typed.key === key ? typed : (typed = { key }));
 const DEFAULT_SETTINGS = { agent_runway: 3 }; // the map's default runway, used when no round exists yet
 // While a round runs the server refuses edits, so the screen is read-only.
 const elapsed = (s) => s.started_at ? `${Math.max(0, Math.round((Date.now() - Date.parse(s.started_at)) / 1000))} s` : "";
@@ -37,29 +47,99 @@ const elapsed = (s) => s.started_at ? `${Math.max(0, Math.round((Date.now() - Da
 const lock = (box) => { if (status.state === "running" || status.state === "failed") box.querySelectorAll("input,textarea,button").forEach((e) => (e.disabled = true)); return box; };
 
 // ---------- first screen ----------
+const STEP_SAYS = { mode: "Choosing the running mode", zones: "Choosing the zones", map: "On the design map", tasks: "On the task breakdown", done: "Done" };
+// The folders opened lately are kept by this browser only: the server remembers nothing (F13).
+const stored = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const recent = () => [stored("dc-recent")].flat().filter((p) => typeof p === "string");
+const remember = (path) => store("dc-recent", [path, ...recent().filter((p) => p !== path)].slice(0, 6));
+const field = (label, input) => h("label", { class: "field" }, h("span", { class: "cap", text: label }), input);
+
 async function first() {
-  const main = $("main");
-  const folder = h("input", { id: "folder", value: project || "", placeholder: "/absolute/path/of/the/project" });
-  const out = h("div", { id: "found", class: "stack" });
-  const open = async (path) => {
-    out.replaceChildren();
-    const info = await fetch(`/api/project?path=${enc(path)}`).then((r) => r.json());
-    if (!info.exists) return out.append(h("p", { class: "bad", text: "That folder does not exist." }));
-    const list = await fetch(`/api/designs?project=${enc(path)}`).then((r) => r.json());
-    const name = h("input", { id: "name", placeholder: "Name" }), feature = h("textarea", { id: "feature", placeholder: "The feature, in a few lines" });
-    out.append(
-      h("h2", { text: "Designs in this project" }),
-      list.designs.length ? h("ul", {}, list.designs.map((d) => h("li", {}, h("a", { href: `?project=${enc(path)}&design=${enc(d.id)}`, text: d.title }), h("span", { class: "muted", text: `  (${d.step})` })))) : h("p", { class: "muted", text: "None yet." }),
-      h("h2", { text: "Start a new design" }), name, feature,
-      h("button", { id: "start", class: "go", text: "Start", onclick: async () => {
-        const r = await fetch(`/api/designs?project=${enc(path)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.value, feature: feature.value }) });
-        const d = await r.json();
-        if (!r.ok) return toast(d.error);
-        location.href = `?project=${enc(path)}&design=${enc(d.id)}`;
-      } }));
+  const folder = h("input", { id: "folder", value: project || "", placeholder: "/full/path/of/the/project", spellcheck: "false", autocomplete: "off", onkeydown: (e) => e.key === "Enter" && open(folder.value) });
+  const out = h("div", { id: "found" }), lately = h("div", { id: "recent" });
+  const page = h("div", { class: "first" },
+    h("div", { class: "hero" }, h("img", { class: "logo", src: "logo.svg", alt: "" }), h("h1", { text: "Design Companion" }),
+      h("p", { class: "tag", text: "Design a feature with a team of agents, round by round: from the idea to a task breakdown." })),
+    h("div", { class: "panel" }, h("label", { class: "cap", for: "folder", text: "The project's folder, on the machine that runs this site" }), h("div", { class: "line" }, folder,
+      h("button", { id: "pick", text: "Pick…", onclick: () => pick((path) => { folder.value = path; open(path); }) }),
+      h("button", { id: "open", class: "go", text: "Open", onclick: () => open(folder.value) })), lately),
+    out);
+  const offer = () => { // coming back is one click
+    const list = recent();
+    lately.replaceChildren(...(list.length ? [h("span", { class: "cap", text: "Opened lately" }), ...list.map((p) =>
+      h("button", { class: "recent", title: p, onclick: () => { folder.value = p; open(p); } }, h("b", { text: p.split("/").pop() || p }), h("span", { text: p })))] : []));
   };
-  main.append(h("div", { class: "box stack" }, h("h2", { text: "Open a project folder" }), h("div", {}, folder, " ", h("button", { id: "open", onclick: () => open(folder.value) , text: "Open" })), out));
+  let turn = 0; // Enter twice, or Open and then a recent row: only the last one asked for is drawn
+  const open = async (given) => {
+    const path = given.trim().replace(/(.)\/+$/, "$1"), mine = ++turn;
+    const say = (text) => { page.classList.remove("open"); offer(); out.replaceChildren(h("p", { class: "bad note", role: "alert", text })); };
+    const ask = (url) => fetch(url).then((r) => r.json()).catch(() => null); // null: no answer, or one that is not JSON
+    out.replaceChildren();
+    if (!path) return say("Type the full path of the folder, or pick it.");
+    const info = await ask(`/api/project?path=${enc(path)}`);
+    if (mine !== turn) return;
+    if (info?.exists === false) store("dc-recent", recent().filter((p) => p !== path)); // a folder that is gone is not offered again
+    if (!info?.exists) return say(info ? "That folder does not exist." : "The server did not answer. Try again.");
+    const list = await ask(`/api/designs?project=${enc(path)}`);
+    if (mine !== turn) return;
+    if (!list?.designs) return say(list?.error ? `The designs could not be listed: ${list.error}.` : "The server did not answer. Try again.");
+    page.classList.add("open"); remember(path); lately.replaceChildren();
+    history.replaceState(null, "", `?project=${enc(path)}`); // the address holds the project, so it can be kept as a bookmark
+    const at = (d) => ORDER.indexOf(d.step);
+    const name = h("input", { id: "name", placeholder: "A short name: Team invitations", maxlength: "80" }), feature = h("textarea", { id: "feature", placeholder: "What should it do? A few lines are enough: the agents read the code themselves." });
+    const err = h("p", { id: "start-err", class: "bad", role: "alert" });
+    out.append(
+      h("section", { class: "panel" }, h("h2", { text: "Designs in this project" }),
+        list.designs.length ? list.designs.map((d) => h("a", { class: "design", href: `?project=${enc(path)}&design=${enc(d.id)}` },
+          h("b", { text: d.title }),
+          h("span", { class: "dots", "aria-hidden": "true" }, ORDER.slice(0, -1).map((_, i) => h("i", { class: i < at(d) || d.step === "done" ? "past" : i === at(d) ? "now" : null }))),
+          h("span", { class: "says" }, d.running ? h("span", { class: "live", text: "A round is running" }) : null, d.step === "done" ? "Done" : `Step ${at(d) + 1} of ${ORDER.length - 1}: ${STEP_SAYS[d.step]}`)))
+          : h("p", { id: "no-designs", class: "muted", text: "No design here yet. Start the first one." })),
+      h("section", { class: "panel stack" }, h("h2", { text: "Start a new design" }), field("Name", name), field("The feature, in a few lines", feature), err,
+        h("button", { id: "start", class: "go", text: "Start", onclick: async () => {
+          err.textContent = "";
+          if (!name.value.trim()) { err.textContent = "Give the design a name."; return name.focus(); }
+          const r = await fetch(`/api/designs?project=${enc(path)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.value, feature: feature.value }) });
+          const d = await r.json();
+          if (!r.ok) return (err.textContent = `It was not started: ${d.error}.`);
+          location.href = `?project=${enc(path)}&design=${enc(d.id)}`;
+        } })));
+  };
+  $("main").append(page);
+  offer();
   if (project) open(project);
+}
+
+// The folder picker: a browser of the server's disk, folders only. Typing the path by hand still works.
+function pick(done) {
+  let cur = null, turn = 0;
+  const path = h("code", { id: "pick-path" }), note = h("p", { id: "pick-note", class: "bad", role: "alert" }), list = h("div", { id: "pick-list" });
+  const hidden = h("input", { type: "checkbox", id: "pick-hidden", onchange: () => draw() });
+  const dlg = document.body.appendChild(h("dialog", { id: "picker", "aria-labelledby": "pick-title", onclose: () => dlg.remove(), onclick: (e) => e.target === dlg && dlg.close() },
+    h("header", {}, h("h2", { id: "pick-title", text: "Pick the project's folder" }), h("button", { class: "x", "aria-label": "Close", text: "×", onclick: () => dlg.close() })),
+    path, note, list,
+    h("footer", {}, h("label", { class: "check" }, hidden, " show hidden folders"), h("button", { id: "pick-cancel", text: "Cancel", onclick: () => dlg.close() }),
+      h("button", { id: "choose", class: "go", autofocus: "", text: "Choose this folder", onclick: () => { if (cur) { dlg.close(); done(cur.path); } } }))));
+  const draw = () => {
+    const shown = cur.entries.filter((e) => hidden.checked || !e.name.startsWith("."));
+    path.textContent = cur.path;
+    list.replaceChildren(...[cur.parent != null ? h("button", { class: "up", text: ".. (up)", onclick: () => go(cur.parent) }) : null, ...shown.map((e) => h("button", { text: e.name, onclick: () => go(e.path) })),
+      shown.length ? null : h("p", { class: "muted", text: "this folder is empty" })].filter(Boolean));
+  };
+  const go = async (to) => {
+    const mine = ++turn; // two quick clicks: the answer of the first must not replace the second's
+    note.textContent = "";
+    if (!cur) list.replaceChildren(h("p", { class: "muted", text: "reading the folder" }));
+    const [ok, j] = await fetch(`/api/browse?path=${enc(to)}`).then(async (r) => [r.ok, await r.json()]).catch(() => [false, {}]);
+    if (mine !== turn) return;
+    if (ok) { cur = j; store("dc-folder", j.path); return draw(); }
+    if (!cur && to) return go(""); // the folder shown last time is gone: start from the home folder
+    if (!cur) list.replaceChildren();
+    note.textContent = `${to.split("/").pop() || "The folder"}: ${j.error || "the server did not answer"}`; // the dialog stays on the folder it showed
+  };
+  dlg.showModal();
+  go(stored("dc-folder") || "");
 }
 
 // ---------- strip ----------
@@ -86,7 +166,7 @@ function askBack(e) {
     : !n ? "Nothing is lost: this step has no round yet."
     : `The ${label(cur).toLowerCase()} will start again from the beginning: its ${n} round${n > 1 ? "s" : ""} will no longer be used.`;
   $("strip").append(h("div", { id: "back-box", class: "box" }, h("span", { text: first + says }), " ",
-    h("button", { id: "back-yes", text: "Go back", onclick: async () => { closeBack(); await act("POST", `${D}/steps/${before}/reopen`); } }),
+    h("button", { id: "back-yes", text: "Go back", onclick: async () => { closeBack(); typed = {}; await act("POST", `${D}/steps/${before}/reopen`); } }), // the step starts again: what was typed on it must not come back
     h("button", { id: "back-no", text: "Stay", onclick: closeBack })));
 }
 const closeBack = () => $("back-box")?.remove();
@@ -102,11 +182,11 @@ function strip() {
     return h(link.href ? "a" : "span", { class: `step ${k === cur ? "now" : past ? "past" : ""}${k === look ? " look" : ""}`, "data-step": k, text: label(k), ...link }); };
   const steps = h("div", { class: "steps" }, ["idea", ...ORDER].map(step));
   const busy = status.state === "running", blocked = busy || status.state === "failed", working = ["zones", "map", "tasks"].includes(cur);
-  const row = h("div", { class: "row" }, h("b", { text: state.title }), steps);
+  const row = h("div", { class: "row" }, h("a", { id: "home", href: `?project=${enc(project)}`, title: "All the designs of this project" }, h("img", { class: "logo", src: "logo.svg", alt: "Design Companion" })), h("b", { text: state.title }), steps);
   if (i > 1 && !look) row.append(h("button", { id: "back", disabled: blocked ? "" : null, text: "Back", title: "Reopen the step before", onclick: askBack }));
   const again = cur === "map" && (status.state === "stopped" || status.state === "failed"); // the map page runs the round only after "Send changes"
   const word = cur === "tasks" && state.steps.tasks.rounds.length ? "Send back for fixes" : "Run Round";
-  if (!look && (cur === "zones" || cur === "tasks" || !goodMap || again)) row.append(h("button", { id: "run", disabled: busy ? "" : null, text: word, onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/run`); } }));
+  if (!look && (cur === "zones" || cur === "tasks" || !goodMap || again)) row.append(h("button", { id: "run", disabled: busy ? "" : null, text: word, onclick: async () => { await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
   if (!look && working && goodMap) row.append(h("button", { id: "accept", class: "go", disabled: blocked ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
   if (status.state === "idle" && i > 0) row.append(glimpseBtn()); // no running row to hold it: the last round stays readable from here
   row.append(h("a", { id: "help", href: "/help", target: "_blank", text: "Help", title: "The map, explained" }));
@@ -239,9 +319,14 @@ async function act(method, path, body) { await call(method, path, body).catch(()
 const idea = () => h("div", { class: "box stack" }, h("h2", { text: "Idea" }), h("p", { style: "white-space:pre-wrap", text: state.feature }));
 function mode() {
   if (look) return h("div", { class: "box stack" }, h("h2", { text: "Running mode" }), h("p", { text: state.mode === "basic" ? "Basic" : state.mode }));
-  return h("div", { class: "box stack" }, h("h2", { text: "Running mode" }), h("p", { class: "muted", text: state.feature }),
-    h("div", {}, h("button", { id: "basic", class: "go", text: "Basic", onclick: () => act("PUT", `${D}/mode`, { mode: "basic" }) }), " ",
-      h("button", { id: "advanced", disabled: "", text: "Advanced" }), h("span", { class: "muted", text: "  not available yet" })));
+  const card = (cls, title, who, says, button, tag) => h("div", { class: `panel choice ${cls}` }, h("h3", { text: title }), h("p", { class: "cap", text: who }), h("p", { text: says }), h("div", { class: "line" }, button, tag));
+  return h("div", { class: "mode stack" }, h("h2", { text: "Who does the work?" }), h("p", { class: "idea", text: state.feature }),
+    h("div", { class: "choices" },
+      card("", "Basic", "Claude Code agents", "One agent per step, each a Claude Code session this site starts on this machine. You can open any of them yourself and talk to it.",
+        h("button", { id: "basic", class: "go", text: "Use Basic", onclick: () => act("PUT", `${D}/mode`, { mode: "basic" }) })),
+      card("off", "Advanced", "Dragonpit quorums", "A quorum of agents debates every round and its seats check each other.",
+        h("button", { id: "advanced", disabled: "", text: "Use Advanced" }), h("span", { class: "muted", text: "not available yet" }))),
+    h("p", { class: "muted", text: "The mode is picked once for the whole design." }));
 }
 
 async function zones() {
@@ -251,15 +336,16 @@ async function zones() {
     const r = await call("GET", `${D}/steps/zones/rounds/${i}`);
     if (!r.failed) { n = i; round = r; break; }
   }
-  const box = h("div", { class: "box stack" }, h("h2", { text: "Zones" }));
+  const box = h("div", { class: "zones" }), side = h("div", { class: "stack" }, h("h2", { text: "Zones" }));
   // No round yet: an empty table, so zones can still be added (sent as new_zones).
   const saved = look ? {} : await call("GET", `${D}/steps/zones/changes`); // looked at: the zones as accepted, without the controls
   // Built here, never copied from a blank answer: the checked Reply class needs every one of these.
-  const ch = { map_id: round.content.map_id || design, round: n || 0, sent_by: "human", settings: round.content.settings || DEFAULT_SETTINGS, comment: saved.comment || "", zones: saved.zones || [], new_zones: saved.new_zones || [], decisions: saved.decisions || [] };
+  const mine = look ? {} : typedOn(`zones:${n}`);
+  const ch = { map_id: round.content.map_id || design, round: n || 0, sent_by: "human", settings: round.content.settings || DEFAULT_SETTINGS, comment: mine.comment ?? saved.comment ?? "", zones: saved.zones || [], new_zones: saved.new_zones || [], decisions: saved.decisions || [] };
   if (saved.restored_from) ch.restored_from = saved.restored_from;
   const save = () => (saving = call("PUT", `${D}/steps/zones/changes`, ch).catch(() => {}));
   const zc = (id) => { let z = ch.zones.find((x) => x.id === id); if (!z) ch.zones.push((z = { id })); return z; };
-  const body = h("tbody");
+  const body = h("tbody"), none = h("p", { id: "no-zones", class: "muted", text: "No zones yet. Run Round asks the agents to propose them; you can add your own first." });
   const draw = () => {
     body.replaceChildren();
     const row = (id, title, summary, isNew) => {
@@ -277,9 +363,10 @@ async function zones() {
       if (!c.delete) row(z.id, c.rename ?? z.title, c.summary ?? z.summary, false);
     }
     for (const z of ch.new_zones) row(z.id, z.title, z.summary, true);
+    none.hidden = !!body.children.length;
   };
   const edit = (tr, id, title, summary, isNew) => {
-    const t = h("input", { class: "et", value: title }), s = h("input", { class: "es", value: summary });
+    const t = h("input", { class: "et", value: title, "aria-label": "Name" }), s = h("input", { class: "es", value: summary, "aria-label": "Description" });
     tr.replaceChildren(h("td", {}, t), h("td", {}, s), h("td", { class: "act" }, h("button", { class: "ok-edit", text: "OK", onclick: () => {
       if (isNew) Object.assign(ch.new_zones.find((z) => z.id === id), { title: t.value, summary: s.value });
       else {
@@ -290,23 +377,30 @@ async function zones() {
       save(); draw();
     } }), " ", h("button", { text: "Cancel", onclick: draw })));
   };
-  const nt = h("input", { id: "new-title", placeholder: "New zone name" }), ns = h("input", { id: "new-summary", placeholder: "What it covers" });
-  const add = h("button", { id: "add", text: "Add", onclick: () => {
-    if (!nt.value.trim()) return;
+  if (mine.comment != null && mine.comment !== (saved.comment || "")) save(); // typed, then the screen was drawn again before its blur: no "change" will come for it
+  const nt = h("input", { id: "new-title", placeholder: "Billing", value: mine.title, oninput: () => (mine.title = nt.value) }), ns = h("input", { id: "new-summary", placeholder: "Who pays, and how", value: mine.summary, oninput: () => (mine.summary = ns.value) });
+  const add = h("button", { id: "add", class: "go", text: "Add", onclick: () => {
+    if (!nt.value.trim()) return nt.focus();
     const base = nt.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "zone"; // no Latin letters or digits: zone, zone-2, ...
     const taken = new Set([...round.content.zones, ...ch.new_zones].map((z) => z.id));
     let id = base;
     for (let k = 2; taken.has(id); k++) id = `${base}-${k}`;
     ch.new_zones.push({ id, title: nt.value.trim(), summary: ns.value });
-    nt.value = ns.value = ""; save(); draw();
+    nt.value = ns.value = mine.title = mine.summary = ""; save(); draw(); nt.focus(); // the panel stays open: zones are often added a few at a time
   } });
-  const comment = h("textarea", { id: "comments", placeholder: "Comments for the agents", onchange: () => { ch.comment = comment.value; save(); } });
+  const addBox = h("div", { id: "add-box", class: "panel", hidden: mine.adding ? null : "", onkeydown: (e) => e.key === "Enter" && e.target.tagName === "INPUT" && add.click() }, h("h3", { text: "A new zone" }),
+    h("div", { class: "line" }, field("Name", nt), field("What it covers", ns), add, h("button", { id: "add-close", text: "Close", onclick: () => { addBox.hidden = true; foot.hidden = mine.adding = false; addZone.focus(); } })));
+  const addZone = h("button", { id: "add-zone", text: "+ Add zone", onclick: () => { addBox.hidden = false; foot.hidden = mine.adding = true; nt.focus(); } }), foot = h("div", { class: "foot", hidden: mine.adding ? "" : null }, addZone);
+  const comment = h("textarea", { id: "comments", placeholder: "What is missing, what is wrong, what to split or to join", oninput: () => (mine.comment = comment.value), onchange: () => { ch.comment = comment.value; save(); } });
   comment.value = ch.comment;
   draw();
-  box.append(h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Name" }), h("th", { text: "Description" }), look ? null : h("th"))), body));
-  if (look) return box;
-  box.append(h("div", {}, nt, " ", ns, " ", add), comment);
-  return lock(box);
+  side.append(h("div", { class: "panel table" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Name" }), h("th", { text: "Description" }), look ? null : h("th"))), body), none, look ? null : foot));
+  if (!look) side.append(addBox, h("div", { class: "panel" }, field("Comments for the agents", comment)));
+  // The same zones on the map, to look at only: the round as it arrived. What is edited here shows there after the next round.
+  box.append(side, h("div", { class: "panel zmap" }, n
+    ? [h("iframe", { id: "zmap", title: "The zones on the map", src: `/map/?project=${enc(project)}&design=${enc(design)}&step=zones&round=${n}` }), h("p", { class: "under" }, h("span", { class: "cap", text: `Round ${n}, as it arrived` }), look ? null : "Your edits show here after the next round.")]
+    : h("div", { id: "zmap-none" }, h("i", { class: "orbits" }), h("h3", { text: "No zones yet" }), h("p", { class: "muted", text: "After the first round the zones appear here, as planets around the feature." }))));
+  return look ? box : lock(box);
 }
 
 async function tasks() {
@@ -323,10 +417,12 @@ async function tasks() {
   const run = runOf();
   if (round && status.state !== "running" && run.done) box.append(h("details", { id: "how" }, h("summary", { text: "How this round went" }), runList(run.lines, false)));
   const saved = await call("GET", `${D}/steps/tasks/changes`);
-  const ch = { layout: saved.layout || "waves", comment: saved.comment || "" };
+  const mine = typedOn(`tasks:${n}`);
+  const ch = { layout: saved.layout || "waves", comment: mine.comment ?? saved.comment ?? "" };
   const save = () => (saving = call("PUT", `${D}/steps/tasks/changes`, ch).catch(() => {}));
+  if (mine.comment != null && mine.comment !== (saved.comment || "")) save();
   const radio = (v, label) => h("label", {}, h("input", { type: "radio", name: "layout", value: v, ...(ch.layout === v ? { checked: "" } : {}), onchange: () => { ch.layout = v; save(); } }), ` ${label}  `);
-  const comment = h("textarea", { id: "comments", placeholder: "Comments for the agents", onchange: () => { ch.comment = comment.value; save(); } });
+  const comment = h("textarea", { id: "comments", placeholder: "Comments for the agents", oninput: () => (mine.comment = comment.value), onchange: () => { ch.comment = comment.value; save(); } });
   comment.value = ch.comment;
   box.append(h("div", {}, radio("waves", "Wave system"), radio("flat", "Flat list")), comment);
   if (state.steps.tasks.has_result) box.append(resultLink("tasks", "Task breakdown result"));
@@ -383,10 +479,12 @@ async function render() {
 
 async function refresh(force) {
   status = await call("GET", `${D}/status`);
+  if (status.state === "running") typed = {};
   logLines = await fetch(`/api${D}/log?project=${enc(project)}`).then((r) => (r.ok ? r.json() : { lines: logLines })).then((j) => j.lines).catch(() => logLines);
   drawLog();
   const sig = JSON.stringify([status.step, status.latest_round, status.state, status.faults]);
   if (force || sig !== seen) {
+    const same = sig === seen && $("main").firstChild; // a click that changed nothing (it failed): only the bar is drawn again, the screen stays under his hands
     seen = sig;
     try {
       state = await call("GET", `${D}/state`);
@@ -394,7 +492,7 @@ async function refresh(force) {
       goodMap = state.step !== "map" || !!mapRound;
       if (look && ORDER.indexOf(look) >= ORDER.indexOf(state.step)) look = null; // the step looked at is no longer a passed one
       strip();
-      if (!look) await render(); // the screen he is looking at stays as it is
+      if (!look && !same) await render(); // the screen he is looking at stays as it is
     } catch (e) { seen = ""; throw e; } // a call failed: the next look draws it again, or the page would stay on "Running"
   } else if (status.state === "running") {
     if (status.session_id !== shown) { state = await call("GET", `${D}/state`); strip(); } // the session names itself a moment after the round starts; Sessions shows it from `state`
@@ -407,7 +505,7 @@ async function refresh(force) {
 
 if (!design) first();
 else {
-  refresh(true).catch(() => {}).then(function tick() { refresh(false).catch(() => {}).then(() => setTimeout(tick, 1000)); });
+  refresh(true).then(() => project && remember(project)).catch(() => {}).then(function tick() { refresh(false).catch(() => {}).then(() => setTimeout(tick, 1000)); });
   // a tab in the background has its timers slowed down: on coming back, look at once
   document.addEventListener("visibilitychange", () => document.hidden || refresh(false).catch(() => {}));
 }

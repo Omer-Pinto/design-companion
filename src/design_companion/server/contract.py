@@ -31,10 +31,23 @@ class ProjectInfo(BaseModel):
     exists: bool
 
 
+class FolderEntry(BaseModel):
+    name: str
+    path: str
+
+
+class Folder(BaseModel):
+    """The folders inside one folder of the server's disk, for the page's folder picker. Names only."""
+    path: str
+    parent: str | None  # null at the root
+    entries: list[FolderEntry]  # folders only, sorted by lowercase name
+
+
 class DesignSummary(BaseModel):
     id: str
     title: str
     step: DesignStep
+    running: bool  # a round is running on it now
 
 
 class DesignList(BaseModel):
@@ -119,6 +132,7 @@ S = D + "/steps/{step}"
 # (method, address, body it takes, what it answers, what it is for)
 ROUTES: list[tuple[str, str, type | None, type, str]] = [
     ("GET", "/api/project", None, ProjectInfo, "open a folder: ?path="),
+    ("GET", "/api/browse", None, Folder, "the folders inside a folder: ?path= (none: the home folder)"),
     ("GET", "/api/designs", None, DesignList, "list the designs of a project"),
     ("POST", "/api/designs", NewDesign, DesignState, "create a design"),
     ("GET", D + "/state", None, DesignState, "where the design stands"),

@@ -2,6 +2,8 @@
 
 Called through the server's web address, as the pages call it.
 """
+import os
+from pathlib import Path
 import time
 
 import pytest
@@ -97,6 +99,45 @@ def test_the_map_page_loads_from_the_server(client):
     assert client.get("/", follow_redirects=False).headers["location"] == "/map/"
 
 
+# the folder picker of the first screen; the real server serves the very same function
+def test_browse_lists_folders_only_sorted_by_lowercase_name(client, tmp_path):
+    for name in ("beta", "Alpha", ".git", "gamma/deep"):
+        (tmp_path / name).mkdir(parents=True)
+    (tmp_path / "a-file.txt").write_text("never read")
+    here = tmp_path.resolve()
+    got = client.get("/api/browse", params={"path": str(tmp_path)}).json()
+    assert got == {"path": str(here), "parent": str(here.parent),
+                   "entries": [{"name": n, "path": str(here / n)} for n in (".git", "Alpha", "beta", "gamma")]}
+
+
+def test_browse_starts_at_home_and_the_root_has_no_parent(client):
+    home = str(Path.home().resolve())
+    assert client.get("/api/browse").json()["path"] == home
+    assert client.get("/api/browse", params={"path": "~"}).json()["path"] == home
+    assert client.get("/api/browse", params={"path": "/"}).json()["parent"] is None
+
+
+def test_browse_refuses_what_is_not_a_folder_and_what_it_cannot_read(client, tmp_path):
+    (tmp_path / "file").write_text("x")
+    (tmp_path / "locked").mkdir()
+    for path in (tmp_path / "nope", tmp_path / "file", "relative/path"):
+        reply = client.get("/api/browse", params={"path": str(path)})
+        assert (reply.status_code, reply.json()) == (404, {"error": "no such folder"})
+    os.chmod(tmp_path / "locked", 0)
+    try:
+        reply = client.get("/api/browse", params={"path": str(tmp_path / "locked")})
+    finally:
+        os.chmod(tmp_path / "locked", 0o755)
+    assert (reply.status_code, reply.json()) == (403, {"error": "this folder cannot be read"})
+
+
+def test_the_real_server_browses_the_same_way(tmp_path):
+    from design_companion.server.app import create_app as real
+    (tmp_path / "one").mkdir()
+    got = TestClient(real()).get("/api/browse", params={"path": str(tmp_path)}).json()
+    assert [e["name"] for e in got["entries"]] == ["one"]
+
+
 def test_the_skeleton_stream_grows_while_its_round_runs_and_starts_over_with_the_next(client):
     at = "/api/designs/zones-sample"
     assert client.get(f"{at}/stream?project=/tmp").json() == {"start": None, "lines": [], "count": 0}
@@ -106,3 +147,15 @@ def test_the_skeleton_stream_grows_while_its_round_runs_and_starts_over_with_the
     time.sleep(0.3)
     more = client.get(f"{at}/stream?project=/tmp&after={first['count']}").json()
     assert more["count"] > first["count"] and len(more["lines"]) == more["count"] - first["count"] and more["start"] == first["start"]
+
+
+def test_browse_says_no_such_folder_for_a_user_that_does_not_exist(client):
+    reply = client.get("/api/browse", params={"path": "~nosuchuser-of-this-machine/x"})
+    assert (reply.status_code, reply.json()) == (404, {"error": "no such folder"})
+
+
+def test_browse_leaves_out_a_bad_entry_and_keeps_the_rest(client, tmp_path):
+    (tmp_path / "good").mkdir()
+    (tmp_path / "loop").symlink_to(tmp_path / "loop")  # a link that points at itself
+    reply = client.get("/api/browse", params={"path": str(tmp_path)})
+    assert reply.status_code == 200 and [e["name"] for e in reply.json()["entries"]] == ["good"]

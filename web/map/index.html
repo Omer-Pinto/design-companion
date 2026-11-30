@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Visual design map · mock</title>
+<link rel="icon" href="/app/logo.svg" type="image/svg+xml">
 <style>
   /* The sun is the feature. Each zone is a planet, each decision a moon on a ring of its planet.
      One camera: scroll to zoom, drag to turn, click to fly. More detail appears as you come closer. */
@@ -20,6 +21,8 @@
   button, input, textarea { font: inherit; color: inherit; }
   button { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  /* a zones round shown inside the frame: the planets only, nothing to mark, send or bring back */
+  .zones-only #ttl, .zones-only #sub, .zones-only .tools, .zones-only #find, .zones-only #strips, .zones-only #foot, .zones-only .sheet, .zones-only #zstats, .zones-only #sunstats { display: none !important; }
   #sky { position: fixed; inset: -6%; width: 112%; height: 112%; }
   #scene { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
   #scene.point { cursor: pointer; }
@@ -412,6 +415,7 @@ const S = { rounds: [...SRC, clone(SRC[SRC.length - 1])], cur: SRC.length, view:
   hover: null, fix: null, pop: null, ask: false, json: false, undo: [], edges: true, pct: false, orbit: null, link: null, q: "", back: null, hits: false, key: false, help: false, set: false, err: null, faults: [] };
 const map = () => S.rounds[S.view];
 const past = () => S.view !== S.cur;
+const zonesPhase = () => map().phase === "zones";   // the zones round: no decisions yet, so nothing is said about them
 // live: why marking is off while no round runs (null: marking is on); `closed` is set by live.js when the map step is not the open step
 const offWhy = (run, closed) => (run === "stopped" ? "stopped: run the round again to continue" : run === "failed" ? "the last round failed: run the round again to continue" : closed);
 const closed = () => LV.on && !LV.frozen && !!boot.off;   // the map was accepted: nothing is sent and no round is brought back (a stopped or failed round is not this)
@@ -723,7 +727,7 @@ function drawSun(p, st) {
     const v = past() ? verdict(S.view) : null, nm = nMarks();
     // a frozen round carries its verdict; the working copy says where you stand: zones done now, and how much you have marked
     const pg = v && progress(S.view);   // C4: the agents' own line, when the round has one, in place of the page's word
-    label({ key: "sun", x, y, r: rr + lw / 2, lines: pg ? [...wrap(pg, `600 12.5px ${SANS}`, 210).map(t => [t, `600 12.5px ${SANS}`, TONE[0]]), [`${ground(S.view).zDone} of ${st.zones} zones done`, `12px ${SANS}`, "#d8d2c0"]] : v ? [[v.word.toUpperCase(), `700 12.5px ${SANS}`, TONE[v.tone], "2.6px"], ...(v.short ? [[v.short, `600 12.5px ${SANS}`, TONE[v.tone]]] : []), [`${ground(S.view).zDone} of ${st.zones} zones done`, `12px ${SANS}`, "#d8d2c0"]]
+    label({ key: "sun", x, y, r: rr + lw / 2, lines: zonesPhase() ? [[pl(st.zones, "zone").toUpperCase(), `700 12.5px ${SANS}`, TONE[0], "2.6px"]] : pg ? [...wrap(pg, `600 12.5px ${SANS}`, 210).map(t => [t, `600 12.5px ${SANS}`, TONE[0]]), [`${ground(S.view).zDone} of ${st.zones} zones done`, `12px ${SANS}`, "#d8d2c0"]] : v ? [[v.word.toUpperCase(), `700 12.5px ${SANS}`, TONE[v.tone], "2.6px"], ...(v.short ? [[v.short, `600 12.5px ${SANS}`, TONE[v.tone]]] : []), [`${ground(S.view).zDone} of ${st.zones} zones done`, `12px ${SANS}`, "#d8d2c0"]]
       : [["✎ CURRENT CHANGES", `700 12.5px ${SANS}`, "#f2c877", "2.6px"], [`${st.done} of ${st.zones} zones done`, `600 12.5px ${SANS}`, "#d8d2c0"], [nm ? `${pl(nm, "mark")} of yours` : "nothing marked yet", `12px ${SANS}`, "#d8d2c0"]], pref: ["B", "T"], prio: 9, alpha: 1 - inside });
   }
   HIT.push({ kind: "sun", id: "sun", x, y, r: R, zc: p[3] - 1e6 });
@@ -833,7 +837,7 @@ function draw() {
 
   // orbits, and the links from planet to planet: first the part behind the sun, later the part in front
   const orbits = SC.levels.map(k => ({ k, P: P3(Array.from({ length: 145 }, (_, i) => [ORB(k) * cos(i / 144 * TAU), 0, ORB(k) * sin(i / 144 * TAU)])) }));
-  if (far > .3) ORBS = orbits;
+  if (far > .3 && !zonesPhase()) ORBS = orbits;   // with no decisions an orbit says nothing: no number on it, nothing to pick
   const links = [];
   if (S.edges && far > .02) for (const pr of SC.pairs) {
     const a = zp[pr.from], b = zp[pr.to], hot = hotZone === pr.from || hotZone === pr.to || hotLink === pr.key, lit = S.orbit == null || a.lit || b.lit;
@@ -929,7 +933,7 @@ function draw() {
     const wait = z.ds.filter(d => look(d) !== "approved" && look(d) !== "rejected" && !d.from_human.mark && !trim.has(d.id)).length, dim = (S.tr && !z.ds.some(d => d.from_agents.change)) || !s.lit;
     const lines = [[z.title.toUpperCase(), `600 ${ex > .5 ? 15 : 13.5}px ${SANS}`, dim ? "#5d6377" : hotZone === z.id ? "#f2c877" : "#f4efe2", "3.5px"]];
     const zn = stats(S.view, z.id).counts, going = [zn.rejected && `${zn.rejected} rejected`, zn.gone && `${zn.gone} may be removed`].filter(Boolean).join(" · ");
-    if (ex < .5) lines.push(done ? ["done", `600 12px ${SANS}`, dim ? "#3d6b52" : "#5fe69c"] : going ? [going, `600 12px ${SANS}`, "#ff8f8f"] : [past() ? pl(z.ds.length, "decision") : wait ? `${wait} waiting for you` : "nothing waiting", `12px ${SANS}`, dim ? "#5d6377" : wait && !past() ? "#fff" : "#8f98b6"]);
+    if (ex < .5) zonesPhase() || lines.push(done ? ["done", `600 12px ${SANS}`, dim ? "#3d6b52" : "#5fe69c"] : going ? [going, `600 12px ${SANS}`, "#ff8f8f"] : [past() ? pl(z.ds.length, "decision") : wait ? `${wait} waiting for you` : "nothing waiting", `12px ${SANS}`, dim ? "#5d6377" : wait && !past() ? "#fff" : "#8f98b6"]);
     else {
       lines.push([z.summary, `italic 15px ${SERIF}`, "#dfe2f0"]);
       const c = stats(S.view, z.id).counts;
@@ -979,7 +983,7 @@ function draw() {
   }
 
   // the number of each orbit, on the orbit, in line to the left of the sun
-  if (far > .05 && sunP) for (const o of orbits) {
+  if (far > .05 && sunP && !zonesPhase()) for (const o of orbits) {
     const r = ORB(o.k), p = proj(-r * cyw, 0, r * syw); if (!p) continue;
     const on = hotOrb === o.k, sel = S.orbit === o.k, a = far * (S.orbit == null || sel ? 1 : .45) * (S.tr ? .5 : 1);
     g.globalAlpha = a; g.beginPath(); g.arc(p[0], p[1], 11.5, 0, TAU); g.fillStyle = sel ? `rgb(${ORBC})` : "#0b0f26"; g.fill(); g.strokeStyle = `rgb(${ORBC})`; g.lineWidth = on ? 2.4 : 1.6; g.stroke();
@@ -1103,6 +1107,7 @@ const orbitSays = k => (k ? k === 1 ? "needs only orbit 1" : `needs only orbits 
 function chrome() {
   const m = map(), rf = m.restored_from, ro = readOnly(), z = S.focus && SC.zby[S.focus];
   $("#ttl").textContent = m.title; if (LV.on) document.title = m.title;   // live: the tab shows the design's title
+  if (zonesPhase()) $("#scene").setAttribute("aria-label", `The zones of round ${m.round} as planets: ${m.zones.map(z => z.title).join(", ")}`);   // the picture has no other words for them
   $("#sub").textContent = past() ? `Round ${m.round}, as it arrived` : `✎ Current changes on round ${m.round}${rf ? ` · brought back from round ${rf.round}` : ""}`; $("#sub").title = rf ? `Brought back from round ${rf.round}: “${rf.note}”` : "";
   $("#home").textContent = S.core && z ? `← ${z.title}` : "← Whole system";
   saveDraft();
