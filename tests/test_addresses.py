@@ -2,6 +2,9 @@
 
 Called through the server's web address, as the pages call it.
 """
+import os
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -93,3 +96,42 @@ def test_the_map_page_loads_from_the_server(client):
     for name in ("data.js", "rounds.js", "why-small.js", "data-large.js", "sky.js"):
         assert client.get(f"/map/{name}").status_code == 200
     assert client.get("/", follow_redirects=False).headers["location"] == "/map/"
+
+
+# the folder picker of the first screen; the real server serves the very same function
+def test_browse_lists_folders_only_sorted_by_lowercase_name(client, tmp_path):
+    for name in ("beta", "Alpha", ".git", "gamma/deep"):
+        (tmp_path / name).mkdir(parents=True)
+    (tmp_path / "a-file.txt").write_text("never read")
+    here = tmp_path.resolve()
+    got = client.get("/api/browse", params={"path": str(tmp_path)}).json()
+    assert got == {"path": str(here), "parent": str(here.parent),
+                   "entries": [{"name": n, "path": str(here / n)} for n in (".git", "Alpha", "beta", "gamma")]}
+
+
+def test_browse_starts_at_home_and_the_root_has_no_parent(client):
+    home = str(Path.home().resolve())
+    assert client.get("/api/browse").json()["path"] == home
+    assert client.get("/api/browse", params={"path": "~"}).json()["path"] == home
+    assert client.get("/api/browse", params={"path": "/"}).json()["parent"] is None
+
+
+def test_browse_refuses_what_is_not_a_folder_and_what_it_cannot_read(client, tmp_path):
+    (tmp_path / "file").write_text("x")
+    (tmp_path / "locked").mkdir()
+    for path in (tmp_path / "nope", tmp_path / "file", "relative/path"):
+        reply = client.get("/api/browse", params={"path": str(path)})
+        assert (reply.status_code, reply.json()) == (404, {"error": "no such folder"})
+    os.chmod(tmp_path / "locked", 0)
+    try:
+        reply = client.get("/api/browse", params={"path": str(tmp_path / "locked")})
+    finally:
+        os.chmod(tmp_path / "locked", 0o755)
+    assert (reply.status_code, reply.json()) == (403, {"error": "this folder cannot be read"})
+
+
+def test_the_real_server_browses_the_same_way(tmp_path):
+    from design_companion.server.app import create_app as real
+    (tmp_path / "one").mkdir()
+    got = TestClient(real()).get("/api/browse", params={"path": str(tmp_path)}).json()
+    assert [e["name"] for e in got["entries"]] == ["one"]

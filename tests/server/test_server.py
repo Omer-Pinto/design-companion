@@ -53,7 +53,7 @@ def test_create_list_and_a_second_client(client, project):
     assert design == "bulk-import"
     second = TestClient(create_app())  # no memory in the server: the folder is the state
     assert second.get("/api/designs", params=q(project)).json()["designs"] == [
-        {"id": design, "title": "Bulk import", "step": "mode"}]
+        {"id": design, "title": "Bulk import", "step": "mode", "running": False}]
     s = second.get(f"/api/designs/{design}/state", params=q(project)).json()
     assert (s["feature"], s["mode"], s["step"]) == ("Import many notes.", None, "mode")
     assert {k: v["status"] for k, v in s["steps"].items()} == dict.fromkeys(("zones", "map", "tasks"), "not_started")

@@ -19,7 +19,7 @@ from design_companion.store import STEPS, Design, StoreError, list_designs, resu
 
 from .contract import (DesignList, DesignState, DesignSummary, LiveStatus, Log, ModeChoice, NewDesign, ProjectInfo,
                        Restore, Round, Step, StepResult, StepState)
-from .skeleton import _check_contract
+from .skeleton import _check_contract, browse
 
 ROOT = Path(__file__).resolve().parents[3]
 WEB = ROOT / "web"
@@ -147,8 +147,10 @@ def create_app(**run_kw) -> FastAPI:
     @app.get("/api/designs")
     def list_all(project: Path = Depends(folder)) -> DesignList:
         found = [Design(project, i) for i in list_designs(project)]
-        return DesignList(designs=[DesignSummary(id=d.dir.name, title=d.state()["title"], step=d.state()["step"])
+        return DesignList(designs=[DesignSummary(id=d.dir.name, title=d.state()["title"], step=d.state()["step"], running=is_running(d))
                                    for d in found])
+
+    app.get("/api/browse")(browse)
 
     @app.post("/api/designs")
     def create_design(new: NewDesign, project: Path = Depends(folder)) -> DesignState:
