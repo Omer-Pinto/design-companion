@@ -11,7 +11,7 @@ uv run python -m design_companion.server
 
 It prints the address to open, for example `http://127.0.0.1:8765/app/`. It never opens a browser by itself.
 
-- **From another machine:** if this machine has a Tailscale address, the site listens on it too and prints it. Any other address is given by hand, and may repeat: `--host 127.0.0.1 --host 100.90.251.7`.
+- **From another machine:** if this machine has a Tailscale address, the site listens on it too and prints it. Any other address is given by hand, and may repeat: `--host 127.0.0.1 --host <this machine's private address>`.
 - **Another port:** `--port 9000`.
 - The site has no login. Run it only on a network you trust: whoever reaches it can start sessions in any folder of this machine.
 - Claude Code (`claude`) must be installed and logged in for the user who starts the server.
