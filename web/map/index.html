@@ -414,6 +414,7 @@ const map = () => S.rounds[S.view];
 const past = () => S.view !== S.cur;
 // live: why marking is off while no round runs (null: marking is on); `closed` is set by live.js when the map step is not the open step
 const offWhy = (run, closed) => (run === "stopped" ? "stopped: run the round again to continue" : run === "failed" ? "the last round failed: run the round again to continue" : closed);
+const closed = () => LV.on && !LV.frozen && !!boot.off;   // the map was accepted: nothing is sent and no round is brought back (a stopped or failed round is not this)
 const readOnly = () => past() || S.sent || S.sending || !!S.off;   // an old round, or a round whose reply was sent: the turn is over
 // what a moon looks like: its status, with your own answer on top. In an old round only your rejection shows on the map; the rest of your answers are on the cards.
 const look = d => { const h = d.from_human; return h.mark === "reject" || d.status === "rejected" ? "rejected" : !past() && (h.mark === "approve" || h.choice) ? "approved" : d.status; };
@@ -1108,7 +1109,7 @@ function chrome() {
   const fr = S.rounds[Math.min(S.view, S.cur - 1)].round;   // the frozen round the "New in round" switch speaks of
   $("#cnt").textContent = S.sent ? `waiting for round ${now().round + 1}` : tally(); $("#savet").textContent = S.sent ? "✎ Changes sent ✓" : "✎ Send changes →"; $("#trl").textContent = `New in round ${fr}`;
   $("#hv").textContent = `Rounds 1 to ${now().round} are frozen, as they arrived. Your current changes sit on round ${now().round}; nothing reaches the agents until you send. Round ${now().round + 1} is what comes back.`;
-  $("#undo").disabled = !S.undo.length || S.sent || !!S.off; $("#save").disabled = past(); $("#tr").checked = S.tr; if (LV.on) liveNote(); else $("#draft").hidden = !S.drafted || S.sent;
+  $("#undo").disabled = !S.undo.length || S.sent || !!S.off; $("#save").disabled = past() || closed(); $("#tr").checked = S.tr; if (LV.on) liveNote(); else $("#draft").hidden = !S.drafted || S.sent;
   $("#faults").hidden = !S.faults.length; $("#faults").style.cssText = "flex-direction:column;align-items:flex-start;border-radius:14px"; $("#faults").innerHTML = `<span><b>The last round failed.</b> Nothing was lost; your changes are still here.</span>${S.faults.map(f => `<span>${esc(f)}</span>`).join("")}`;
   $(".seg").hidden = LV.on;
   $("#rounds").innerHTML = `<span class="cap">Rounds</span>` + S.rounds.slice(0, S.cur).map((r, i) => `<button class="stop${i === S.view ? " view" : ""}" data-round="${i}" aria-label="Round ${r.round}, as it arrived${i === S.cur - 1 ? ", the latest" : ""}" ${i === S.view ? 'aria-current="true"' : ""}><b>${r.round}</b>${i === S.cur - 1 ? "<small>latest</small>" : ""}</button>`).join("");
@@ -1118,7 +1119,7 @@ function chrome() {
   else if (ro && !past() && S.off && !LV.frozen) old.innerHTML = `<span><b>Round ${m.round}</b>: ${esc(S.off)}.</span>`;   // stopped, failed or accepted: the round is not an old one, so no bring-back here
   else if (ro) old.innerHTML = S.ask
     ? `<span>Why bring round ${m.round} back?</span><input id="why" maxlength="120" placeholder="One line, for the agents" aria-label="Reason"><button class="btn main" data-act="restore">Bring it back</button><button class="btn" data-act="ask">Cancel</button>`
-    : `<span><b>Round ${m.round}</b>, as it arrived · frozen</span>${LV.frozen ? "" : `<button class="btn" data-act="ask" ${LV.on && S.sent ? "disabled" : ""}>Bring it back</button><button class="btn main" data-act="now"><i class="pen">✎</i>Back to current changes</button>`}`;
+    : `<span><b>Round ${m.round}</b>, as it arrived · frozen</span>${LV.frozen ? "" : `<button class="btn" data-act="ask" ${(LV.on && S.sent) || closed() ? "disabled" : ""}>Bring it back</button><button class="btn main" data-act="now"><i class="pen">✎</i>Back to current changes</button>`}`;
   // the walk: through what a round changed, or through what waits for you in one zone
   const w = $("#walk"); w.hidden = !(S.tr || S.zw);
   if (S.zw) w.innerHTML = `<span><b>${esc(SC.zby[S.zw.zone].title)}</b> · waiting for you</span>${stepper(S.zw.i, walkIds().length)}<button class="x2" data-act="zwoff" aria-label="Stop the walk">×</button>`;

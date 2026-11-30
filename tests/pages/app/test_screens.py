@@ -1,10 +1,12 @@
 """Each screen of the app page, opened headless against the skeleton server; each button's call is watched."""
 import json
 import re
+import time
 import urllib.request
 from pathlib import Path
 from urllib.parse import quote
 
+from design_companion.server.skeleton import ROUND_SECONDS
 
 SHOTS = Path("/private/tmp/claude-501/-Users-omerpinto-code-dynamic-design-map/8906b7cd-84a9-4f98-a5c3-9cb32b86e5dd/scratchpad")
 PROJECT = "/tmp"
@@ -591,3 +593,210 @@ def test_the_log_shows_time_on_every_line_and_the_lines_of_all_steps(page, serve
     assert "Zones round 1 arrived" in text and "Map accepted" in text and "round 1 arrived" in text  # every step, not only the tasks
     assert "Zones: Zones" not in text and "Map: Map" not in text  # the step is not said twice
     assert any(re.match(TIME + "Task breakdown: The reviewer started$", r) for r in rows)  # said when the text does not
+
+
+# ---------- issue #3: the round shows by itself, the new session, Copy, looking at an earlier step ----------
+
+def test_the_first_map_shows_by_itself_when_one_call_fails_as_the_round_arrives(page, server_url):
+    open_design(page, server_url, "map-first")
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    arrived, failed = [], []
+
+    def status(route):
+        body = route.fetch().json()
+        if body["state"] == "idle" and body["latest_round"]["map"] == 1:
+            arrived.append(1)
+        route.fulfill(json=body)
+    page.route("**/designs/map-first/status*", status)
+    # only the call made once the status says the round arrived: an earlier one (the session naming itself) must not use it up
+    page.route("**/designs/map-first/state*", lambda route: route.continue_() if failed or not arrived else (failed.append(1), route.abort())[1])
+    page.wait_for_selector("iframe#map", timeout=10000)  # the next look draws what the failed one could not
+    assert failed and page.locator("#running").count() == 0
+
+
+def test_a_call_that_never_answers_does_not_stop_the_page_from_following(page, server_url):
+    open_design(page, server_url, "map-first")
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    hung = []
+    page.route("**/designs/map-first/status*", lambda route: route.continue_() if hung else hung.append(1))  # the first one is never answered
+    page.wait_for_selector("iframe#map", timeout=20000)
+    assert hung
+
+
+def test_coming_back_to_the_tab_shows_the_round_at_once(page, server_url):
+    page.clock.install()
+    open_design(page, server_url, "map-first")
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    page.clock.pause_at(page.evaluate("Date.now() + 100"))  # a tab in the background: its timers do not fire
+    time.sleep(ROUND_SECONDS + 1)
+    assert page.locator("#no-map").count() == 1
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_selector("iframe#map")
+
+
+def test_the_new_session_shows_under_sessions_while_its_first_round_runs(page, server_url):
+    named = []
+    map_session = "00000000-0000-4000-8000-000000000002"
+
+    def status(route):
+        body = route.fetch().json()
+        route.fulfill(json=body if named else {**body, "session_id": None, "reattach_command": None})
+
+    def state(route):
+        body = route.fetch().json()
+        if not named:
+            body["steps"]["map"].update(session_id=None, reattach_command=None)
+        route.fulfill(json=body)
+    page.route("**/designs/map-first/status*", status)
+    page.route("**/designs/map-first/state*", state)
+    open_design(page, server_url, "map-first")
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    assert map_session not in page.text_content("#sessions")
+    named.append(1)  # the session names itself a moment after the round starts
+    page.wait_for_function(f"document.querySelector('#sessions').textContent.includes('claude --resume {map_session}')", timeout=2500)
+    assert page.locator("#running").count() == 1  # still in its first round
+
+
+def test_copy_works_without_navigator_clipboard_and_says_it_copied(page, server_url):
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.add_init_script("window.realClipboard = navigator.clipboard; Object.defineProperty(navigator, 'clipboard', { value: undefined });")  # as on plain http from another machine
+    open_design(page, server_url, "team-invitations")
+    page.evaluate("realClipboard.writeText('something else')")
+    page.click("#sessions-box summary")
+    button = page.locator("#sessions .copy").first
+    button.click()
+    assert button.inner_text() == "Copied" and page.locator("#sessions").is_visible()
+    assert page.evaluate("realClipboard.readText()") == "claude --resume 00000000-0000-4000-8000-000000000001"
+    page.wait_for_function("document.querySelector('#sessions .copy').textContent === 'Copy'")
+    assert page.locator("textarea").count() == 0  # the helper box is gone
+
+
+def test_copy_with_navigator_clipboard_says_it_copied(page, server_url):
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    open_design(page, server_url, "team-invitations")
+    page.click("#sessions-box summary")
+    page.locator("#sessions .copy").nth(1).click()
+    page.wait_for_function("document.querySelectorAll('#sessions .copy')[1].textContent === 'Copied'")
+    assert page.evaluate("navigator.clipboard.readText()") == "claude --resume 00000000-0000-4000-8000-000000000002"
+
+
+def test_only_passed_steps_are_links(page, server_url):
+    open_design(page, server_url, "team-invitations")  # on the map step
+    links = page.locator("#strip a.step").evaluate_all("els => els.map(e => e.dataset.step)")
+    assert links == ["idea", "mode", "zones"]
+    assert page.locator("#looking").count() == 0
+
+
+def test_looking_at_an_earlier_step_in_the_middle_of_a_round_changes_nothing(page, server_url):
+    open_design(page, server_url, "team-invitations")
+    page.wait_for_selector("iframe#map")
+    before = api(server_url, "/designs/team-invitations/state")
+    api_post(server_url, "/designs/team-invitations/steps/map/run")
+    page.wait_for_selector("#running #stop")
+    seen = calls(page)
+    page.frame(url=re.compile("/map/")).evaluate("window.mine = 1")
+    page.click("#strip a[data-step=zones]")
+    page.wait_for_selector("#main tr[data-zone]")
+    assert page.locator("#main tr[data-zone]").count() == 5 and page.locator("iframe#map").is_hidden()
+    assert page.locator("#main button, #main input, #main textarea").count() == 0  # the table without its controls
+    said = page.inner_text("#looking")
+    assert "Zones" in said and "Nothing can be changed here" in said and page.inner_text("#look-back") == "Return to Design map"
+    assert page.inner_text(".step.now") == "Design map" and page.locator("#strip a.step.now").count() == 1  # the current step is a link now
+    assert page.locator("#back, #run, #accept").count() == 0 and page.locator("#running #stop").is_enabled()
+    first = page.inner_text("#elapsed")
+    page.wait_for_function(f"document.querySelector('#elapsed').textContent !== '{first}'")  # the running row keeps updating
+    page.click("#strip a[data-step=idea]")
+    assert "Let a team owner invite people by email." in page.inner_text("#main") and "Idea" in page.inner_text("#looking")
+    page.click("#strip a[data-step=mode]")
+    assert "Basic" in page.inner_text("#main") and page.locator("#main button").count() == 0
+    page.click("#strip a[data-step=zones]")
+    page.wait_for_selector("#main tr[data-zone]")
+    page.evaluate("document.querySelector('#main table').dataset.mine = '1'")
+    page.wait_for_selector("#running", state="detached", timeout=8000)  # the round arrived
+    page.wait_for_timeout(1200)
+    assert page.locator("#looking").count() == 1  # not thrown back to the current step
+    assert page.get_attribute("#main table", "data-mine") == "1"  # and the screen he reads was not drawn again
+    assert seen == []
+    page.click("#look-back")
+    page.wait_for_selector("iframe#map")
+    assert page.locator("#looking").count() == 0 and page.inner_text("#accept") == "Accept map"
+    assert page.frame(url=re.compile("/map/")).evaluate("window.mine") == 1  # the same map, not loaded again: his place on it is kept
+    assert page.locator("iframe#map").bounding_box()["height"] > 800 and page.locator("#main > *").count() == 1
+    assert seen == []
+    after = api(server_url, "/designs/team-invitations/state")
+    assert after["step"] == before["step"] == "map" and after["steps"]["zones"] == before["steps"]["zones"]
+    assert after["steps"]["map"]["rounds"] == before["steps"]["map"]["rounds"] + [5]  # only the round that ran
+
+
+def test_the_accepted_map_does_not_take_a_later_steps_round_for_its_own(page, server_url):
+    open_design(page, server_url, "tasks-sample")
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    page.click("#strip a[data-step=map]")
+    frame = page.frame_locator("#map")
+    frame.locator("#ttl").wait_for()
+    page.wait_for_timeout(1500)
+    assert "the map was accepted" in frame.locator("#draft").inner_text()
+    assert "Changes sent" not in frame.locator("body").inner_text()
+    assert page.locator("#running #stop").is_enabled()
+
+
+def test_looking_at_the_map_and_the_task_breakdown_after_they_were_accepted(page, server_url):
+    open_design(page, server_url, "done-sample")
+    seen = calls(page)
+    page.click("#strip a[data-step=map]")
+    frame = page.frame_locator("#map")
+    frame.locator("#ttl").wait_for()
+    assert "Design map" in page.inner_text("#looking") and page.inner_text("#look-back") == "Return to Done"
+    page.wait_for_timeout(1500)
+    assert frame.locator("[data-mark]:not([disabled])").count() == 0  # the map's own read-only state
+    assert frame.locator("#save").is_disabled()  # nothing to send from here
+    frame.locator("#rounds .stop[data-round='1']").click()
+    assert frame.locator("#old [data-act=ask]").is_disabled()  # and no round to bring back
+    page.click("#strip a[data-step=tasks]")
+    page.wait_for_selector("#verdict")
+    assert page.locator("#plan-link").count() == 1
+    assert page.locator("#main button, #main input, #main textarea").count() == 0
+    page.click("#strip a[data-step=done]")
+    page.wait_for_selector("a.result")
+    assert page.locator("#looking").count() == 0 and page.locator("#back").count() == 1
+    assert seen == [] and api(server_url, "/designs/done-sample/state")["step"] == "done"
+
+
+def test_a_map_looked_at_is_loaded_again_when_its_step_is_reopened_elsewhere(page, server_url):
+    open_design(page, server_url, "tasks-good")
+    page.click("#strip a[data-step=map]")
+    frame = page.frame_locator("#map")
+    frame.locator("#ttl").wait_for()
+    page.wait_for_timeout(1200)
+    assert frame.locator("#save").is_disabled()
+    api_post(server_url, "/designs/tasks-good/steps/map/reopen")  # Back, in another tab
+    page.wait_for_selector("#accept:has-text('Accept map')")
+    assert page.locator("#looking").count() == 0
+    frame.locator("#save:not([disabled])").wait_for()  # the map he can work on, not the read-only one left under the bar
+    assert "the map was accepted" not in frame.locator("#draft").inner_text()
+
+
+def test_a_save_or_a_click_that_does_not_reach_the_server_says_so(page, server_url):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(e))
+    open_design(page, server_url, "zones-sample")
+    page.route("**/designs/zones-sample/steps/zones/run*", lambda route: route.abort())
+    page.click("#run")
+    page.wait_for_selector("#toast:has-text('The server was not reached')")
+    page.route("**/designs/zones-sample/steps/zones/changes*", lambda route: None if route.request.method == "PUT" else route.continue_())  # never answered
+    page.fill("#comments", "do not lose me")
+    page.locator("#comments").blur()
+    page.wait_for_selector("#toast:has-text('did not answer in 10 seconds')", timeout=15000)
+    assert errors == [] and page.input_value("#comments") == "do not lose me"
+
+
+def test_the_page_follows_even_when_its_first_look_fails(page, server_url):
+    failed = []
+    page.route("**/designs/zones-sample/status*", lambda route: route.continue_() if failed else (failed.append(1), route.abort())[1])
+    page.goto(f"{server_url}/app/?project={quote(PROJECT, safe='')}&design=zones-sample")
+    page.wait_for_selector("tr[data-zone]")

@@ -31,8 +31,10 @@ window.LIVE = (() => {
     });
     return rounds;
   }
+  // A round running or failed on a later step is not the map's: the accepted map only says it was accepted.
+  const own = st => (st.step === "map" ? st : { ...st, state: "idle", faults: [] });
   async function load() {
-    const [state, status] = await Promise.all([call("GET", "/state"), call("GET", "/status")]);
+    const [state, status] = await Promise.all([call("GET", "/state"), call("GET", "/status").then(own)]);
     const got = await Promise.all(state.steps.map.rounds.map(n => call("GET", `${STEP}/rounds/${n}`)));
     const rounds = got.filter(r => !r.failed).map(r => r.content);   // a failed round has no map to draw
     const closed = state.steps.map.status === "accepted" || state.step !== "map" ? "the map was accepted" : null;
@@ -41,6 +43,6 @@ window.LIVE = (() => {
   // saves go one after the other, so the last one made is the last one stored
   let chain = Promise.resolve();
   const save = body => (chain = chain.catch(() => {}).then(() => call("PUT", `${STEP}/changes`, body)));
-  return { on: !!design || frozen, frozen, load, save, status: () => call("GET", "/status"), run: () => call("POST", `${STEP}/run`),
+  return { on: !!design || frozen, frozen, load, save, status: () => call("GET", "/status").then(own), run: () => call("POST", `${STEP}/run`),
     restore: (n, note) => call("POST", `${STEP}/rounds/${n}/restore`, { note }), settled: () => chain.catch(() => {}) };
 })();
