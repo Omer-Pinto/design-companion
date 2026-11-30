@@ -45,6 +45,24 @@ def compare_rounds(previous: Map, new: Map) -> list[Fault]:
     return faults
 
 
+def limit_faults(previous: Map, new: Map, review: dict) -> list[Fault]:
+    """The round's two limits, from the settings of the review it answers (a setting the review leaves out is the last round's)."""
+    s = previous.settings.model_dump() | (review.get("settings") or {})
+    most, zones = s.get("max_new_per_round"), s.get("expand_zones")
+    zone_of = {d.id: d.zone for d in previous.decisions}
+    added = [(i, d) for i, d in enumerate(new.decisions) if d.id not in zone_of]
+    faults: list[Fault] = []
+    if most is not None and len(added) > most:
+        faults.append(Fault("decisions", f"{len(added)} new decisions, but the most allowed in this round is {most}"))
+    if zones:  # none named means all, as an empty list too
+        # where the human spoke he gets an answer: his zone entries, and the zones of the decisions he marked or commented on
+        open_ = {*zones, *(z.get("id") for z in review.get("zones") or []),
+                 *(zone_of.get(c.get("id")) for c in review.get("decisions") or [])}
+        faults += [Fault(f"decisions.{i}.zone", f"{d.id} is new in zone {d.zone}, which was not open for new decisions in this round")
+                   for i, d in added if d.zone not in open_]
+    return faults
+
+
 def _lost_approval(a: Decision, b: Decision) -> bool:
     # status is the human's, except here: only the worker can take an approval away (back for approval is checked apart)
     return a.status == "approved" and b.status not in ("approved", "back_for_approval")

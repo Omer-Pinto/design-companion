@@ -24,7 +24,7 @@ from pydantic import ValidationError
 
 from design_companion import runner
 from design_companion.model.check import load
-from design_companion.model.compare import compare_rounds
+from design_companion.model.compare import compare_rounds, limit_faults
 from design_companion.model.verdict import Verdict
 from design_companion.store import NAMES, STEPS, Design, list_designs
 
@@ -191,6 +191,8 @@ def _faults_of(d: Design, step: str, path: Path) -> tuple[dict, list[str]]:
         last, _ = load(str(_round_path(d, step, good)))
         if last:
             faults += map(str, compare_rounds(last, new))
+            review = d.dir / step / f"review-{good:03d}.json"
+            faults += map(str, limit_faults(last, new, d.read_review(step, good) if review.exists() else {}))
     return content, faults
 
 
