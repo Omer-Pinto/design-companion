@@ -402,7 +402,9 @@ const SUN = 70, PLANET = 24, ORB = k => 235 + 140 * k, RING = k => 56 + 29 * k, 
 
 // Every round is the map as it arrived, frozen, with no marks of the human in it. What the human does now is not a round:
 // it is the working copy ("current changes"), the last round's map plus the marks, and the last stop of the strip. The next round is what comes back after sending.
-const blank = m => { m.decisions.forEach(d => (d.from_human = { mark: null, choice: null, comment: "" })); m.zones.forEach(z => (z.from_human = { mark: null, comment: "" })); };
+const DEF = { max_new_per_round: 8 };
+const blank = m => { m.settings.max_new_per_round ??= DEF.max_new_per_round;   // the limit shown is the limit sent and checked: a map with none gets the default
+  m.decisions.forEach(d => (d.from_human = { mark: null, choice: null, comment: "" })); m.zones.forEach(z => (z.from_human = { mark: null, comment: "" })); };
 SRC.forEach(blank);
 // nothing may depend on a prototype: it is replaced by real decisions (or by nothing) once it is built and looked at
 SRC.forEach(m => { const pr = new Set(m.decisions.filter(isP).map(d => d.id)); m.decisions.forEach(d => console.assert(!d.depends_on.some(p => pr.has(p)), "a decision depends on a prototype", d.id)); });
@@ -1027,7 +1029,6 @@ function resize() { DPR = devicePixelRatio || 1; W = innerWidth; H = innerHeight
 // ---------- the chrome around the sky ----------
 const now = () => S.rounds[S.cur];
 const nMarks = () => now().decisions.filter(d => d.from_human.mark || d.from_human.choice || d.from_human.comment.trim()).length + now().zones.filter(z => z.from_human.comment.trim() || z.from_human.rename).length;
-const DEF = { max_new_per_round: 8 };
 // the draft: your marks, comments, renames and settings of the current round, kept in this browser so a reload does not lose them
 // shortcut: a round brought back from an old one lives only in this session, so it keeps no draft; store brought-back rounds first to upgrade
 let DRAFT = false;
@@ -1074,7 +1075,7 @@ async function send() {
   if (LV.on) {   // Send changes is Run Round: the last marks are saved first, then the round starts
     if (S.sending) return;
     S.sending = true;   // marking is off from here, and a second click does nothing
-    try { liveSave(); await LV.settled(); if (S.err && /^not saved/.test(S.err)) throw new Error(S.err.replace(/^not saved: /, "")); ep++; await LV.run(); }
+    try { lastSaved = null; liveSave(); await LV.settled(); if (S.err && /^not saved/.test(S.err)) throw new Error(S.err.replace(/^not saved: /, "")); ep++; await LV.run(); }
     catch (e) { S.sending = false; S.err = `not sent: ${e.message}`; S.pop = null; chrome(); return; }
     S.sending = false; S.err = null;
     try { localStorage.setItem(sentKey(), JSON.stringify(now().settings)); } catch (_) {}

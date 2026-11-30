@@ -17,7 +17,7 @@ import pytest
 from design_companion import runner as r
 from design_companion.model.compare import compare_rounds
 from design_companion.model.map import Map
-from design_companion.rounds import build_instruction
+from design_companion.rounds import _faults_of, build_instruction
 from design_companion.store import Design
 
 from skill_helpers import call
@@ -155,9 +155,8 @@ def test_map_round_every_mark(runs, name, runway):
     assert not [str(f) for f in compare_rounds(last, new)]  # the report says every change
     assert new.round == 4 and new.settings.agent_runway == runway and new.report.progress
     by = {d.id: d for d in new.decisions}
-    added = [d for d in new.decisions if d.id not in {x.id for x in last.decisions}]
-    assert len(added) <= CAP_ROUND  # the cap holds at this runway
-    assert all(d.zone in ("rows", "result", "csv") for d in added)  # only the zones he allowed, and the one he reopened
+    # the server's own round check passes: class, rules, comparison, and the two limits of the review (the cap, the open zones)
+    assert _faults_of(Design(design.parents[1], design.name), "map", design / "map" / "incoming.json")[1] == []
     assert by["rows-dup"].status in ("approved", "back_for_approval")  # approve
     assert "res-whole" not in by  # reject
     assert "res-undo" in by  # keep
