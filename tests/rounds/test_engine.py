@@ -93,6 +93,17 @@ def test_hidden_change_is_a_fault(design):
     assert "d1 changed" in call.calls[1]["prompt"] and design.read_faults("map", 2)
 
 
+def test_a_map_round_without_its_list_of_changes_goes_back(design):
+    assert go(design, hand_in_caller(zones_map(1))) == 1 and design.read_faults("zones", 1) == []  # a zones round needs no list
+    design.update_state(step="map")
+    design.write_round("map", zones_map(1, phase="design"))  # stored before the list existed: it still loads for the comparison
+    listed = zones_map(2, phase="design", report={"summary": "s", "points": [{"text": "Nothing changed."}]})
+    call = hand_in_caller(zones_map(2, phase="design"), listed)
+    assert go(design, call, "map") == 2 and len(call.calls) == 2
+    assert "- report.points: the list of the round's changes is empty" in call.calls[1]["prompt"]
+    assert design.read_faults("map", 2) == []
+
+
 def two_agents(plans, verdicts, on_review=None):
     """The seam for the tasks step: the builder writes the next plan, the reviewer the next verdict (a str is written as it is)."""
     calls, plans, verdicts = [], list(plans), list(verdicts)

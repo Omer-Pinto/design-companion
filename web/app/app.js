@@ -117,6 +117,7 @@ function strip() {
   const panel = h("div", { id: "log", hidden: wasOpen ? null : "" });
   row.append(h("details", { id: "log-box", class: "pop", open: wasOpen ? "" : null, ontoggle: (e) => (panel.hidden = !e.target.open) }, h("summary", { text: "Log" })), h("span", { id: "log-last", class: "muted" }));
   el.replaceChildren(row, panel);
+  drawChanges();
   if (look) el.append(h("div", { id: "looking", class: "row" }, h("span", { text: `You are looking at ${label(look)}, a step already passed. Nothing can be changed here.` }),
     h("button", { id: "look-back", class: "go", "data-step": cur, text: `Return to ${label(cur)}`, onclick: see })));
   drawLog();
@@ -136,6 +137,31 @@ function drawLog() {
   box.replaceChildren(...(newest.length ? newest.map((l) => h("div", {}, h("span", { class: "muted", text: `${clock(l.at)}  ` }), said(l))) : [h("span", { class: "muted", text: "Nothing yet." })]));
   last.textContent = newest.length ? `${clock(newest[0].at)}  ${said(newest[0])}` : "";
   last.title = last.textContent;
+}
+
+// ---------- what the round changed ----------
+// The agent's list of the latest good map round, behind a button of the bar. Like the log it opens inside the bar and
+// pushes the page down; unlike it, it stays open while he works on the map, so he can read a point and go look.
+let mapRound = null, changesOpen = false; // mapRound: the latest good map round, or null
+const readKey = `read:${project}:${design}`; // the last round whose list he opened, kept by the browser
+const readRound = () => { try { return +localStorage.getItem(readKey); } catch { return 0; } };
+const markRead = (n) => { try { localStorage.setItem(readKey, n); } catch {} };
+async function latestMap() {
+  for (const i of [...state.steps.map.rounds].reverse()) { const r = await call("GET", `${D}/steps/map/rounds/${i}`); if (!r.failed) return r.content; }
+  return null;
+}
+function drawChanges() {
+  const points = mapRound?.report?.points || [], n = mapRound?.round;
+  if ((look || state.step) !== "map" || !points.length) return; // a round from before the list has no button
+  if (changesOpen) markRead(n);
+  const panel = h("div", { id: "changes", hidden: changesOpen ? null : "" }, h("ul", {}, points.map((p) =>
+    h("li", { text: p.text }, p.sub?.length ? h("ul", {}, p.sub.map((s) => h("li", { text: s }))) : null))));
+  const box = h("details", { id: "changes-box", class: readRound() === n ? null : "unread", open: changesOpen ? "" : null, ontoggle: (e) => {
+    panel.hidden = !(changesOpen = e.target.open);
+    if (changesOpen) { markRead(n); e.target.classList.remove("unread"); }
+  } }, h("summary", { text: `Round ${n}: what changed` }));
+  $("sessions-box").before(box);
+  $("log").before(panel);
 }
 
 // The task breakdown's lines of one run: from the last "round N started" or "round N run again" (the reviewer's own "started" lines do not count).
@@ -320,11 +346,6 @@ async function render() {
   if (!view.parentNode) main.append(view);
 }
 
-async function hasGoodMap() {
-  for (const i of [...state.steps.map.rounds].reverse()) if (!(await call("GET", `${D}/steps/map/rounds/${i}`)).failed) return true;
-  return false;
-}
-
 async function refresh(force) {
   status = await call("GET", `${D}/status`);
   logLines = await fetch(`/api${D}/log?project=${enc(project)}`).then((r) => (r.ok ? r.json() : { lines: logLines })).then((j) => j.lines).catch(() => logLines);
@@ -334,7 +355,8 @@ async function refresh(force) {
     seen = sig;
     try {
       state = await call("GET", `${D}/state`);
-      goodMap = state.step !== "map" || await hasGoodMap();
+      mapRound = await latestMap();
+      goodMap = state.step !== "map" || !!mapRound;
       if (look && ORDER.indexOf(look) >= ORDER.indexOf(state.step)) look = null; // the step looked at is no longer a passed one
       strip();
       if (!look) await render(); // the screen he is looking at stays as it is
