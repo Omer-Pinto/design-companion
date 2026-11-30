@@ -101,6 +101,7 @@ def test_running_view_stop_strip_back_and_nothing_outside_the_design_folder(site
     open_app(page, site, project)
     page.wait_for_selector("iframe#map")
     page.click("#back")
+    page.click("#back-yes")
     page.wait_for_selector("#comments")
     st = state(ddir)
     assert st["step"] == "zones" and st["steps"]["zones"]["session_id"] == sid and st["steps"]["zones"]["accepted"] is False, f"phase 5: {st['steps']['zones']}"

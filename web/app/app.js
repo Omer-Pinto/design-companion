@@ -60,6 +60,25 @@ async function first() {
 // ---------- strip ----------
 const copyBtn = (cmd) => h("button", { class: "copy", text: "Copy", onclick: () => navigator.clipboard?.writeText(cmd).catch(() => {}) });
 
+// Back asks first: it drops the current step's session and stops using its rounds.
+const label = (k) => STEPS.find(([x]) => x === k)[1];
+function askBack(e) {
+  e.stopPropagation();
+  closeBack();
+  const cur = state.step, before = ORDER[ORDER.indexOf(cur) - 1], n = (state.steps[cur]?.rounds || []).length; // the done step has no rounds of its own
+  const first = `Go back to ${label(before)}? `;
+  const says = cur === "done" ? "It will be open again; nothing is lost."
+    : !n ? "Nothing is lost: this step has no round yet."
+    : `The ${label(cur).toLowerCase()} will start again from the beginning: its ${n} round${n > 1 ? "s" : ""} will no longer be used.`;
+  $("strip").append(h("div", { id: "back-box", class: "box" }, h("span", { text: first + says }), " ",
+    h("button", { id: "back-yes", text: "Go back", onclick: async () => { closeBack(); await act("POST", `${D}/steps/${before}/reopen`); } }),
+    h("button", { id: "back-no", text: "Stay", onclick: closeBack })));
+}
+const closeBack = () => $("back-box")?.remove();
+document.addEventListener("keydown", (e) => e.key === "Escape" && closeBack());
+window.addEventListener("blur", closeBack); // a click inside the map leaves this page: the question is withdrawn, like Sessions
+document.addEventListener("click", (e) => { if (!e.target.closest?.("#back-box")) closeBack(); });
+
 function strip() {
   shown = status.session_id;
   const el = $("strip"), cur = state.step, i = ORDER.indexOf(cur);
@@ -67,7 +86,7 @@ function strip() {
   const steps = h("div", { class: "steps" }, idea, STEPS.map(([k, label]) => h("span", { class: `step ${k === cur ? "now" : ORDER.indexOf(k) < i ? "past" : ""}`, "data-step": k, text: label })));
   const busy = status.state === "running", blocked = busy || status.state === "failed", working = ["zones", "map", "tasks"].includes(cur);
   const row = h("div", { class: "row" }, h("b", { text: state.title }), steps);
-  if (i > 1) row.append(h("button", { id: "back", disabled: blocked ? "" : null, text: "Back", title: "Reopen the step before", onclick: () => act("POST", `${D}/steps/${ORDER[i - 1]}/reopen`) }));
+  if (i > 1) row.append(h("button", { id: "back", disabled: blocked ? "" : null, text: "Back", title: "Reopen the step before", onclick: askBack }));
   const again = cur === "map" && (status.state === "stopped" || status.state === "failed"); // the map page runs the round only after "Send changes"
   const word = cur === "tasks" && state.steps.tasks.rounds.length ? "Send back for fixes" : "Run Round";
   if (cur === "zones" || cur === "tasks" || !goodMap || again) row.append(h("button", { id: "run", disabled: busy ? "" : null, text: word, onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/run`); } }));

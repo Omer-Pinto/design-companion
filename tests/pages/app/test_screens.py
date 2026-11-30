@@ -158,9 +158,41 @@ def test_accept_and_back(page, server_url):
     page.wait_for_selector("#no-map")  # this sample has no map round yet
     assert ("POST", "/designs/zones-sample/steps/zones/accept") in seen
     page.click("#back")
+    page.click("#back-yes")
     page.wait_for_selector("tr[data-zone]")
     assert ("POST", "/designs/zones-sample/steps/zones/reopen") in seen
     assert api(server_url, "/designs/zones-sample/state")["step"] == "zones"
+
+
+def test_back_from_done_asks_and_says_nothing_is_lost(page, server_url):
+    open_design(page, server_url, "done-sample")
+    page.wait_for_selector("#back")
+    page.click("#back")
+    assert page.inner_text("#back-box").startswith("Go back to Task breakdown? It will be open again; nothing is lost.")
+    page.click("#back-yes")
+    page.wait_for_function("document.querySelector('.step.now').dataset.step === 'tasks'")
+    assert api(server_url, "/designs/done-sample/state")["step"] == "tasks"
+
+
+def test_back_asks_first(page, server_url):
+    open_design(page, server_url, "tasks-good")
+    page.wait_for_selector("#verdict")
+    seen = calls(page)
+    page.click("#back")
+    assert page.inner_text("#back-box").startswith("Go back to Design map? The task breakdown will start again from the beginning: its 1 round will no longer be used.")
+    assert seen == [] and page.locator("#back-yes").count() == 1
+    page.click("#back-no")
+    assert page.locator("#back-box").count() == 0 and seen == [] and page.locator("#verdict").count() == 1
+    page.click("#back")
+    page.keyboard.press("Escape")
+    assert page.locator("#back-box").count() == 0
+    page.click("#back")
+    page.click("#verdict")
+    assert page.locator("#back-box").count() == 0 and seen == []
+    page.click("#back")
+    page.click("#back-yes")
+    page.wait_for_selector("iframe#map")
+    assert ("POST", "/designs/tasks-good/steps/map/reopen") in seen
 
 
 def test_map_step_strip_and_iframe(page, server_url):
@@ -463,6 +495,7 @@ def test_a_good_verdict_and_a_missing_review_and_no_round_yet(page, server_url):
     open_design(page, server_url, "tasks-good")
     page.wait_for_selector("#verdict")
     page.click("#back")
+    page.click("#back-yes")
     page.wait_for_selector("iframe#map")
     page.click("#accept")
     page.wait_for_selector("input[value=waves]")

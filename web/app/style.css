@@ -4,6 +4,8 @@ html, body { height: 100%; margin: 0; }
 body { display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 14px "Avenir Next", "Segoe UI", "Helvetica Neue", sans-serif; }
 #strip { background: var(--bar); border-bottom: 1px solid var(--line); padding: 4px 10px; position: relative; }
 #strip .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#back-box { margin: 6px 0 2px; padding: 6px 10px; border: 1px solid var(--line); background: var(--bg, #fff); }
+#back-box button { margin-left: 6px; }
 #strip .steps { display: flex; gap: 4px; flex: 1; }
 .step { color: var(--muted); padding: 2px 8px; border-radius: 10px; }
 .step.now { color: var(--bg); background: var(--gold); font-weight: 600; }
