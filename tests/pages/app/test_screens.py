@@ -67,7 +67,7 @@ def test_mode_screen_basic_picks_advanced_is_off(page, server_url):
     shot(page, "mode")
     seen = calls(page)
     page.click("#basic")
-    page.wait_for_selector("#add")
+    page.wait_for_selector("#add-zone")
     assert ("PUT", "/designs/mode-one/mode") in seen
     assert api(server_url, "/designs/mode-one/state")["mode"] == "basic"
 
@@ -89,6 +89,7 @@ def test_zones_table_actions_save_the_whole_changes(page, server_url):
     page.click(".ok-edit")
     assert "Mailing" in page.inner_text("tr[data-zone=mail]")
     # add
+    page.click("#add-zone")
     page.fill("#new-title", "Billing")
     page.fill("#new-summary", "Who pays")
     page.click("#add")
@@ -256,6 +257,7 @@ def test_edit_sends_only_what_changed(page, server_url):
 
 def test_new_zone_id_never_clashes(page, server_url):
     open_design(page, server_url, "zones-sample")
+    page.click("#add-zone")
     for _ in range(2):
         page.fill("#new-title", "Mail")  # "mail" is already a zone id
         page.click("#add")
@@ -270,8 +272,9 @@ def test_zones_without_a_round_can_still_add_and_comment(page, server_url):
     page.fill("#name", "Empty zones")
     page.click("#start")
     page.click("#basic")
-    page.wait_for_selector("#add")
+    page.wait_for_selector("#add-zone")
     assert page.locator("tr[data-zone]").count() == 0 and page.locator("#run").is_visible()
+    page.click("#add-zone")
     page.fill("#new-title", "Billing")
     page.click("#add")
     page.fill("#comments", "start here")
@@ -321,8 +324,9 @@ def test_saved_zones_changes_pass_the_real_reply_class_with_no_round(page, serve
     page.fill("#name", "No round reply")
     page.click("#start")
     page.click("#basic")
-    page.wait_for_selector("#add")
+    page.wait_for_selector("#add-zone")
     bodies = _put_bodies(page)
+    page.click("#add-zone")
     page.fill("#new-title", "Billing")
     page.click("#add")
     page.wait_for_timeout(300)
@@ -334,14 +338,15 @@ def test_screen_is_read_only_while_running(page, server_url):
     open_design(page, server_url, "zones-sample")
     page.click("#run")
     page.wait_for_selector("#running #stop")
-    for sel in ("#comments", "#add", "#new-title", "tr[data-zone=mail] .edit", "tr[data-zone=mail] .delete"):
+    for sel in ("#comments", "#add-zone", "#add", "#new-title", "tr[data-zone=mail] .edit", "tr[data-zone=mail] .delete"):
         assert page.is_disabled(sel)
     page.wait_for_selector("#running", state="detached", timeout=8000)
-    assert page.is_enabled("#comments") and page.is_enabled("#add")  # a comment cannot be typed while running, so none is lost
+    assert page.is_enabled("#comments") and page.is_enabled("#add-zone")  # a comment cannot be typed while running, so none is lost
 
 
 def test_zone_name_without_latin_letters_is_still_added(page, server_url):
     open_design(page, server_url, "zones-sample")
+    page.click("#add-zone")
     page.fill("#new-title", "חיוב")
     page.click("#add")
     page.fill("#new-title", "請求")

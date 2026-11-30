@@ -11,9 +11,9 @@ Last updated 2026-11-30. This is the decision document of the application that r
 
 | # | Step | What the human does there |
 |---|---|---|
-| 1 | Idea | Writes the feature to design and picks the folder the workers work in. |
+| 1 | Idea | Picks the folder the workers work in, by browsing the server's disk or by typing its path, and writes the feature to design. Coming back, he opens a folder he opened lately in one click and picks the design from the list. |
 | 2 | Running mode | Picks Basic (Claude Code agents) or Advanced (Dragonpit quorums). |
-| 3 | Zone selection | Sees the zones as a table (name, description), starting empty. Deletes, edits and adds zones, writes comments, presses Run Round, and at the end Accept Zones. |
+| 3 | Zone selection | Sees the zones as a table (name, description), starting empty, and beside it the zones of the latest round on the map: planets only, to look at. Deletes, edits and adds zones in the table, writes comments, presses Run Round, and at the end Accept Zones. |
 | 4 | Design map | Works on the map, round by round, as `docs/design-brief.md` says. At the end, Accept map. |
 | 5 | Task breakdown | Picks wave system or flat task list and presses Run Round. One agent writes the plan, a second agent reviews it, and the reviewer's fixes go back to the first; he sees each of these happen on the page. He then reads the reviewer's verdict, may read the whole plan, may send it back for fixes with a comment, and at the end presses Accept. |
 | 6 | Design done | Gets the results: the task breakdown page and the design map page. |

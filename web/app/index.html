@@ -2,12 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Design Companion</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<canvas id="sky" aria-hidden="true"></canvas>
 <header id="strip" hidden></header>
 <main id="main"></main>
+<script>window.NO_EARTH = true;</script>
+<script src="/map/sky.js"></script><!-- the map's own sky, so the two pages are one place -->
 <script src="app.js"></script>
 </body>
 </html>
