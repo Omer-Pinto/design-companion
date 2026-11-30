@@ -40,6 +40,7 @@ def _map_page(m: dict) -> str:
     sample = '<script src="data.js"></script>\n<script src="rounds.js"></script>\n<script src="why-small.js"></script>\n<script src="data-large.js"></script>\n'
     assert sample in html, "web/map/index.html changed: the sample-data script tags are not where the result page expects them"
     html = html.replace(sample, "")
+    html = html.replace('<link rel="icon" href="/app/logo.svg" type="image/svg+xml">\n', "")  # opened from disk: no server to give the icon
     # no current changes and no sending on a frozen page
     return html.replace("</head>", "<style>#pad,#undo,#save,#draft{display:none!important}</style>\n</head>", 1)
 

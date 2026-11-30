@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Visual design map · mock</title>
+<link rel="icon" href="/app/logo.svg" type="image/svg+xml">
 <style>
   /* The sun is the feature. Each zone is a planet, each decision a moon on a ring of its planet.
      One camera: scroll to zoom, drag to turn, click to fly. More detail appears as you come closer. */
@@ -836,7 +837,7 @@ function draw() {
 
   // orbits, and the links from planet to planet: first the part behind the sun, later the part in front
   const orbits = SC.levels.map(k => ({ k, P: P3(Array.from({ length: 145 }, (_, i) => [ORB(k) * cos(i / 144 * TAU), 0, ORB(k) * sin(i / 144 * TAU)])) }));
-  if (far > .3) ORBS = orbits;
+  if (far > .3 && !zonesPhase()) ORBS = orbits;   // with no decisions an orbit says nothing: no number on it, nothing to pick
   const links = [];
   if (S.edges && far > .02) for (const pr of SC.pairs) {
     const a = zp[pr.from], b = zp[pr.to], hot = hotZone === pr.from || hotZone === pr.to || hotLink === pr.key, lit = S.orbit == null || a.lit || b.lit;
@@ -982,7 +983,7 @@ function draw() {
   }
 
   // the number of each orbit, on the orbit, in line to the left of the sun
-  if (far > .05 && sunP) for (const o of orbits) {
+  if (far > .05 && sunP && !zonesPhase()) for (const o of orbits) {
     const r = ORB(o.k), p = proj(-r * cyw, 0, r * syw); if (!p) continue;
     const on = hotOrb === o.k, sel = S.orbit === o.k, a = far * (S.orbit == null || sel ? 1 : .45) * (S.tr ? .5 : 1);
     g.globalAlpha = a; g.beginPath(); g.arc(p[0], p[1], 11.5, 0, TAU); g.fillStyle = sel ? `rgb(${ORBC})` : "#0b0f26"; g.fill(); g.strokeStyle = `rgb(${ORBC})`; g.lineWidth = on ? 2.4 : 1.6; g.stroke();

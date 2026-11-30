@@ -127,12 +127,24 @@ def _sample() -> dict:
 
 def browse(path: str | None = None) -> Folder:
     """The folder picker of the first screen, the same in both servers. It reads names and kinds, never a file."""
-    p = Path(path).expanduser() if path else Path.home()
+    try:
+        p = Path(path).expanduser() if path else Path.home()
+    except RuntimeError:  # ~nosuchuser
+        raise HTTPException(404, "no such folder") from None
     if not p.is_absolute() or not p.is_dir():
         raise HTTPException(404, "no such folder")
     p = p.resolve()
+
+    def folder(e: os.DirEntry) -> bool:
+        """One bad entry (a link that points at itself, a name that is not text) is left out, not the whole folder."""
+        try:
+            e.name.encode()
+            return e.is_dir()
+        except (OSError, UnicodeError):
+            return False
+
     try:
-        names = sorted((e.name for e in os.scandir(p) if e.is_dir()), key=str.lower)
+        names = sorted((e.name for e in os.scandir(p) if folder(e)), key=str.lower)
     except OSError:
         raise HTTPException(403, "this folder cannot be read") from None
     return Folder(path=str(p), parent=None if p.parent == p else str(p.parent),

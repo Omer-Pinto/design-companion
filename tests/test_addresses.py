@@ -147,3 +147,15 @@ def test_the_skeleton_stream_grows_while_its_round_runs_and_starts_over_with_the
     time.sleep(0.3)
     more = client.get(f"{at}/stream?project=/tmp&after={first['count']}").json()
     assert more["count"] > first["count"] and len(more["lines"]) == more["count"] - first["count"] and more["start"] == first["start"]
+
+
+def test_browse_says_no_such_folder_for_a_user_that_does_not_exist(client):
+    reply = client.get("/api/browse", params={"path": "~nosuchuser-of-this-machine/x"})
+    assert (reply.status_code, reply.json()) == (404, {"error": "no such folder"})
+
+
+def test_browse_leaves_out_a_bad_entry_and_keeps_the_rest(client, tmp_path):
+    (tmp_path / "good").mkdir()
+    (tmp_path / "loop").symlink_to(tmp_path / "loop")  # a link that points at itself
+    reply = client.get("/api/browse", params={"path": str(tmp_path)})
+    assert reply.status_code == 200 and [e["name"] for e in reply.json()["entries"]] == ["good"]

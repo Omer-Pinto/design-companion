@@ -189,3 +189,93 @@ def test_the_toast_goes_away_by_itself_and_by_its_x(page, server_url):
     page.click("#run")
     page.wait_for_selector("#toast")
     page.wait_for_selector("#toast", state="detached", timeout=10000)
+
+
+def test_two_quick_clicks_in_the_picker_show_the_folder_clicked_last(page, server_url, disk):
+    pick_at(page, server_url, disk)
+    held = []
+    page.route("**/api/browse?path=*empty", lambda route: held.append(route))  # the first answer comes last
+    page.click("#pick-list button:has-text('empty')")
+    page.click("#pick-list button:has-text('proj')")
+    page.wait_for_selector("#pick-list button:has-text('inner')")
+    held[0].continue_()
+    page.wait_for_timeout(400)
+    assert page.inner_text("#pick-path") == str(disk / "proj") and "inner" in names(page)
+
+
+def test_the_picker_says_when_the_server_does_not_answer_well(page, server_url, disk):
+    pick_at(page, server_url, disk)
+    page.route("**/api/browse?path=*proj", lambda route: route.fulfill(status=500, body="Internal Server Error"))
+    page.click("#pick-list button:has-text('proj')")
+    page.wait_for_selector("#pick-note:has-text('the server did not answer')")
+    assert page.inner_text("#pick-path") == str(disk)
+
+
+def test_opening_twice_at_once_draws_the_project_once(page, server_url):
+    page.goto(f"{server_url}/app/")
+    page.fill("#folder", PROJECT)
+    page.evaluate("for (let i = 0; i < 3; i++) document.getElementById('open').click()")
+    page.wait_for_selector("#found a.design")
+    page.wait_for_timeout(500)
+    assert page.locator("#name").count() == 1 and page.locator("#found section").count() == 2
+
+
+def test_a_server_that_does_not_answer_on_the_opening_page_is_said(page, server_url):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(e))
+    page.goto(f"{server_url}/app/")
+    page.route("**/api/designs?*", lambda route: route.fulfill(status=500, body="Internal Server Error"))
+    page.fill("#folder", PROJECT)
+    page.click("#open")
+    page.wait_for_selector("#found .bad:has-text('The server did not answer')")
+    assert errors == []
+
+
+def test_a_recent_folder_that_is_gone_is_said_and_no_longer_offered(page, server_url):
+    page.goto(f"{server_url}/app/")
+    page.evaluate("localStorage.setItem('dc-recent', JSON.stringify(['/gone/for/good', '/tmp']))")
+    page.reload()
+    page.click(".recent:has-text('good')")
+    page.wait_for_selector("#found .bad:has-text('does not exist')")
+    assert page.locator(".recent span").all_inner_texts() == ["/tmp"]
+
+
+def test_what_is_typed_and_not_saved_survives_a_redraw_of_the_zones_screen(page, server_url):
+    page.goto(f"{server_url}/app/?project=%2Ftmp&design=zones-sample")
+    page.wait_for_selector("#add-zone")
+    held = []
+    page.route("**/designs/zones-sample/steps/zones/changes*", lambda route: held.append(route) if route.request.method == "PUT" else route.continue_())  # a save that is slow
+    page.click("#add-zone")
+    page.fill("#new-title", "Half typed")
+    page.fill("#comments", "do not lose me")
+    page.click(".step[data-step=idea]")  # another screen, and back: the zones screen is drawn again, from what the server has
+    page.click("#look-back")
+    page.wait_for_selector("tr[data-zone]")
+    assert page.input_value("#comments") == "do not lose me"
+    assert page.is_visible("#new-title") and page.input_value("#new-title") == "Half typed"
+    page.unroute("**/designs/zones-sample/steps/zones/changes*")  # the held saves go on
+    page.wait_for_timeout(400)
+    saved = json.load(urllib.request.urlopen(f"{server_url}/api/designs/zones-sample/steps/zones/changes?project=%2Ftmp"))
+    assert saved["comment"] == "do not lose me"
+
+
+def test_a_click_that_fails_leaves_the_screen_as_it_is(page, server_url):
+    page.goto(f"{server_url}/app/?project=%2Ftmp&design=zones-sample")
+    page.wait_for_selector("#comments")
+    page.evaluate("document.getElementById('comments').dataset.mine = '1'")
+    page.route("**/designs/zones-sample/steps/zones/run*", lambda route: route.abort())
+    page.click("#run")
+    page.wait_for_selector("#toast")
+    page.wait_for_timeout(800)
+    assert page.get_attribute("#comments", "data-mine") == "1"  # the same box: nothing was drawn again under his hands
+
+
+def test_a_comment_typed_on_the_task_breakdown_survives_a_redraw(page, server_url):
+    page.goto(f"{server_url}/app/?project=%2Ftmp&design=tasks-sample")
+    page.wait_for_selector("#comments")
+    page.route("**/designs/tasks-sample/steps/tasks/changes*", lambda route: route.abort() if route.request.method == "PUT" else route.continue_())  # the save fails
+    page.fill("#comments", "keep T4 after T2")
+    page.click(".step[data-step=idea]")
+    page.click("#look-back")
+    page.wait_for_selector("#verdict")
+    assert page.input_value("#comments") == "keep T4 after T2"

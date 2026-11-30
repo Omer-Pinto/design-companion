@@ -36,6 +36,10 @@ let state, status, seen = "", logLines = [], shown = null; // shown: the session
 let look = null; // the passed step being looked at ("idea" too); null: the current step
 let goodMap = true; // false only on the map step with no round that passed its checks
 let saving = Promise.resolve();
+// What he typed and has not saved yet (a comment before its blur, a new zone half written), kept across a redraw of the screen.
+// It belongs to one round of one step, and is dropped when a round starts: by then everything was saved and sent.
+let typed = {};
+const typedOn = (key) => (typed.key === key ? typed : (typed = { key }));
 const DEFAULT_SETTINGS = { agent_runway: 3 }; // the map's default runway, used when no round exists yet
 // While a round runs the server refuses edits, so the screen is read-only.
 const elapsed = (s) => s.started_at ? `${Math.max(0, Math.round((Date.now() - Date.parse(s.started_at)) / 1000))} s` : "";
@@ -66,15 +70,22 @@ async function first() {
     lately.replaceChildren(...(list.length ? [h("span", { class: "cap", text: "Opened lately" }), ...list.map((p) =>
       h("button", { class: "recent", title: p, onclick: () => { folder.value = p; open(p); } }, h("b", { text: p.split("/").pop() || p }), h("span", { text: p })))] : []));
   };
+  let turn = 0; // Enter twice, or Open and then a recent row: only the last one asked for is drawn
   const open = async (given) => {
-    const path = given.trim().replace(/(.)\/+$/, "$1");
+    const path = given.trim().replace(/(.)\/+$/, "$1"), mine = ++turn;
+    const say = (text) => { page.classList.remove("open"); offer(); out.replaceChildren(h("p", { class: "bad note", role: "alert", text })); };
+    const ask = (url) => fetch(url).then((r) => r.json()).catch(() => null); // null: no answer, or one that is not JSON
     out.replaceChildren();
-    const info = path ? await fetch(`/api/project?path=${enc(path)}`).then((r) => r.json()) : {};
-    page.classList.toggle("open", !!info.exists);
-    if (!info.exists) { offer(); return out.append(h("p", { class: "bad note", role: "alert", text: path ? "That folder does not exist." : "Type the full path of the folder, or pick it." })); }
-    remember(path); lately.replaceChildren();
+    if (!path) return say("Type the full path of the folder, or pick it.");
+    const info = await ask(`/api/project?path=${enc(path)}`);
+    if (mine !== turn) return;
+    if (info?.exists === false) store("dc-recent", recent().filter((p) => p !== path)); // a folder that is gone is not offered again
+    if (!info?.exists) return say(info ? "That folder does not exist." : "The server did not answer. Try again.");
+    const list = await ask(`/api/designs?project=${enc(path)}`);
+    if (mine !== turn) return;
+    if (!list?.designs) return say(list?.error ? `The designs could not be listed: ${list.error}.` : "The server did not answer. Try again.");
+    page.classList.add("open"); remember(path); lately.replaceChildren();
     history.replaceState(null, "", `?project=${enc(path)}`); // the address holds the project, so it can be kept as a bookmark
-    const list = await fetch(`/api/designs?project=${enc(path)}`).then((r) => r.json());
     const at = (d) => ORDER.indexOf(d.step);
     const name = h("input", { id: "name", placeholder: "A short name: Team invitations", maxlength: "80" }), feature = h("textarea", { id: "feature", placeholder: "What should it do? A few lines are enough: the agents read the code themselves." });
     const err = h("p", { id: "start-err", class: "bad", role: "alert" });
@@ -102,7 +113,7 @@ async function first() {
 
 // The folder picker: a browser of the server's disk, folders only. Typing the path by hand still works.
 function pick(done) {
-  let cur = null;
+  let cur = null, turn = 0;
   const path = h("code", { id: "pick-path" }), note = h("p", { id: "pick-note", class: "bad", role: "alert" }), list = h("div", { id: "pick-list" });
   const hidden = h("input", { type: "checkbox", id: "pick-hidden", onchange: () => draw() });
   const dlg = document.body.appendChild(h("dialog", { id: "picker", "aria-labelledby": "pick-title", onclose: () => dlg.remove(), onclick: (e) => e.target === dlg && dlg.close() },
@@ -117,12 +128,15 @@ function pick(done) {
       shown.length ? null : h("p", { class: "muted", text: "this folder is empty" })].filter(Boolean));
   };
   const go = async (to) => {
+    const mine = ++turn; // two quick clicks: the answer of the first must not replace the second's
     note.textContent = "";
     if (!cur) list.replaceChildren(h("p", { class: "muted", text: "reading the folder" }));
-    const r = await fetch(`/api/browse?path=${enc(to)}`), j = await r.json();
-    if (r.ok) { cur = j; store("dc-folder", j.path); return draw(); }
+    const [ok, j] = await fetch(`/api/browse?path=${enc(to)}`).then(async (r) => [r.ok, await r.json()]).catch(() => [false, {}]);
+    if (mine !== turn) return;
+    if (ok) { cur = j; store("dc-folder", j.path); return draw(); }
     if (!cur && to) return go(""); // the folder shown last time is gone: start from the home folder
-    note.textContent = `${to.split("/").pop()}: ${j.error}`; // the dialog stays on the folder it showed
+    if (!cur) list.replaceChildren();
+    note.textContent = `${to.split("/").pop() || "The folder"}: ${j.error || "the server did not answer"}`; // the dialog stays on the folder it showed
   };
   dlg.showModal();
   go(stored("dc-folder") || "");
@@ -326,7 +340,8 @@ async function zones() {
   // No round yet: an empty table, so zones can still be added (sent as new_zones).
   const saved = look ? {} : await call("GET", `${D}/steps/zones/changes`); // looked at: the zones as accepted, without the controls
   // Built here, never copied from a blank answer: the checked Reply class needs every one of these.
-  const ch = { map_id: round.content.map_id || design, round: n || 0, sent_by: "human", settings: round.content.settings || DEFAULT_SETTINGS, comment: saved.comment || "", zones: saved.zones || [], new_zones: saved.new_zones || [], decisions: saved.decisions || [] };
+  const mine = look ? {} : typedOn(`zones:${n}`);
+  const ch = { map_id: round.content.map_id || design, round: n || 0, sent_by: "human", settings: round.content.settings || DEFAULT_SETTINGS, comment: mine.comment ?? saved.comment ?? "", zones: saved.zones || [], new_zones: saved.new_zones || [], decisions: saved.decisions || [] };
   if (saved.restored_from) ch.restored_from = saved.restored_from;
   const save = () => (saving = call("PUT", `${D}/steps/zones/changes`, ch).catch(() => {}));
   const zc = (id) => { let z = ch.zones.find((x) => x.id === id); if (!z) ch.zones.push((z = { id })); return z; };
@@ -362,7 +377,8 @@ async function zones() {
       save(); draw();
     } }), " ", h("button", { text: "Cancel", onclick: draw })));
   };
-  const nt = h("input", { id: "new-title", placeholder: "Billing" }), ns = h("input", { id: "new-summary", placeholder: "Who pays, and how" });
+  if (mine.comment != null && mine.comment !== (saved.comment || "")) save(); // typed, then the screen was drawn again before its blur: no "change" will come for it
+  const nt = h("input", { id: "new-title", placeholder: "Billing", value: mine.title, oninput: () => (mine.title = nt.value) }), ns = h("input", { id: "new-summary", placeholder: "Who pays, and how", value: mine.summary, oninput: () => (mine.summary = ns.value) });
   const add = h("button", { id: "add", class: "go", text: "Add", onclick: () => {
     if (!nt.value.trim()) return nt.focus();
     const base = nt.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "zone"; // no Latin letters or digits: zone, zone-2, ...
@@ -370,12 +386,12 @@ async function zones() {
     let id = base;
     for (let k = 2; taken.has(id); k++) id = `${base}-${k}`;
     ch.new_zones.push({ id, title: nt.value.trim(), summary: ns.value });
-    nt.value = ns.value = ""; save(); draw(); nt.focus(); // the panel stays open: zones are often added a few at a time
+    nt.value = ns.value = mine.title = mine.summary = ""; save(); draw(); nt.focus(); // the panel stays open: zones are often added a few at a time
   } });
-  const addBox = h("div", { id: "add-box", class: "panel", hidden: "", onkeydown: (e) => e.key === "Enter" && e.target.tagName === "INPUT" && add.click() }, h("h3", { text: "A new zone" }),
-    h("div", { class: "line" }, field("Name", nt), field("What it covers", ns), add, h("button", { id: "add-close", text: "Close", onclick: () => { addBox.hidden = true; foot.hidden = false; addZone.focus(); } })));
-  const addZone = h("button", { id: "add-zone", text: "+ Add zone", onclick: () => { addBox.hidden = false; foot.hidden = true; nt.focus(); } }), foot = h("div", { class: "foot" }, addZone);
-  const comment = h("textarea", { id: "comments", placeholder: "What is missing, what is wrong, what to split or to join", onchange: () => { ch.comment = comment.value; save(); } });
+  const addBox = h("div", { id: "add-box", class: "panel", hidden: mine.adding ? null : "", onkeydown: (e) => e.key === "Enter" && e.target.tagName === "INPUT" && add.click() }, h("h3", { text: "A new zone" }),
+    h("div", { class: "line" }, field("Name", nt), field("What it covers", ns), add, h("button", { id: "add-close", text: "Close", onclick: () => { addBox.hidden = true; foot.hidden = mine.adding = false; addZone.focus(); } })));
+  const addZone = h("button", { id: "add-zone", text: "+ Add zone", onclick: () => { addBox.hidden = false; foot.hidden = mine.adding = true; nt.focus(); } }), foot = h("div", { class: "foot", hidden: mine.adding ? "" : null }, addZone);
+  const comment = h("textarea", { id: "comments", placeholder: "What is missing, what is wrong, what to split or to join", oninput: () => (mine.comment = comment.value), onchange: () => { ch.comment = comment.value; save(); } });
   comment.value = ch.comment;
   draw();
   side.append(h("div", { class: "panel table" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Name" }), h("th", { text: "Description" }), look ? null : h("th"))), body), none, look ? null : foot));
@@ -401,10 +417,12 @@ async function tasks() {
   const run = runOf();
   if (round && status.state !== "running" && run.done) box.append(h("details", { id: "how" }, h("summary", { text: "How this round went" }), runList(run.lines, false)));
   const saved = await call("GET", `${D}/steps/tasks/changes`);
-  const ch = { layout: saved.layout || "waves", comment: saved.comment || "" };
+  const mine = typedOn(`tasks:${n}`);
+  const ch = { layout: saved.layout || "waves", comment: mine.comment ?? saved.comment ?? "" };
   const save = () => (saving = call("PUT", `${D}/steps/tasks/changes`, ch).catch(() => {}));
+  if (mine.comment != null && mine.comment !== (saved.comment || "")) save();
   const radio = (v, label) => h("label", {}, h("input", { type: "radio", name: "layout", value: v, ...(ch.layout === v ? { checked: "" } : {}), onchange: () => { ch.layout = v; save(); } }), ` ${label}  `);
-  const comment = h("textarea", { id: "comments", placeholder: "Comments for the agents", onchange: () => { ch.comment = comment.value; save(); } });
+  const comment = h("textarea", { id: "comments", placeholder: "Comments for the agents", oninput: () => (mine.comment = comment.value), onchange: () => { ch.comment = comment.value; save(); } });
   comment.value = ch.comment;
   box.append(h("div", {}, radio("waves", "Wave system"), radio("flat", "Flat list")), comment);
   if (state.steps.tasks.has_result) box.append(resultLink("tasks", "Task breakdown result"));
@@ -461,10 +479,12 @@ async function render() {
 
 async function refresh(force) {
   status = await call("GET", `${D}/status`);
+  if (status.state === "running") typed = {};
   logLines = await fetch(`/api${D}/log?project=${enc(project)}`).then((r) => (r.ok ? r.json() : { lines: logLines })).then((j) => j.lines).catch(() => logLines);
   drawLog();
   const sig = JSON.stringify([status.step, status.latest_round, status.state, status.faults]);
   if (force || sig !== seen) {
+    const same = sig === seen && $("main").firstChild; // a click that changed nothing (it failed): only the bar is drawn again, the screen stays under his hands
     seen = sig;
     try {
       state = await call("GET", `${D}/state`);
@@ -472,7 +492,7 @@ async function refresh(force) {
       goodMap = state.step !== "map" || !!mapRound;
       if (look && ORDER.indexOf(look) >= ORDER.indexOf(state.step)) look = null; // the step looked at is no longer a passed one
       strip();
-      if (!look) await render(); // the screen he is looking at stays as it is
+      if (!look && !same) await render(); // the screen he is looking at stays as it is
     } catch (e) { seen = ""; throw e; } // a call failed: the next look draws it again, or the page would stay on "Running"
   } else if (status.state === "running") {
     if (status.session_id !== shown) { state = await call("GET", `${D}/state`); strip(); } // the session names itself a moment after the round starts; Sessions shows it from `state`
