@@ -674,3 +674,80 @@ def test_copy_with_navigator_clipboard_says_it_copied(page, server_url):
     page.locator("#sessions .copy").nth(1).click()
     page.wait_for_function("document.querySelectorAll('#sessions .copy')[1].textContent === 'Copied'")
     assert page.evaluate("navigator.clipboard.readText()") == "claude --resume 00000000-0000-4000-8000-000000000002"
+
+
+def test_only_passed_steps_are_links(page, server_url):
+    open_design(page, server_url, "team-invitations")  # on the map step
+    links = page.locator("#strip a.step").evaluate_all("els => els.map(e => e.dataset.step)")
+    assert links == ["idea", "mode", "zones"]
+    assert page.locator("#looking").count() == 0
+
+
+def test_looking_at_an_earlier_step_in_the_middle_of_a_round_changes_nothing(page, server_url):
+    open_design(page, server_url, "team-invitations")
+    page.wait_for_selector("iframe#map")
+    before = api(server_url, "/designs/team-invitations/state")
+    api_post(server_url, "/designs/team-invitations/steps/map/run")
+    page.wait_for_selector("#running #stop")
+    seen = calls(page)
+    page.click("#strip a[data-step=zones]")
+    page.wait_for_selector("#main tr[data-zone]")
+    assert page.locator("#main tr[data-zone]").count() == 5 and page.locator("iframe#map").count() == 0
+    assert page.locator("#main button, #main input, #main textarea").count() == 0  # the table without its controls
+    said = page.inner_text("#looking")
+    assert "Zones" in said and "Nothing can be changed here" in said and page.inner_text("#look-back") == "Return to Design map"
+    assert page.inner_text(".step.now") == "Design map" and page.locator("#strip a.step.now").count() == 1  # the current step is a link now
+    assert page.locator("#back, #run, #accept").count() == 0 and page.locator("#running #stop").is_enabled()
+    first = page.inner_text("#elapsed")
+    page.wait_for_function(f"document.querySelector('#elapsed').textContent !== '{first}'")  # the running row keeps updating
+    page.click("#strip a[data-step=idea]")
+    assert "Let a team owner invite people by email." in page.inner_text("#main") and "Idea" in page.inner_text("#looking")
+    page.click("#strip a[data-step=mode]")
+    assert "Basic" in page.inner_text("#main") and page.locator("#main button").count() == 0
+    page.click("#strip a[data-step=zones]")
+    page.wait_for_selector("#main tr[data-zone]")
+    page.evaluate("document.querySelector('#main table').dataset.mine = '1'")
+    page.wait_for_selector("#running", state="detached", timeout=8000)  # the round arrived
+    page.wait_for_timeout(1200)
+    assert page.locator("#looking").count() == 1  # not thrown back to the current step
+    assert page.get_attribute("#main table", "data-mine") == "1"  # and the screen he reads was not drawn again
+    assert seen == []
+    page.click("#look-back")
+    page.wait_for_selector("iframe#map")
+    assert page.locator("#looking").count() == 0 and page.inner_text("#accept") == "Accept map"
+    assert seen == []
+    after = api(server_url, "/designs/team-invitations/state")
+    assert after["step"] == before["step"] == "map" and after["steps"]["zones"] == before["steps"]["zones"]
+    assert after["steps"]["map"]["rounds"] == before["steps"]["map"]["rounds"] + [5]  # only the round that ran
+
+
+def test_the_accepted_map_does_not_take_a_later_steps_round_for_its_own(page, server_url):
+    open_design(page, server_url, "tasks-sample")
+    page.click("#run")
+    page.wait_for_selector("#running #stop")
+    page.click("#strip a[data-step=map]")
+    frame = page.frame_locator("#map")
+    frame.locator("#ttl").wait_for()
+    page.wait_for_timeout(1500)
+    assert "the map was accepted" in frame.locator("#draft").inner_text()
+    assert "Changes sent" not in frame.locator("body").inner_text()
+    assert page.locator("#running #stop").is_enabled()
+
+
+def test_looking_at_the_map_and_the_task_breakdown_after_they_were_accepted(page, server_url):
+    open_design(page, server_url, "done-sample")
+    seen = calls(page)
+    page.click("#strip a[data-step=map]")
+    frame = page.frame_locator("#map")
+    frame.locator("#ttl").wait_for()
+    assert "Design map" in page.inner_text("#looking") and page.inner_text("#look-back") == "Return to Done"
+    page.wait_for_timeout(1500)
+    assert frame.locator("[data-mark]:not([disabled])").count() == 0  # the map's own read-only state
+    page.click("#strip a[data-step=tasks]")
+    page.wait_for_selector("#verdict")
+    assert page.locator("#plan-link").count() == 1
+    assert page.locator("#main button, #main input, #main textarea").count() == 0
+    page.click("#strip a[data-step=done]")
+    page.wait_for_selector("a.result")
+    assert page.locator("#looking").count() == 0 and page.locator("#back").count() == 1
+    assert seen == [] and api(server_url, "/designs/done-sample/state")["step"] == "done"

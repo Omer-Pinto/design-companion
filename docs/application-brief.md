@@ -1,6 +1,6 @@
 # Design Companion: the application
 
-Last updated 2026-11-29. This is the decision document of the application that runs a design from the idea to the task breakdown. The map is its major part, but not all of it. Basic mode is built and runs; Advanced mode is not built.
+Last updated 2026-11-30. This is the decision document of the application that runs a design from the idea to the task breakdown. The map is its major part, but not all of it. Basic mode is built and runs; Advanced mode is not built.
 
 - The map itself (its JSON, its rules across rounds, its look) is decided in `docs/design-brief.md` and shown in the lead mock. That document holds for the map. This one never repeats it.
 - Facts about Dragonpit are in `docs/dragonpit.md` and `docs/quorum_structured_outputs.md`.
@@ -104,6 +104,7 @@ Last updated 2026-11-29. This is the decision document of the application that r
 | F22 | The worker stays close to the code. Map start analyses it thoroughly through sub-agents; the analysis that matters for the feature is saved in files in the design's folder and can be read again later. That does not stop a worker from reading more code: later map rounds go deeper where a decision needs it. A decision that rests on something existing in the code says where, in one line of its Why text. A decision about something brand new says nothing. | ruled |
 | F23 | Models: the workers use Fable 5.2, falling back to Opus 5.5 when it is not available. Code analysis is always done by Opus 5.5, not Fable. Tests never fake Claude Code: every test that needs a worker runs the real one, with Opus 5.5. Such tests are few, only the end-to-end kind, and never run with the ordinary tests, so they do not eat the budget. | ruled |
 | F24 | The website shows a log of the whole design, for every step, one line per event, each with its time: a round started, arrived, failed its checks and went back by itself, was shown as failed, was stopped, was run again, the server picked a round up after a restart, a step was accepted or reopened, and each step of the two agents of the task breakdown (D6). The log is a file in the design's folder, so it survives a restart. Owner, 2026-11-29. | ruled |
+| F25 | A step already passed can be looked at without reopening it (F11): its name in the top bar is a link, the idea and the running mode included. The screen is read-only, one line says which step is looked at with a button back to the current step, and nothing is sent that changes anything. It works in the middle of a round too: the running row and Stop stay. Owner, issue #3, 2026-11-30. | ruled |
 
 Known about F2: a continued session gets back its whole conversation (messages, tool calls, results). Session files are kept 30 days by default. The server runs with no `ANTHROPIC_API_KEY` set, so the owner's login is used. Proven on real sessions: `scripts/proof_headless.md`.
 

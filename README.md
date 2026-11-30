@@ -25,7 +25,7 @@ It prints the address to open, for example `http://127.0.0.1:8765/app/`. It neve
 5. **Task breakdown:** choose the wave system or a flat list and press Run Round. One agent writes the plan and a second reviews it; the page shows each step as it happens. Read the reviewer's verdict, then "Send back for fixes" with a comment, or Accept.
 6. **Done:** two links, the task breakdown page and the design map page.
 
-The top bar has **Back** (reopens the step before; the step you are on then starts again from the beginning), **Help** (the map, explained), **Sessions** and the **Log** (one line with its time for everything that ran).
+The top bar has the steps (click one you already passed to look at it; nothing changes, also in the middle of a round, and a button brings you back), **Back** (reopens the step before; the step you are on then starts again from the beginning), **Help** (the map, explained), **Sessions** and the **Log** (one line with its time for everything that ran).
 
 The address in the browser holds the project's folder and the design's name (`/app/?project=<folder>&design=<name>`), so it can be kept as a bookmark or opened from another machine.
 
