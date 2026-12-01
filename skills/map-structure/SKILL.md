@@ -63,8 +63,9 @@ Comments change nothing; they are listed for you.
 **Check**, before any round is handed in:
 
 ```
-<Check command> <hand-in>                  first round of a step
-<Check command> <hand-in> <last round>     every later round
+<Check command> <hand-in>                          first round of a step
+<Check command> <hand-in> <last round>             every later round
+<Check command> <hand-in> <last round> <review>    zones phase: add the review whenever there is one, also in the first round
 ```
 
 - Prints nothing and exits 0 when the map passes. Otherwise one line per fault, `place: message`, and exit 1.
@@ -85,6 +86,13 @@ Comments change nothing; they are listed for you.
   With the last round given, a text that stands as the last round had it gets no line; with no last round every text is counted.
 
   Shorten by saying less, not by splitting one long point into several: what does not fit has its home on the map (section 7). That the list is there and short is all the check knows of it; that it is complete and true is yours.
+- A hand-in in the `zones` phase is held to the same list, with the same lines, in every round that has a last round (the first zones round has no list). Its texts are short, and the check says so for each one of yours that is not:
+  - `zones.1.title: 34 characters; a zone's name sits under its planet, two or three words, at most 24`
+  - `zones.1.summary: 211 characters; a zone's description is one short line under its name, at most 90`
+
+  Its `report.summary` is held to the same 300 characters as the map's, with the same line, in the first round too.
+
+  A zone's name or description that the human wrote (a zone he added, a text he edited) is never judged, and neither is one that did not change since the last round. The check knows them from the review and the last round, so give it both. If a line names a text that is the human's, you left the review out: add it, do not shorten his words.
 - A line starting `previous round:` is about the last round's file, not yours. Say so in your last message.
 - A fault in a field type (`Field required`, `Input should be ...`) comes alone: the rules cannot run on a map that is the wrong shape. Fix it, run again, and expect new lines.
 
@@ -100,16 +108,16 @@ The open-work file is a JSON object. All keys are always there except `general_c
 | `finished_prototypes` | `{id, outcome: "worked" or "failed", comment}` | The comment says where the prototype is and what it showed. Replace the node with the decisions that came out of it, or with nothing: remove it and list it as removed (nothing may depend on it, so no links are left). |
 | `candidates_for_removal` | ids of decisions that hang, at any depth, under a rejected one and are not kept | Decide each: remove it (list it as removed, with why) or keep it. A kept one must lose its link to the removed decision (see `dangling_links`) and, being kept by you, may need its own reason in `details`. |
 | `dangling_links` | `{id, removed: [ids]}`: decisions whose `depends_on` still names a removed decision | The merge leaves these links in place on purpose. Delete every named id from that decision's `depends_on` and from its `depends_why`. Until you do, the map fails rule 1. Decide the candidates first: removing one makes new dangling links that are not in this list (anything that named it), so run the check and clear what it reports. |
-| `zone_comments` | `{zone, comment}` | Answer in the report: the summary of that zone's entry (or `report.summary` in the zones phase). Act on it when it asks for something. |
+| `zone_comments` | `{zone, comment}` | Answer in the report: the summary of that zone's entry (in the zones phase: a point of `report.points`). Act on it when it asks for something. |
 | `reopened_zones` | `{zone, comment}`: zones the human reopened | They are already `in_process`. The comment says what is missing: work on it, then decide again whether the zone is done. |
-| `general_comment` | the human's one general comment, when there is one | Answer in `report.summary`. |
+| `general_comment` | the human's one general comment, when there is one | Answer in `report.summary` (in the zones phase: in `report.points`, one point per thing he asks). |
 
 ## 4. Elements of the map
 
 Top level of the map, every key required unless marked: `map_id`, `title`, `phase` (`zones` or `design`), `round` (equal to `Round to write`), `sent_by` (always `"agents"`), `settings`, `restored_from` (null; the store sets it, never you), `report`, `zones`, `decisions`. No other key is allowed, here or below.
 
 - `settings`: `agent_runway` (1 to 5, required), `max_new_per_round` (number or null), `expand_zones` (list of zone ids or null). The human sets them; the merge copies them; you read them.
-- Zone: `id`, `title`, `summary` (one line), `state` (`in_process` or `complete`).
+- Zone: `id`, `title` (the name under its planet), `summary` (one short line), `state` (`in_process` or `complete`).
 - Decision: `id`, `zone` (a zone id), `kind` (`pivotal`, `ordinary`, `prototype`), `title` (short, shown on the map), `statement` (the decision, one short exact sentence), `details` (the Why he reads on the card: two or three short sentences, then the code line if there is one; may be empty text), `depends_on` (list of decision ids), `depends_why` (optional: `{id: short reason}`), `status`, `options`, `recommended`, `from_agents`.
 - `from_agents`: `change` (`new`, `changed`, `back_for_approval` or null), `change_note` (what changed, one plain line), `reply` (your answer to the human's last comment on this decision, one or two short sentences). The merge empties it on every decision; set it again on whatever you add, change or send back, and on what you answer.
 - Fork: `status: "fork"`, `options` is a list of `{id, text}`, `recommended` is the id of one of them. On anything else `options` is `[]` and `recommended` is null.
@@ -182,8 +190,8 @@ Which linked decisions to send back after a change is your judgement; the report
 
 - `summary`: the round in two or three short sentences. Answer the general comment here.
 - `progress`: one short line saying how the design is progressing, with its reason, for example `Settling: Security and Email are closed, the open work is all in API.` Null in the zones phase.
-- `points`: the round's changes as a list, which the human scans on the site when the round arrives to know where on the map to look. Each point is `{text, sub}`: `text` is one short line that says what changed and names a decision by its title; `sub` is an optional list that names the items of that one point, each a few words (one level, no deeper). For example `{"text": "2 decisions back for approval: they lean on the lifetime you changed", "sub": ["Expiry on the row", "Accept page"]}`. The list only points at the map: reasoning lives in `details`, the answer to a comment in `reply`, where the design stands in `summary` and `progress`, and what did not change is not in the list. In the design phase at least one point must have words in it, and the list is at most 12 points, 6 sub-points under one point, 100 characters in a point or a sub-point (the check, section 2). It is the same truth as the lists of ids in `zones`, said for a human; nothing compares the two, so keeping them equal is yours. Left out or `[]` in the zones phase.
-- `zones`: one entry per zone that had anything happen, each `{zone, summary, added, changed, back_for_approval, removed}`; lists may be empty. In the zones phase this list is empty and the summary alone is the report.
+- `points`: the round's changes as a list, which the human scans on the site when the round arrives to know where on the map to look. Each point is `{text, sub}`: `text` is one short line that says what changed and names a decision by its title; `sub` is an optional list that names the items of that one point, each a few words (one level, no deeper). For example `{"text": "2 decisions back for approval: they lean on the lifetime you changed", "sub": ["Expiry on the row", "Accept page"]}`. The list only points at the map: reasoning lives in `details`, the answer to a comment in `reply`, where the design stands in `summary` and `progress`, and what did not change is not in the list. In the design phase at least one point must have words in it, and the list is at most 12 points, 6 sub-points under one point, 100 characters in a point or a sub-point (the check, section 2). It is the same truth as the lists of ids in `zones`, said for a human; nothing compares the two, so keeping them equal is yours. In the zones phase the list is left out or `[]` in the first round only; every later round carries it under the same limits, and there a point says what was done with each comment and edit of the human (the zones-planner skill says how).
+- `zones`: one entry per zone that had anything happen, each `{zone, summary, added, changed, back_for_approval, removed}`; lists may be empty. In the zones phase this list is empty: the report is the summary and, after the first round, the points.
 - Each decision you add, change, send back for approval or remove must be named in the entry of its zone, or the comparison refuses the round. The reverse also fails: an id named as `changed` that did not change, as `added` that existed in the last round, or as `removed` that was not in the last round.
 - `removed` entries hold `{id, statement, why}`.
 - The merge pre-fills the entries for what it did (rejected decisions under `removed`, fork choices under `changed`) with empty `summary`. Keep those lists and fill in the summaries; an empty summary on an entry is the merge's blank, not an answer.

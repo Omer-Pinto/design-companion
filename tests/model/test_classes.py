@@ -238,7 +238,9 @@ def test_a_text_longer_than_its_most_is_a_fault_only_where_it_was_written_in_thi
         "report.zones.0.summary: 201 characters; a zone's sentence is one or two short sentences, at most 200",
         "report.zones.0.removed.0.why: 201 characters; why it was removed is one or two short sentences, at most 200"]
     Map.model_validate(long)  # only a hand-in is held to it: a stored round still loads
-    assert main([write(tmp_path, "zones.json", long | {"phase": "zones", "decisions": [], "report": {"summary": "x" * 999}})]) == 0
+    capsys.readouterr()
+    assert main([write(tmp_path, "zones.json", long | {"phase": "zones", "decisions": [], "report": {"summary": "x" * 999}})]) == 1
+    assert capsys.readouterr().out == "report.summary: 999 characters; the round's summary is two or three short sentences, at most 300\n"  # a zones round too
     # the same long decisions, copied from the last round: not a fault; the report is written fresh, so it is short here
     short = {"summary": "s", "points": [{"text": "p"}]}
     prev = write(tmp_path, "prev.json", long | {"report": short})

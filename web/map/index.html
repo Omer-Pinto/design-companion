@@ -593,6 +593,8 @@ function parts(i, zid, s) {
 
 // ---------- camera ----------
 const cv = $("#scene"), g = cv.getContext("2d");
+const ZONES_ONLY = document.documentElement.classList.contains("zones-only");   // inside the frame's zones screen (live.js)
+let toldZone = null;   // the planet in view, as last told to the frame
 let W = 0, H = 0, DPR = 1, speed = 1, FROZEN = false, OX = 0, OXG = 0;
 const cam = { tx: 0, ty: 0, tz: 0, zoom: 1, yaw: 0, pitch: .66, g: {} };
 let cyw = 1, syw = 0, cp = 1, sp = 0, camD = 1;
@@ -648,6 +650,21 @@ function wrap(text, font, maxW) {
   for (const w of text.split(" ")) { const t = line ? line + " " + w : w; if (g.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }
   out.push(line); return (wrapCache[key] = out);
 }
+// A zone's name or description under its planet: two lines at the most, never wider than maxW. What still does not fit ends in "…";
+// the whole text is in the zones table, and a text of the agents is held short before it gets here.
+function fit(text, font, maxW, sp = "0px") {
+  const key = "fit" + font + sp + maxW + text; if (wrapCache[key]) return wrapCache[key];
+  g.font = font; g.letterSpacing = sp; const wd = t => g.measureText(t).width, out = []; let line = "";
+  for (const w of text.split(" ")) { const t = line ? line + " " + w : w; if (wd(t) > maxW && line) { out.push(line); line = w; } else line = t; }
+  out.push(line);
+  const cut = (t, more) => { if (!more && wd(t) <= maxW) return t; while (t && wd(t + "…") > maxW) t = t.slice(0, -1); return t.trimEnd() + "…"; };
+  let two = out.length > 2 ? [cut(out[0]), cut(out[1], true)] : out.map(t => cut(t));
+  if (out.length === 2) {   // two whole lines: break where they are most alike, so no word is left alone on the second
+    const ws = text.split(" "); let best = maxW;
+    for (let i = 1; i < ws.length; i++) { const a = ws.slice(0, i).join(" "), b = ws.slice(i).join(" "), m = Math.max(wd(a), wd(b)); if (m <= best) { best = m; two = [a, b]; } }
+  }
+  g.letterSpacing = "0px"; return (wrapCache[key] = two);
+}
 // a line is [text, font, colour, letter spacing]; text may be a list of [text, colour] parts
 const label = o => LAB.push({ pref: [], alpha: 1, ...o });
 const lineText = ln => (typeof ln[0] === "string" ? ln[0] : ln[0].map(s => s[0]).join(""));
@@ -670,6 +687,7 @@ function placeLabels(placed) {
     if (!bestO) break; }
     if (bestO > 0 && (lines !== (l.alt || l.lines) || !(l.prio >= 8 || (l.prio >= 5 && bestO < w * h * .35)))) continue;   // try the shorter text, or leave it out
     mem[l.key] = best; placed.push(bb);
+    if (l.tell) { const s = JSON.stringify({ zone: l.tell, map: W, left: Math.round(bb[0]), right: Math.round(bb[0] + bb[2]), lines: lines.map(lineText) }); if (cv.dataset.label !== s) cv.dataset.label = s; }   // canvas text has no other way to be read
     if (l.hit) HIT.push({ ...l.hit, rect: bb, zc: 3e6 });
     const c = C[best]; let ty = c[1];
     g.globalAlpha = l.alpha;
@@ -931,16 +949,21 @@ function draw() {
     if (mine && inCore > .5) continue;
     // names. Far: the planet. Flown to: its summary, its counts, each moon's title. Nearer still: the full sentence.
     const wait = z.ds.filter(d => look(d) !== "approved" && look(d) !== "rejected" && !d.from_human.mark && !trim.has(d.id)).length, dim = (S.tr && !z.ds.some(d => d.from_agents.change)) || !s.lit;
-    const lines = [[z.title.toUpperCase(), `600 ${ex > .5 ? 15 : 13.5}px ${SANS}`, dim ? "#5d6377" : hotZone === z.id ? "#f2c877" : "#f4efe2", "3.5px"]];
+    const tf = `600 ${ex > .5 ? 15 : 13.5}px ${SANS}`, tc = dim ? "#5d6377" : hotZone === z.id ? "#f2c877" : "#f4efe2";
+    // a long name takes two lines; on a small map (the zones screen with a drawer open) the lines are narrower, so neighbours' names keep apart
+    const lines = fit(z.title.toUpperCase(), tf, Math.min(W - 48, ex > .5 ? 420 : Math.min(260, Math.max(130, Math.min(W, H * 1.4) * .32))), "3.5px").map(t => [t, tf, tc, "3.5px"]);
     const zn = stats(S.view, z.id).counts, going = [zn.rejected && `${zn.rejected} rejected`, zn.gone && `${zn.gone} may be removed`].filter(Boolean).join(" · ");
     if (ex < .5) zonesPhase() || lines.push(done ? ["done", `600 12px ${SANS}`, dim ? "#3d6b52" : "#5fe69c"] : going ? [going, `600 12px ${SANS}`, "#ff8f8f"] : [past() ? pl(z.ds.length, "decision") : wait ? `${wait} waiting for you` : "nothing waiting", `12px ${SANS}`, dim ? "#5d6377" : wait && !past() ? "#fff" : "#8f98b6"]);
     else {
-      lines.push([z.summary, `italic 15px ${SERIF}`, "#dfe2f0"]);
+      // the description never runs off the map, centred under the name. Zones phase: two lines at the most, the table beside the map has it whole.
+      // Design phase: nothing else holds it, so it wraps whole, in as many lines as it needs.
+      const sf = `italic 15px ${SERIF}`;
+      for (const t of zonesPhase() ? fit(z.summary, sf, Math.min(W - 48, 430)) : wrap(z.summary, sf, Math.min(W - 48, 640))) lines.push([t, sf, "#dfe2f0"]);
       const c = stats(S.view, z.id).counts;
       const parts = []; if (done) parts.push(["done · ", "#5fe69c"]); [...ORDER, "gone"].filter(k => c[k]).forEach((k, i) => parts.push([(i ? " · " : "") + c[k] + " " + (k === "gone" ? "may be removed" : SHORT[k]), COL[k] || GONE]));
-      lines.push([parts, `600 13.5px ${SANS}`, "#fff"]);
+      if (parts.length) lines.push([parts, `600 13.5px ${SANS}`, "#fff"]);
     }
-    label({ key: (ex < .5 ? "z" : "zf") + z.id, x, y, r: ex < .5 ? sysR(z, ex) * sc * (.35 + .65 * sp) + 3 : pr, lines, pref: ["B", "T"], prio: ex < .5 ? 8.5 : 8.9, fixed: ex >= .5 && !S.sel, back: ex >= .5, alpha: al * (1 - fog * .5) });
+    label({ tell: ZONES_ONLY && ex >= .5 && S.focus === z.id ? z.id : null, key: (ex < .5 ? "z" : "zf") + z.id, x, y, r: ex < .5 ? sysR(z, ex) * sc * (.35 + .65 * sp) + 3 : pr, lines, pref: ["B", "T"], prio: ex < .5 ? 8.5 : 8.9, fixed: ex >= .5 && !S.sel, back: ex >= .5, alpha: al * (1 - fog * .5) });
     const tA = smooth(.55, .9, ex), sA = tA * smooth(1.18, 1.4, cam.zoom / zoneZoom(z));
     for (const q of ms) {
       const d = q.d, hot = hotDec === d.id, ch = S.tr && d.from_agents.change, dx = q.x - x, dy = q.y - y, big = d.kind === "pivotal" ? 2.05 : isP(d) ? PROBE : 1;
@@ -1108,6 +1131,10 @@ function chrome() {
   const m = map(), rf = m.restored_from, ro = readOnly(), z = S.focus && SC.zby[S.focus];
   $("#ttl").textContent = m.title; if (LV.on) document.title = m.title;   // live: the tab shows the design's title
   if (zonesPhase()) $("#scene").setAttribute("aria-label", `The zones of round ${m.round} as planets: ${m.zones.map(z => z.title).join(", ")}`);   // the picture has no other words for them
+  if (ZONES_ONLY) {   // the frame's table lights the row of the planet in view; a click on a row comes back as "focus" (below)
+    if (!z) delete cv.dataset.label;
+    if ((z ? z.id : null) !== toldZone && parent !== window) parent.postMessage({ dc: "zone", id: (toldZone = z ? z.id : null) }, location.origin);
+  }
   $("#sub").textContent = past() ? `Round ${m.round}, as it arrived` : `✎ Current changes on round ${m.round}${rf ? ` · brought back from round ${rf.round}` : ""}`; $("#sub").title = rf ? `Brought back from round ${rf.round}: “${rf.note}”` : "";
   $("#home").textContent = S.core && z ? `← ${z.title}` : "← Whole system";
   saveDraft();
@@ -1516,6 +1543,7 @@ addEventListener("hashchange", () => {
   S.faults = LV.on && boot.status.state === "failed" ? boot.status.faults : [];
   chrome(); requestAnimationFrame(frame);
   if (LV.on && !LV.frozen) follow();
+  if (ZONES_ONLY) addEventListener("message", e => { if (e.source === parent && e.origin === location.origin && e.data && e.data.dc === "focus") { S.sel = null; fly(SC.zby[e.data.id] ? e.data.id : null); } });
 })();
 
 // ---------- live: follow the design's status, about once a second ----------

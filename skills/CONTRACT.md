@@ -34,7 +34,7 @@ One instruction text. It opens with the lines that say the worker runs with all 
 - `Start from`: full path of the accepted result of the step before (the accepted zones for the map step, the accepted map for the tasks step), or `none`.
 - `Hand in`: full path of the one file the worker must write: `<design folder>/<step>/incoming.json`.
 - `Open work`: full path where the merge program's list goes: `<design folder>/<step>/open-work.json`.
-- `Check`: the command that checks a map file. The worker adds the file, and after it the last round's file when there is one.
+- `Check`: the command that checks a map file. The worker adds the file, and after it the last round's file when there is one. The zones worker also adds the review file when there is one: it tells the check which zone names and descriptions are the human's.
 - `Merge`: the command of the merge program. The worker adds: last round, review, hand-in file, open-work file.
 
 After these lines the engine may add free text: the fault lines of a round that was sent back, or the note that the worker was cut off and must do the round again.
@@ -45,11 +45,11 @@ After these lines the engine may add free text: the fault lines of a round that 
 - For zones and map the hand-in file is a map as `docs/design-brief.md` describes it, with `round` equal to `Round to write`.
 - For tasks the hand-in file is the task breakdown; its shape is the task-breakdown skill's to define.
 - The code analysis of map start goes in `<design folder>/analysis/`, as plain files.
-- The worker's last message is short: what it did in the round, in a few lines. The human does not read it; the map's report is where he reads.
+- The worker's last message is short: what it did in the round, in a few lines. The human does not read it; the map's report is where he reads, and on the site that is the list of changes (`report.points`).
 
 ## What the engine does with the hand-in file
 
-- Zones and map: the map class checks it (types and the eleven rules), then it is compared with the last round, and held to the two limits in the settings of the review it answers (the most new decisions, the zones open for new decisions). A map-step hand-in must also carry its list of changes (`report.points`, at least one point, and short: at most 12 points, 6 sub-points under one point, 100 characters in a point or a sub-point); what the list says is the worker's to get right, the engine does not check it. Every text of a map-step hand-in that the human reads and that was written in this round is held to its length (the table in the map-structure skill). Faults go back to the same worker, up to two times, then the round is published as failed with its faults.
+- Zones and map: the map class checks it (types and the eleven rules), then it is compared with the last round, and held to the two limits in the settings of the review it answers (the most new decisions, the zones open for new decisions). A map-step hand-in must also carry its list of changes (`report.points`, at least one point, and short: at most 12 points, 6 sub-points under one point, 100 characters in a point or a sub-point); what the list says is the worker's to get right, the engine does not check it. Every text of a map-step hand-in that the human reads and that was written in this round is held to its length (the table in the map-structure skill). A zones-step hand-in carries the same list, held the same way, in every round after the first (the first has no last round to answer). Its texts are short: `report.summary` at most 300 characters, and the worker's own zone names at most 24 characters and zone descriptions at most 90. A name or a description that the human wrote (it is in the review, or in his notes before the first round) is never held to that, and neither is one that did not change since the last good round. Faults go back to the same worker, up to two times, then the round is published as failed with its faults.
 - Tasks: it must be a JSON object. The skill's own check, if it has one, is the worker's to run.
 - No hand-in file when the call ends: the round is stopped, the review stays, the next Run Round runs it again on the same session.
 

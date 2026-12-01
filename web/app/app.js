@@ -114,21 +114,21 @@ async function first() {
 
 // The trash of a design row. It asks first, in a dialog like the picker's: Escape or a click beside it keeps.
 const TRASH = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10 11v5M14 11v5"/></svg>';
+// A question before something that drops work: `no` keeps, and so do Escape and a click beside it.
+function question({ title, text, no, yes, danger }, done) {
+  const dlg = document.body.appendChild(h("dialog", { id: "ask", "aria-labelledby": "ask-title", onclose: () => dlg.remove(), onclick: (e) => e.target === dlg && dlg.close() },
+    h("div", {}, h("h2", { id: "ask-title", text: title }), h("p", { text }),
+      h("footer", {}, h("button", { id: "ask-no", autofocus: "", text: no, onclick: () => dlg.close() }),
+        h("button", { id: "ask-yes", class: danger ? "danger" : "go", text: yes, onclick: () => { dlg.close(); done(); } })))));
+  dlg.showModal();
+}
 function trash(d, path, done) {
-  const ask = () => {
-    const dlg = document.body.appendChild(h("dialog", { id: "ask", "aria-labelledby": "ask-title", onclose: () => dlg.remove(), onclick: (e) => e.target === dlg && dlg.close() },
-      h("div", {}, h("h2", { id: "ask-title", text: `Delete ${d.title}?` }),
-        h("p", { text: "Its zones, map, task breakdown and log are removed from this project's folder. This cannot be undone." }),
-        h("footer", {}, h("button", { id: "ask-no", autofocus: "", text: "Keep", onclick: () => dlg.close() }),
-          h("button", { id: "ask-yes", text: "Delete", onclick: async () => {
-            dlg.close();
-            const said = await fetch(`/api/designs/${enc(d.id)}?project=${enc(path)}`, { method: "DELETE" }).then((r) => r.ok || r.json().then((j) => j.error, () => `the server failed (${r.status})`)).catch(() => "the server did not answer");
-            if (said !== true) toast(`${d.title} was not deleted: ${said}.`);
-            else try { localStorage.removeItem(`read:${path}:${d.id}`); } catch {} // a new design of this name has read nothing
-            done(); // the list is drawn again either way: it says what is there now
-          } })))));
-    dlg.showModal();
-  };
+  const ask = () => question({ title: `Delete ${d.title}?`, text: "Its zones, map, task breakdown and log are removed from this project's folder. This cannot be undone.", no: "Keep", yes: "Delete", danger: true }, async () => {
+    const said = await fetch(`/api/designs/${enc(d.id)}?project=${enc(path)}`, { method: "DELETE" }).then((r) => r.ok || r.json().then((j) => j.error, () => `the server failed (${r.status})`)).catch(() => "the server did not answer");
+    if (said !== true) toast(`${d.title} was not deleted: ${said}.`);
+    else try { ["", ":zones"].forEach((k) => localStorage.removeItem(`read:${path}:${d.id}${k}`)); } catch {} // a new design of this name has read nothing
+    done(); // the list is drawn again either way: it says what is there now
+  });
   const b = h("button", { class: "trash", "aria-label": `Delete ${d.title}`, title: d.running ? "A round is running on this design: stop it first" : `Delete ${d.title}`, disabled: d.running ? "" : null, onclick: ask });
   b.innerHTML = TRASH;
   return b;
@@ -205,7 +205,8 @@ function show(k, on) {
   open[k] = on;
   $(`${k}-box`)?.setAttribute("aria-expanded", String(on));
   if ($(k)) $(k).hidden = !on;
-  if (k === "changes" && on && mapRound) { markRead(mapRound.round); $("changes-box")?.classList.remove("unread"); }
+  const r = onScreen();
+  if (k === "changes" && on && r?.latest) { markRead(r.step, r.round.round); $("changes-box")?.classList.remove("unread"); }
 }
 // Help lies over the page, under the bar: the page below is not touched, so the map keeps its place and a typed comment stays.
 let helpOpen = false, stopping = false; // stopping: Stop was clicked and the round has not stopped yet
@@ -259,12 +260,12 @@ function strip() {
     if (cur === "zones" || cur === "tasks" || !goodMap || again) acts.append(actBtn("run", "run", word, word === "Run Round" ? "Run" : "Send back", { onclick: async (e) => { e.currentTarget.disabled = true; await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
     if (working && goodMap) acts.append(actBtn("accept", "accept", ...Array(2).fill({ zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur]), { class: "act go", disabled: blocked ? "" : null, onclick: async (e) => { e.currentTarget.disabled = true; await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
   }
-  // The round's list of changes shows with the map only; a round from before the list has no toggle.
-  const points = (look || cur) === "map" ? mapRound?.report?.points || [] : [], n = mapRound?.round;
-  if (points.length && open.changes) markRead(n);
+  // The list of changes of the round on the screen, a map round or a zones round; a round without a list has no toggle.
+  const on = onScreen(), points = on?.round.report?.points || [], n = on?.round.round, lead = (on?.round.report?.summary || "").trim();
+  if (points.length && open.changes && on.latest) markRead(on.step, n);
   const views = h("div", { class: "views", role: "group", "aria-label": "Open and close" },
     tog("log-box", "log", open.log, () => show("log", !open.log), { title: "The log: everything that ran, with its time" }, h("span", { class: "cap", text: "Log" }), h("span", { id: "status" })),
-    points.length ? tog("changes-box", "changes", open.changes, () => show("changes", !open.changes), { class: `tog${isRead(n) ? "" : " unread"}`, title: `Round ${n}: what changed`, text: "Changes" }) : null,
+    points.length ? tog("changes-box", "changes", open.changes, () => show("changes", !open.changes), { class: `tog${!on.latest || isRead(on.step, n) ? "" : " unread"}`, title: `Round ${n}: what changed`, text: "Changes" }) : null,
     cur !== "mode" ? glimpseBtn() : null, // no round can have run on the mode step
     tog("sessions-box", "sessions", open.sessions, () => show("sessions", !open.sessions), { title: "The agents' sessions, and the command to open each in a terminal", text: "Sessions" }),
     tog("help", "help-box", helpOpen, () => help(!helpOpen), { title: "The map, explained", text: "Help" }));
@@ -273,6 +274,7 @@ function strip() {
     h("nav", { class: "steps", "aria-label": "Steps" }, ["idea", ...ORDER].map(step)), acts, h("span", { id: "live", class: "muted", text: says, title: says }), views);
   const drawer = h("div", { id: "drawer" },
     points.length ? col("changes", h("h3", {}, `Round ${n}: what changed`, h("span", { class: "cap", text: `${points.length} point${points.length > 1 ? "s" : ""}` })),
+      lead ? h("p", { class: "lead", text: lead }) : null, // the agent's own words on the round, before its points
       h("ul", {}, points.map((p) => h("li", {}, h("b", { text: p.text }), p.sub?.length ? h("ul", {}, p.sub.map((t) => h("li", { text: t }))) : null)))) : null, col("log"),
     col("sessions", h("h4", { class: "cap", text: "Sessions" }), ["zones", "map", "tasks"].map((k) => { const v = state.steps[k];
       return h("div", {}, h("b", { text: `${k} (${v.status})` }), // the command names the session, so the id is not written twice
@@ -315,16 +317,28 @@ function drawLog() {
 }
 
 // ---------- what the round changed ----------
-// The agent's list of the latest good map round, behind a toggle of the bar. Unlike the log it stays open while he
-// works on the map, so he can read a point and go look.
+// The agent's list of the round on the screen, behind a toggle of the bar: the latest good map round, or the zones round
+// shown on the zones screen. Unlike the log it stays open while he works, so he can read a point and go look.
 let mapRound = null; // the latest good map round, or null
-const readKey = `read:${project}:${design}`; // the last round whose list he opened, kept by the browser
-const readMark = (n) => `${state.steps.map.session_id}:${n}`; // with its session: a map that started again has a round 1 he has not read
-const isRead = (n) => { try { return localStorage.getItem(readKey) === readMark(n); } catch { return false; } };
-const markRead = (n) => { try { localStorage.setItem(readKey, readMark(n)); } catch {} };
+let zoneRounds = [], zAt = null; // the good zones rounds, oldest first; and the number of an older one he is looking at (null: the latest)
+const zShown = () => zoneRounds.find((r) => r.round === zAt) || zoneRounds.at(-1);
+// { step, round (its content), latest }: what Changes speaks of. Only the latest round can be unread.
+function onScreen() {
+  const k = look || state.step, z = zShown();
+  return k === "map" ? mapRound && { step: "map", round: mapRound, latest: true } : k === "zones" && z ? { step: "zones", round: z, latest: z === zoneRounds.at(-1) } : null;
+}
+const readKey = (step) => `read:${project}:${design}${step === "map" ? "" : `:${step}`}`; // the last round whose list he opened, per step, kept by the browser
+const readMark = (step, n) => `${state.steps[step].session_id}:${n}`; // with its session: a step that started again has a round 1 he has not read
+const isRead = (step, n) => { try { return localStorage.getItem(readKey(step)) === readMark(step, n); } catch { return false; } };
+const markRead = (step, n) => { try { localStorage.setItem(readKey(step), readMark(step, n)); } catch {} };
 async function latestMap() {
   for (const i of [...state.steps.map.rounds].reverse()) { const r = await call("GET", `${D}/steps/map/rounds/${i}`); if (!r.failed) return r.content; }
   return null;
+}
+// Every good zones round, for the strip of the zones screen. A failed round is the worker's raw file: it has no zones to show.
+async function goodZones() {
+  const all = await Promise.all(state.steps.zones.rounds.map((i) => call("GET", `${D}/steps/zones/rounds/${i}`)));
+  return all.filter((r) => !r.failed).map((r) => ({ ...r.content, round: r.round })); // the number the server knows it by
 }
 
 // The task breakdown's lines of one run: from the last "round N started" or "round N run again" (the reviewer's own "started" lines do not count).
@@ -469,18 +483,50 @@ function mode() {
     h("p", { class: "muted", text: "The mode is picked once for the whole design." }));
 }
 
+// The zones screen and its map (an iframe of the map page) point at each other: the planet in view lights its row, where the
+// whole description is, and a click on a row goes to its planet.
+let zLit = null;
+const lightRow = () => document.querySelectorAll("tr[data-zone]").forEach((tr) => tr.classList.toggle("lit", tr.dataset.zone === zLit));
+window.addEventListener("message", (e) => {
+  if (e.origin !== location.origin || e.data?.dc !== "zone" || e.source !== $("zmap")?.contentWindow) return;
+  zLit = e.data.id;
+  lightRow();
+  document.querySelector("tr.lit")?.scrollIntoView({ block: "nearest" });
+});
+const toPlanet = (id) => $("zmap")?.contentWindow?.postMessage({ dc: "focus", id: id === zLit ? null : id }, location.origin); // the lit row again: back to all the zones
+// An older round on the screen: reading only, so it asks the server for nothing.
+function zSee(n) { zAt = n; strip(); render(); }
+function askRestore() {
+  const old = zShown().round, last = zoneRounds.at(-1).round, next = Math.max(...state.steps.zones.rounds) + 1;
+  question({ title: `Bring round ${old} back?`, text: `The zones of round ${old} become a new latest round, round ${next}, and the next Run Round starts from them. Edits and comments on round ${last} that were not sent are dropped. Round ${last} stays in the strip.`, no: `Stay on round ${last}`, yes: "Bring it back" },
+    async () => { // refused (a round started meanwhile): call says why on a toast, and he stays on the older round he was reading
+      const done = await call("POST", `${D}/steps/zones/rounds/${old}/restore`, { note: "" }).then(() => true, () => false);
+      if (done) { zAt = null; typed = {}; }
+      await refresh(true).catch(() => {});
+    });
+}
+
 async function zones() {
-  // The newest round may be a failed one (raw hand-in file): show the newest good one, and save changes on its number.
-  let n = 0, round = { content: { zones: [] } };
-  for (const i of [...state.steps.zones.rounds].reverse()) {
-    const r = await call("GET", `${D}/steps/zones/rounds/${i}`);
-    if (!r.failed) { n = i; round = r; break; }
-  }
-  const box = h("div", { class: "zones" }), side = h("div", { class: "stack" }, h("h2", { text: "Zones" }));
+  // The newest round may be a failed one (raw hand-in file): the table works on the newest good one, and saves changes on its number.
+  const last = zoneRounds.at(-1), on = zShown(), n = last?.round || 0, old = on !== last; // old: an older round, as it arrived
+  const ro = !!look || old, off = status.state === "running" || status.state === "failed";
+  const round = { content: on || { zones: [] } };
+  zLit = null;
+  const box = h("div", { class: "zones" }), side = h("div", { class: "stack" });
+  const head = h("header", { class: "zhead" }, h("h2", { text: "Zones" }),
+    last ? h("nav", { id: "zrounds", "aria-label": "Rounds" }, h("span", { class: "cap", text: "Rounds" }), zoneRounds.map((r) =>
+      h(r === on ? "span" : "button", { class: `stop${r === on ? " view" : ""}`, "data-round": r.round, "aria-current": r === on ? "true" : null, "aria-label": `Round ${r.round}, as it arrived${r === last ? ", the latest" : ""}`, // the round on the screen is not a button
+        title: r === on ? null : r === last ? "Back to the latest round" : `Look at round ${r.round}, as it arrived`, onclick: r === on ? null : () => zSee(r === last ? null : r.round) }, h("b", { text: r.round }), r === last ? h("small", { text: "latest" }) : null))) : null,
+    old ? h("div", { id: "zold", role: "status" }, h("span", { text: `Round ${on.round} as it arrived` }), h("span", { class: "muted", text: look ? "To read only." : `To read only. Run and Accept act on the latest round, round ${n}.` }),
+      h("button", { id: "zlatest", text: "Back to the latest", onclick: () => zSee(null) }),
+      look ? null : h("button", { id: "zrestore", class: "go", text: "Bring it back", disabled: off ? "" : null, title: off ? `Not while a round ${status.state === "failed" ? "has failed: run it again first" : "runs"}` : `Make round ${on.round} the latest again`, onclick: askRestore })) : null);
+  // A round with no list of changes (the first) says its few words here; a later one says them in Changes.
+  const says = (on?.report?.summary || "").trim();
+  if (says && !on.report.points?.length) side.append(h("p", { id: "zsays", class: "idea", text: says }));
   // No round yet: an empty table, so zones can still be added (sent as new_zones).
-  const saved = look ? {} : await call("GET", `${D}/steps/zones/changes`); // looked at: the zones as accepted, without the controls
+  const saved = ro ? {} : await call("GET", `${D}/steps/zones/changes`); // looked at: the zones as they arrived, without the controls
   // Built here, never copied from a blank answer: the checked Reply class needs every one of these.
-  const mine = look ? {} : typedOn(`zones:${n}`);
+  const mine = ro ? {} : typedOn(`zones:${n}`);
   const ch = { map_id: round.content.map_id || design, round: n || 0, sent_by: "human", settings: round.content.settings || DEFAULT_SETTINGS, comment: mine.comment ?? saved.comment ?? "", zones: saved.zones || [], new_zones: saved.new_zones || [], decisions: saved.decisions || [] };
   if (saved.restored_from) ch.restored_from = saved.restored_from;
   const save = () => (saving = call("PUT", `${D}/steps/zones/changes`, ch).catch(() => {}));
@@ -489,8 +535,9 @@ async function zones() {
   const draw = () => {
     body.replaceChildren();
     const row = (id, title, summary, isNew) => {
-      const tr = h("tr", { "data-zone": id }, h("td", { class: "t", text: title }), h("td", { class: "s", text: summary }),
-        look ? null : h("td", { class: "act" },
+      const tr = h("tr", { "data-zone": id, class: isNew ? "new" : null, title: isNew ? "Yours, not sent yet: it is on the map after the next round" : "Show it on the map",
+          onclick: isNew ? null : (e) => e.target.closest("button, input") || toPlanet(id) }, h("td", { class: "t", text: title }), h("td", { class: "s", text: summary }),
+        ro ? null : h("td", { class: "act" },
           h("button", { class: "edit", text: "Edit", onclick: () => edit(tr, id, title, summary, isNew) }), " ",
           h("button", { class: "delete", text: "Delete", onclick: () => {
             if (isNew) ch.new_zones = ch.new_zones.filter((z) => z.id !== id); else zc(id).delete = true;
@@ -504,6 +551,7 @@ async function zones() {
     }
     for (const z of ch.new_zones) row(z.id, z.title, z.summary, true);
     none.hidden = !!body.children.length;
+    lightRow();
   };
   const edit = (tr, id, title, summary, isNew) => {
     const t = h("input", { class: "et", value: title, "aria-label": "Name" }), s = h("input", { class: "es", value: summary, "aria-label": "Description" });
@@ -534,13 +582,16 @@ async function zones() {
   const comment = h("textarea", { id: "comments", placeholder: "What is missing, what is wrong, what to split or to join", oninput: () => (mine.comment = comment.value), onchange: () => { ch.comment = comment.value; save(); } });
   comment.value = ch.comment;
   draw();
-  side.append(h("div", { class: "panel table" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Name" }), h("th", { text: "Description" }), look ? null : h("th"))), body), none, look ? null : foot));
-  if (!look) side.append(addBox, h("div", { class: "panel" }, field("Comments for the agents", comment)));
+  side.append(h("div", { class: "panel table" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Name" }), h("th", { text: "Description" }), ro ? null : h("th"))), body), none, ro ? null : foot));
+  if (!ro) side.append(addBox, h("div", { class: "panel" }, field("Comments for the agents", comment)));
   // The same zones on the map, to look at only: the round as it arrived. What is edited here shows there after the next round.
-  box.append(side, h("div", { class: "panel zmap" }, n
-    ? [h("iframe", { id: "zmap", title: "The zones on the map", src: `/map/?project=${enc(project)}&design=${enc(design)}&step=zones&round=${n}` }), h("p", { class: "under" }, h("span", { class: "cap", text: `Round ${n}, as it arrived` }), look ? null : "Your edits show here after the next round.")]
+  box.append(side, h("div", { class: "panel zmap" }, on
+    ? [h("iframe", { id: "zmap", title: "The zones on the map", src: `/map/?project=${enc(project)}&design=${enc(design)}&step=zones&round=${on.round}` }), h("p", { class: "under" }, h("span", { class: "cap", text: `Round ${on.round}, as it arrived` }), ro ? null : "Your edits show here after the next round.")]
     : h("div", { id: "zmap-none" }, h("i", { class: "orbits" }), h("h3", { text: "No zones yet" }), h("p", { class: "muted", text: "After the first round the zones appear here, as planets around the feature." }))));
-  return look ? box : lock(box);
+  if (!look) lock(box);
+  box.prepend(head); // after the lock: the strip only reads, so it works while a round runs and after a failed one
+  box.classList.toggle("old", old);
+  return box;
 }
 
 async function tasks() {
@@ -628,7 +679,8 @@ async function refresh(force) {
     seen = sig;
     try {
       state = await call("GET", `${D}/state`);
-      mapRound = await latestMap();
+      [mapRound, zoneRounds] = await Promise.all([latestMap(), goodZones()]);
+      if (!zoneRounds.slice(0, -1).some((r) => r.round === zAt)) zAt = null; // the older round he looked at is gone (the step started again), or is the latest now
       goodMap = state.step !== "map" || !!mapRound;
       if (look && ORDER.indexOf(look) >= ORDER.indexOf(state.step)) look = null; // the step looked at is no longer a passed one
       strip();
