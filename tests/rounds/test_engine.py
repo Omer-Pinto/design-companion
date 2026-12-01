@@ -423,22 +423,48 @@ def test_accept_and_reopen(design):
     assert design.state()["step"] == "map" and design.state()["steps"]["zones"]["accepted"]
     assert dict(fields(rounds.build_instruction(design, "map")))["Start from"] == str(design.dir / "zones" / "round-001.json")
     # the map step works, then the human reopens zones
-    design.write_round("map", zones_map(1)), design.write_round("map", zones_map(2))
+    design.write_round("map", zones_map(1)), design.write_round("map", zones_map(2, bogus=1), ["a fault"])
     rounds._set(design, "zones", session_id="zs")
     rounds._set(design, "map", session_id="ms")
     design.save_changes("map", {"comment": "x"})
+    kept = {f.name: f.read_bytes() for f in (design.dir / "map").iterdir()}
+    assert set(kept) == {"round-001.json", "round-002.json", "fault-002.json", "changes.json"}
     rounds.reopen(p, "d", "zones")
     s = design.state()
     assert s["step"] == "zones" and not s["steps"]["zones"]["accepted"] and s["steps"]["zones"]["session_id"] == "zs"
     m = s["steps"]["map"]
-    assert (m["session_id"], m["base_round"], m["status"]) == (None, 2, "idle")
-    assert design.rounds("map") == [1, 2] and design.read_changes("map") == {}
-    # the step after starts again: no last round, map-start, numbers keep climbing
+    assert (m["session_id"], m["status"]) == (None, "idle") and "base_round" not in m
+    # the old session's files are moved aside as they were, and the step is empty again
+    aside = design.dir / "map" / "before-reopen-1"
+    assert {f.name: f.read_bytes() for f in aside.iterdir()} == kept and [f.name for f in (design.dir / "map").iterdir()] == [aside.name]
+    assert design.rounds("map") == [] and design.read_changes("map") == {} and design.read_faults("map", 2) == []
+    # the step after starts again: no last round, map-start, and its rounds count from 1
     rounds.accept(p, "d", "zones")
     v = dict(fields(rounds.build_instruction(design, "map")))
-    assert (v["Last round"], v["Round to write"], v["Skill"].split(":")[-1]) == ("none", "3", "map-start")
+    assert (v["Last round"], v["Round to write"], v["Skill"].split(":")[-1]) == ("none", "1", "map-start")
+    assert go(design, hand_in_caller(zones_map(1)), "map") == 1  # the file's own round agrees with the round to write
+    assert rounds.step_rounds(design, "map") == [1] and design.state()["steps"]["map"]["status"] == "idle"
+    assert texts(design)[-4:] == ["Zones reopened", "Zones accepted", "Map round 1 started", "Map round 1 arrived"]
+    # a second Back makes a second folder; the first is as it was
+    rounds.reopen(p, "d", "zones")
+    assert [f.name for f in (design.dir / "map" / "before-reopen-2").iterdir()] == ["round-001.json"]
+    assert {f.name: f.read_bytes() for f in aside.iterdir()} == kept and design.rounds("map") == []
+    rounds.accept(p, "d", "zones")
     with pytest.raises(RoundError):
         rounds.reopen(p, "d", "map")  # only the step before the current one
+
+
+def test_a_design_reopened_before_files_were_moved_aside_keeps_its_numbers(design):
+    p = design.dir.parents[1]
+    design.write_round("zones", zones_map(1))
+    rounds.accept(p, "d", "zones")
+    rounds._set(design, "map", base_round=design.write_round("map", zones_map(1)))  # as the old reopen left it
+    assert rounds.step_rounds(design, "map") == [] and dict(fields(rounds.build_instruction(design, "map")))["Round to write"] == "2"
+    assert go(design, hand_in_caller(zones_map(2)), "map") == 2 and rounds.step_rounds(design, "map") == [2]
+    # its next Back moves both rounds aside, and the old mark must not hide the new round 1
+    rounds.reopen(p, "d", "zones")
+    rounds.accept(p, "d", "zones")
+    assert go(design, hand_in_caller(zones_map(1)), "map") == 1 and rounds.step_rounds(design, "map") == [1]
 
 
 def test_recovery_serves_a_finished_hand_in(design):

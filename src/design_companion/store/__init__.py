@@ -10,6 +10,7 @@
         round-001.json    the round as it arrived (a failed round too: state says it failed)
         review-001.json   the review sent on round 1 (kept, never shown)
         changes.json      the human's unsent marks (absent = empty)
+        before-reopen-1/  the step's files of a session that Back ended (F11), as they were; never read again
 
 Every write is all-or-nothing: temp file in the same folder, then an atomic rename.
 Task breakdown rounds are plain JSON, never the Map class. One writer at a time is assumed (the server).

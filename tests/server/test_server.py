@@ -159,6 +159,13 @@ def test_accept_reopen_and_result_pages(client, project):
     s = client.post(base + "/map/reopen", params=q(project)).json()  # the step before the current one
     assert (s["step"], s["steps"]["map"]["status"], s["steps"]["map"]["has_result"]) == ("map", "open", False)
     assert client.post(base + "/tasks/reopen", params=q(project)).status_code == 409  # not the step before the current
+    # Back to the zones: the map starts again, and its first new round is round 1
+    s = client.post(base + "/zones/reopen", params=q(project)).json()
+    assert s["steps"]["map"]["rounds"] == [] and (d.dir / "map" / "before-reopen-1" / "round-001.json").is_file()
+    client.post(base + "/zones/accept", params=q(project))
+    d.write_round("map", {"round": 1})
+    assert client.get(f"/api/designs/{design}/state", params=q(project)).json()["steps"]["map"]["rounds"] == [1]
+    assert client.get(f"/api/designs/{design}/status", params=q(project)).json()["latest_round"]["map"] == 1
 
 
 def test_help_page_and_home(client):

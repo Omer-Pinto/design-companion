@@ -43,7 +43,7 @@ Everything is in the project, under `.design-companion/<design name>/`:
 |---|---|
 | `idea.txt` | the feature, as typed |
 | `state.json` | the step the design is on, and each step's session |
-| `zones/`, `map/`, `tasks/` | one folder per step: `round-001.json` (a round as it arrived), `review-001.json` (what you sent back on it), `changes.json` (marks not sent yet) |
+| `zones/`, `map/`, `tasks/` | one folder per step: `round-001.json` (a round as it arrived), `review-001.json` (what you sent back on it), `changes.json` (marks not sent yet), `before-reopen-1/` (the step's files from before a Back made it start again; kept, not used) |
 | `log.jsonl` | the log the top bar shows |
 | `stream.log` | what the agent of the running round said and did (the last round's, until the next starts) |
 | `analysis/` | what the map's agent learned about the code, as short text files |
