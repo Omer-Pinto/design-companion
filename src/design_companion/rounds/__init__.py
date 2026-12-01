@@ -183,21 +183,20 @@ def _faults_of(d: Design, step: str, path: Path) -> tuple[dict, list[str]]:
     if step == "tasks":
         return content, []
     new, faults = load(str(path))
+    good = last_good(d, step)
+    last = load(str(_round_path(d, step, good)))[0] if new and good else None
     if new:
-        faults += hand_in_faults(new)
+        faults += hand_in_faults(new, last)
     n = max(d.rounds(step), default=0) + 1
     if new and new.round != n:
         faults.append(f"round: is {new.round}, but the round to write is {n}")
-    good = last_good(d, step)
-    if new and good:
-        last, _ = load(str(_round_path(d, step, good)))
-        if last:
-            faults += map(str, compare_rounds(last, new))
-            review = d.dir / step / f"review-{good:03d}.json"
-            try:
-                faults += map(str, limit_faults(last, new, d.read_review(step, good) if review.exists() else {}))
-            except (ValueError, TypeError, AttributeError):  # the review is saved as it came: a broken one is not the worker's fault
-                d.log(step, f"The review of {NAMES[step]} round {good} could not be read: the round's two limits were not checked")
+    if last:
+        faults += map(str, compare_rounds(last, new))
+        review = d.dir / step / f"review-{good:03d}.json"
+        try:
+            faults += map(str, limit_faults(last, new, d.read_review(step, good) if review.exists() else {}))
+        except (ValueError, TypeError, AttributeError):  # the review is saved as it came: a broken one is not the worker's fault
+            d.log(step, f"The review of {NAMES[step]} round {good} could not be read: the round's two limits were not checked")
     return content, faults
 
 
