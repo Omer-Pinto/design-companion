@@ -1,5 +1,6 @@
 """map-structure skill: every broken example fails the check program on its own rule, and the skill says what it prints."""
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -7,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from design_companion.merge.merge import merge
-from design_companion.model.check import MAX_CHARS, MAX_POINTS, MAX_SUB, TEXT
+from design_companion.model import limits
 from design_companion.model.map import Map
 from design_companion.model.reply import Reply
 
@@ -25,6 +26,11 @@ PLACES = {
 def check(path: Path) -> tuple[int, list[str]]:
     p = subprocess.run([sys.executable, "-m", "design_companion.model.check", str(path)], capture_output=True, text=True)
     return p.returncode, p.stdout.splitlines()
+
+
+def shown(line: str) -> str:
+    """A fault line as the skill shows it: the count and the most are not written there, the limits file holds the number."""
+    return re.sub(r"at most \d+$", "at most <most>", re.sub(r": \d+ ", ": <n> ", line, count=1))
 
 
 def example(rule: int) -> Path:
@@ -65,21 +71,17 @@ def test_a_design_map_without_its_list_of_changes_prints_the_line_the_skill_show
     assert code == 1 and len(lines) == 1 and f"`{lines[0]}`" in (SKILL / "SKILL.md").read_text()
 
 
-def test_a_wall_of_a_list_prints_the_lines_the_skill_shows_and_every_skill_quotes_the_limits(tmp_path):
+def test_a_wall_of_a_list_prints_the_lines_the_skill_shows(tmp_path):
     m = json.loads((EXAMPLES / "valid-map.json").read_text())
     m["report"]["points"] = ([{"text": "p", "sub": ["s"] * 7}, {"text": "p", "sub": ["y" * 229]}, {"text": "x" * 317}] + [{"text": "p"}] * 10)
     (tmp_path / "wall.json").write_text(json.dumps(m))
     code, lines = check(tmp_path / "wall.json")
     assert code == 1 and len(lines) == 4
     for line in lines:
-        assert f"`{line}`" in (SKILL / "SKILL.md").read_text()
-    limits = f"at most {MAX_POINTS} points, {MAX_SUB} sub-points under one point, {MAX_CHARS} characters in a point or a sub-point"
-    for doc in ("skills/map-round/SKILL.md", "skills/map-start/SKILL.md", "skills/map-structure/SKILL.md", "skills/CONTRACT.md",
-                "docs/design-brief.md"):
-        assert limits in (SKILL.parents[1] / doc).read_text(), doc
+        assert f"`{shown(line)}`" in (SKILL / "SKILL.md").read_text()
 
 
-def test_a_long_text_prints_the_lines_the_skill_shows_and_the_skills_quote_every_length(tmp_path):
+def test_a_long_text_prints_the_lines_the_skill_shows(tmp_path):
     m = json.loads((EXAMPLES / "valid-map.json").read_text())
     m["decisions"][1] |= {"details": "x" * 608, "statement": "x" * 160}
     m["decisions"][1]["from_agents"]["reply"] = "x" * 229
@@ -89,19 +91,37 @@ def test_a_long_text_prints_the_lines_the_skill_shows_and_the_skills_quote_every
     text = (SKILL / "SKILL.md").read_text()
     assert code == 1 and len(lines) == 4
     for line in lines:
-        assert f"`{line}`" in text
-    rows = [l for l in text.splitlines() if l.startswith("| ") and l.rstrip(" |").split("| ")[-1].isdigit()]
-    assert [int(l.rstrip(" |").split("| ")[-1]) for l in rows] == [most for most, _ in TEXT.values()]  # the table, in the order of the constants
-    most = {k: v for k, (v, _) in TEXT.items()}
-    brief = (SKILL.parents[1] / "docs/design-brief.md").read_text()
-    for said in (f"the statement {most['statement']};", f"included) {most['details']};", f"choice {most['option']};", f"reason {most['depends_why']};",
-                 f"`change_note`) {most['change_note']};", f"(`reply`) {most['reply']};", f"summary {most['summary']};", f"progress line {most['progress']};",
-                 f"report {most['zone_summary']};", f"removed {most['removed_why']}."):
-        assert said in brief, said
-    for name in ("map-start", "map-round"):
-        skill = (SKILL.parent / name / "SKILL.md").read_text()
-        for said in (f"at most {most['statement']} characters;", f"at most {most['details']} characters in all;", f"(at most {most['depends_why']} characters)",
-                     f"(at most {most['summary']} characters)", f"(at most {most['progress']} characters)"):
-            assert said in skill, (name, said)
-    round_ = (SKILL.parent / "map-round" / "SKILL.md").read_text()
-    assert f"(at most {most['reply']} characters)" in round_ and f"(at most {most['zone_summary']} characters)" in round_
+        assert f"`{shown(line)}`" in text
+
+
+SKILLS = SKILL.parent
+PHASE_SKILLS = ("zones-planner", "map-start", "map-round", "task-breakdown", "task-review")
+# a number said as a limit: "at most 140 characters", "at most 12", "100 characters", "6 sub-points", "12 points"
+A_LIMIT = re.compile(r"at most \d+|\b\d+ (?:characters|sub-points|points)\b")
+
+
+def test_no_skill_and_no_decision_line_writes_a_limits_number():
+    for doc in [*SKILLS.glob("*/SKILL.md"), SKILLS / "CONTRACT.md"]:
+        assert A_LIMIT.findall(doc.read_text()) == [], doc
+    for doc, rows in (("docs/design-brief.md", ("| C8 |", "| C9 |")), ("docs/application-brief.md", ("| F30 |", "| F31 |"))):
+        for row in rows:
+            line = next(l for l in (SKILLS.parent / doc).read_text().splitlines() if l.startswith(row))
+            assert A_LIMIT.findall(line) == [] and "skills/limits.json" in line, row
+
+
+def test_the_skills_send_the_agent_to_the_limits_file_and_name_its_keys():
+    for name in PHASE_SKILLS:  # each tells the agent to read the file of the Limits line before it writes
+        text = (SKILLS / name / "SKILL.md").read_text()
+        assert "`Limits`" in text and "limits file" in text and "before you write" in text.lower(), name
+    structure = (SKILL / "SKILL.md").read_text()
+    read = limits.read()
+    for key in read["map"]:  # the table of lengths names every text by its key in the file, with no number
+        assert f"| `map.{key}` |" in structure, key
+    for name in read:
+        assert f"`{name}`" in structure, name
+    about = (SKILLS / "LIMITS.md").read_text()
+    for name, section in read.items():
+        for key in section:
+            assert f"| `{name}` | `{key}` |" in about, (name, key)
+    contract = (SKILLS / "CONTRACT.md").read_text()
+    assert contract.index("- `Merge`:") < contract.index("- `Limits`:") and "`skills/limits.json`" in contract

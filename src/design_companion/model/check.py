@@ -6,24 +6,25 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from design_companion.model.compare import compare_rounds
+from design_companion.model.limits import LimitsError
+from design_companion.model.limits import read as read_limits
 from design_companion.model.map import Map
 
-# the list of changes is scanned, not read: the skills quote these numbers
-MAX_POINTS, MAX_SUB, MAX_CHARS = 12, 6, 100
-
-# every text the human reads on the map: the most characters, and what the text is. A card is glanced at, not read.
-TEXT = {
-    "statement": (140, "the statement is one short sentence"),
-    "details": (320, "the Why is two or three short sentences and the code line"),
-    "option": (140, "an option is one short sentence"),
-    "depends_why": (80, "a link's reason is a few words"),
-    "change_note": (120, "the note says what changed in one line"),
-    "reply": (200, "the reply is one or two short sentences"),
-    "summary": (300, "the round's summary is two or three short sentences"),
-    "progress": (160, "the progress line is one line"),
-    "zone_summary": (200, "a zone's sentence is one or two short sentences"),
-    "removed_why": (200, "why it was removed is one or two short sentences"),
+# every text the human reads on the map, by its key in the limits file's "map" section: what the text is. A card is glanced at, not read.
+WHAT = {
+    "statement": "the statement is one short sentence",
+    "details": "the Why is two or three short sentences and the code line",
+    "option": "an option is one short sentence",
+    "link_reason": "a link's reason is a few words",
+    "change_note": "the note says what changed in one line",
+    "reply": "the reply is one or two short sentences",
+    "summary": "the round's summary is two or three short sentences",
+    "progress": "the progress line is one line",
+    "zone_sentence": "a zone's sentence is one or two short sentences",
+    "removed_why": "why it was removed is one or two short sentences",
 }
+# the keys of the limits file this check asks for; a file without one of them is refused whole
+NEEDS = {"points": ("most_points", "most_sub_points", "most_characters"), "map": tuple(WHAT), "zones": ("title", "summary")}
 
 
 def load(path: str) -> tuple[Map | None, list[str]]:
@@ -35,12 +36,12 @@ def load(path: str) -> tuple[Map | None, list[str]]:
         return None, [f"{path}: {e.strerror}"]
 
 
-def text_faults(m: Map, last: Map | None) -> list[str]:
+def text_faults(m: Map, last: Map | None, most_of: dict[str, int]) -> list[str]:
     """Texts over their length, but only those written in this round: a text the last round already held is never faulted."""
     lines = []
 
     def held(kind: str, place: str, text: str | None, had: set = frozenset()):
-        most, what = TEXT[kind]
+        most, what = most_of[kind], WHAT[kind]
         if text and len(text) > most and text not in had:
             lines.append(f"{place}: {len(text)} characters; {what}, at most {most}")
 
@@ -55,50 +56,58 @@ def text_faults(m: Map, last: Map | None) -> list[str]:
         for j, x in enumerate(d.options):
             held("option", f"{at}.options.{j}.text", x.text, had)
         for k, why in d.depends_why.items():
-            held("depends_why", f"{at}.depends_why.{k}", why, had)
+            held("link_reason", f"{at}.depends_why.{k}", why, had)
         held("change_note", f"{at}.from_agents.change_note", d.from_agents.change_note, had)
         held("reply", f"{at}.from_agents.reply", d.from_agents.reply, had)
     held("summary", "report.summary", m.report.summary)
     held("progress", "report.progress", m.report.progress)
     for i, z in enumerate(m.report.zones):
-        held("zone_summary", f"report.zones.{i}.summary", z.summary)
+        held("zone_sentence", f"report.zones.{i}.summary", z.summary)
         for j, x in enumerate(z.removed):
             held("removed_why", f"report.zones.{i}.removed.{j}.why", x.why)
     return lines
 
 
-def hand_in_faults(m: Map, last: Map | None = None, review: dict | None = None) -> list[str]:
+def hand_in_faults(m: Map, last: Map | None = None, review: dict | None = None, limits: Path | None = None) -> list[str]:
     """What only a hand-in is held to, outside the class: a stored round must still load. `last` is the last good round, if any;
-    `review` (the reply the hand-in answers) is read in the zones phase only."""
-    if m.phase != "design":
-        return zones_hand_in_faults(m, last, review)
+    `review` (the reply the hand-in answers) is read in the zones phase only. The limits file (`limits`, or the one in the
+    skills folder) is read at every call; one that cannot be used is the one fault, never "no limit"."""
+    try:
+        lim = read_limits(limits, NEEDS)
+    except LimitsError as e:
+        return [str(e)]
+    return _design_faults(m, last, lim) if m.phase == "design" else _zones_faults(m, last, review, lim)
+
+
+def _design_faults(m: Map, last: Map | None, lim: dict) -> list[str]:
+    most_points, most_sub, most_chars = (lim["points"][k] for k in NEEDS["points"])
     points, lines = m.report.points, []
     if not any(p.text.strip() for p in points):
         return ["report.points: the list of the round's changes is empty; write at least one point"]
-    if len(points) > MAX_POINTS:
-        lines.append(f"report.points: {len(points)} points; the list is at most {MAX_POINTS}")
+    if len(points) > most_points:
+        lines.append(f"report.points: {len(points)} points; the list is at most {most_points}")
     for i, p in enumerate(points):
-        if len(p.text) > MAX_CHARS:
-            lines.append(f"report.points.{i}.text: {len(p.text)} characters; a point is one short line, at most {MAX_CHARS}")
-        if len(p.sub) > MAX_SUB:
-            lines.append(f"report.points.{i}.sub: {len(p.sub)} sub-points; a point holds at most {MAX_SUB}")
-        lines += [f"report.points.{i}.sub.{j}: {len(x)} characters; a sub-point is a few words, at most {MAX_CHARS}"
-                  for j, x in enumerate(p.sub) if len(x) > MAX_CHARS]
-    return lines + text_faults(m, last)
+        if len(p.text) > most_chars:
+            lines.append(f"report.points.{i}.text: {len(p.text)} characters; a point is one short line, at most {most_chars}")
+        if len(p.sub) > most_sub:
+            lines.append(f"report.points.{i}.sub: {len(p.sub)} sub-points; a point holds at most {most_sub}")
+        lines += [f"report.points.{i}.sub.{j}: {len(x)} characters; a sub-point is a few words, at most {most_chars}"
+                  for j, x in enumerate(p.sub) if len(x) > most_chars]
+    return lines + text_faults(m, last, lim["map"])
 
 
 # ---------- the zones phase ----------
 # A zone's name is drawn under its planet and its description under the name, in two lines at the most.
-ZONE_TITLE, ZONE_SUMMARY = 24, 90
 
 
-def zones_hand_in_faults(m: Map, last: Map | None = None, review: dict | None = None) -> list[str]:
+def _zones_faults(m: Map, last: Map | None, review: dict | None, lim: dict) -> list[str]:
     """A zones-phase hand-in. With a last good round it answers a review, so it carries the list of changes, held as the map's.
     Its summary is as short as the map's in every round. The worker's own names and descriptions are short. The human's are
     never judged: what the review holds (a zone he added, a name or description he edited), and what a zone already said in
     the last good round."""
     # the same list, the same limits and the same line for a long summary; the first round has no list to carry
-    lines = hand_in_faults(m.model_copy(update={"phase": "design"})) if last else text_faults(m, None)
+    lines = _design_faults(m, None, lim) if last else text_faults(m, None, lim["map"])
+    title, summary = lim["zones"]["title"], lim["zones"]["summary"]
     review = review if isinstance(review, dict) else {}  # saved as it came: a broken one is not the worker's fault
     his: dict[str, set] = {}
     # only lists of objects with a text id and text values count: anything else in a broken review is passed over, never raised
@@ -108,10 +117,10 @@ def zones_hand_in_faults(m: Map, last: Map | None = None, review: dict | None = 
     before = {z.id: z for z in last.zones} if last else {}
     for i, z in enumerate(m.zones):
         kept = his.get(z.id, set()) | ({before[z.id].title, before[z.id].summary} if z.id in before else set())
-        if len(z.title) > ZONE_TITLE and z.title not in kept:
-            lines.append(f"zones.{i}.title: {len(z.title)} characters; a zone's name sits under its planet, two or three words, at most {ZONE_TITLE}")
-        if len(z.summary) > ZONE_SUMMARY and z.summary not in kept:
-            lines.append(f"zones.{i}.summary: {len(z.summary)} characters; a zone's description is one short line under its name, at most {ZONE_SUMMARY}")
+        if len(z.title) > title and z.title not in kept:
+            lines.append(f"zones.{i}.title: {len(z.title)} characters; a zone's name sits under its planet, two or three words, at most {title}")
+        if len(z.summary) > summary and z.summary not in kept:
+            lines.append(f"zones.{i}.summary: {len(z.summary)} characters; a zone's description is one short line under its name, at most {summary}")
     return lines
 
 

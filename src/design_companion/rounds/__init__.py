@@ -23,7 +23,8 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from design_companion import runner
-from design_companion.model.check import hand_in_faults, load
+from design_companion.model import limits
+from design_companion.model.check import NEEDS, hand_in_faults, load
 from design_companion.model.compare import compare_rounds, limit_faults
 from design_companion.model.verdict import Verdict
 from design_companion.store import NAMES, STEPS, Design, list_designs
@@ -84,6 +85,14 @@ def _programs() -> tuple[str, str]:
     return f"{py} -m design_companion.model.check", f"{py} -m design_companion.merge"
 
 
+def limits_ready() -> None:
+    """A round does not start on a limits file that cannot be used: the refusal says which file and what is wrong in it."""
+    try:
+        limits.read(needs=NEEDS)
+    except limits.LimitsError as e:
+        raise RoundError(str(e)) from None
+
+
 def _review_file(d: Design, step: str, review: Path | None) -> Path | None:
     """The human's review the builder is given: the one passed in, else the stored one of the last good round."""
     good = last_good(d, step)
@@ -116,6 +125,7 @@ def build_instruction(d: Design, step: str, *, review: Path | None = None,
         f"Open work: {d.dir / step / 'open-work.json'}",
         f"Check: {check}",
         f"Merge: {merge}",
+        f"Limits: {limits.FILE}",
     ]
     if mine and (faults := d.read_faults(step, mine[-1])):
         notes += ("The last round failed these checks; fix them in this round:", *(f"- {f}" for f in faults))
@@ -136,6 +146,7 @@ def reviewer_instruction(d: Design, plan: Path, last: Path | None, review: Path 
         f"Review: {review or 'none'}",
         f"Plan before: {_round_path(d, 'tasks', good) if good else 'none'}",
         f"Hand in: {d.dir / 'tasks' / 'verdict.json'}",
+        f"Limits: {limits.FILE}",
     ])
 
 
@@ -344,6 +355,7 @@ def run_round(project: Path, design_id: str, step: str, *, plugin: Path = runner
     d = Design(project, design_id)
     if step not in STEPS or d.state()["step"] != step:
         raise RoundError(f"{step} is not the step the design is on")
+    limits_ready()
     with _lock:  # check and set in one hold: two Run Rounds cannot both start
         if _get(d, step, "status") == "running":
             raise RoundError("a round is already running")

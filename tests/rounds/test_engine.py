@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from design_companion import rounds, runner
+from design_companion.model import limits
 from design_companion.rounds import RoundError, run_round
 from design_companion.store import Design
 
@@ -24,7 +25,7 @@ def test_instruction_lines_in_contract_order(design):
     text = rounds.build_instruction(design, "zones")
     names = [n for n, _ in fields(text)]
     assert names == ["Skill", "Project", "Design folder", "Feature", "Round to write", "Last round", "Review",
-                     "Start from", "Hand in", "Open work", "Check", "Merge"]
+                     "Start from", "Hand in", "Open work", "Check", "Merge", "Limits"]
     v = dict(fields(text))
     assert v["Skill"] == "design-companion:zones-planner"
     opening = text.splitlines()[0]
@@ -34,6 +35,35 @@ def test_instruction_lines_in_contract_order(design):
     assert (v["Round to write"], v["Last round"], v["Review"], v["Start from"]) == ("1", "none", "none", "none")
     assert v["Hand in"] == str(design.dir / "zones" / "incoming.json")
     assert v["Check"].endswith("design_companion.model.check") and v["Check"].startswith(sys.executable)
+    # the agent learns every limit from the file, whose full path the instruction gives; the reviewer's too
+    assert v["Limits"] == str(limits.FILE) == str(Path(rounds.__file__).parents[3] / "skills" / "limits.json") and limits.FILE.is_file()
+    assert rounds.reviewer_instruction(design, design.dir / "tasks" / "incoming.json", None).splitlines()[-1] == f"Limits: {limits.FILE}"
+
+
+def test_no_round_starts_on_a_limits_file_that_cannot_be_used(design, tmp_path, monkeypatch):
+    broken = tmp_path / "limits.json"
+    broken.write_text('{"points": {"most_points": 0}}')
+    monkeypatch.setattr(limits, "FILE", broken)
+    call = hand_in_caller(zones_map(1))
+    with pytest.raises(RoundError, match=f'the limits file {broken} cannot be read: "points.most_points" is 0; it must be a positive whole number'):
+        go(design, call)
+    assert call.calls == [] and design.state()["steps"]["zones"]["status"] != "running" and design.rounds("zones") == []
+
+
+def test_a_limits_file_that_breaks_while_the_round_runs_is_the_rounds_one_fault(design, tmp_path, monkeypatch):
+    path = tmp_path / "limits.json"
+    path.write_text(limits.FILE.read_text())
+    monkeypatch.setattr(limits, "FILE", path)
+    inner = hand_in_caller(zones_map(1))
+
+    def call(*a, **kw):
+        path.write_text("not json")  # edited badly while the agent worked
+        return inner(*a, **kw)
+
+    assert go(design, call) == 1
+    faults = design.read_faults("zones", 1)
+    assert len(faults) == 1 and faults[0].startswith(f"the limits file {path} cannot be read: it is not JSON")
+    assert design.state()["steps"]["zones"]["status"] == "failed"
 
 
 def test_skill_per_step_and_round(design):
@@ -182,7 +212,7 @@ def test_fix_twice_then_stored_with_the_last_verdict(design):
     assert b["Skill"] == "design-companion:task-breakdown" and "Verdict" not in b
     assert r["Skill"] == "design-companion:task-review" and r["Plan"] == b["Hand in"] and r["Hand in"] == vf
     assert r["Start from"] == "none" and r["Last verdict"] == "none" and r["Project"] == b["Project"]
-    assert list(r) == ["Skill", "Project", "Design folder", "Start from", "Plan", "Last verdict", "Review", "Plan before", "Hand in"]
+    assert list(r) == ["Skill", "Project", "Design folder", "Start from", "Plan", "Last verdict", "Review", "Plan before", "Hand in", "Limits"]
     assert r["Review"] == "none" and r["Plan before"] == "none"
     assert call.calls[2]["v"]["Verdict"] == vf and call.calls[2]["session_id"] == "b1"
     assert call.calls[3]["v"]["Last verdict"] == str(design.dir / "tasks" / "verdict-last.json") and call.calls[3]["session_id"] == "r1"
