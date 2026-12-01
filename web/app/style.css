@@ -93,6 +93,7 @@ a.step:hover { color: var(--gold); }
 #strip .row:has(#glimpse-btn) #log-last { flex-basis: 11em; } /* the button shares the top row when no round runs: the log's newest line gives it the room */
 #glimpse .tool { color: var(--gold); }
 #glimpse .out { color: var(--muted); }
+#glimpse[data-cut]::before { content: attr(data-cut); display: block; color: var(--gold); }
 #glimpse:empty::before { content: "No round has run yet."; color: var(--muted); }
 #changes { max-height: 22vh; overflow: auto; font-size: 12.5px; padding: 6px 0 2px; }
 #changes ul { margin: 0; padding-left: 20px; }

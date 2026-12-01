@@ -122,8 +122,9 @@ class Log(BaseModel):
 class Stream(BaseModel):
     """The session of the running round as the server saw it (or of the last round, until the next starts)."""
     start: str | None  # the round's own first line; another value is another round: the page starts over
-    lines: list[str]  # the lines after `?after=`, the newest 2000 of them at most
-    count: int  # how many lines there are: the `after` of the next call
+    lines: list[str]  # the whole lines after `?after=`, each as it was written: nothing is cut
+    offset: int  # the `after` of the next call (the real server: a place in the file, in bytes)
+    skipped: bool  # more was new than one answer carries: the oldest of it is not here, the file has it
 
 
 D = "/api/designs/{design}"
@@ -139,7 +140,7 @@ ROUTES: list[tuple[str, str, type | None, type, str]] = [
     ("PUT", D + "/mode", ModeChoice, DesignState, "pick the running mode"),
     ("GET", D + "/status", None, LiveStatus, "live status, polled"),
     ("GET", D + "/log", None, Log, "the design's log, oldest first"),
-    ("GET", D + "/stream", None, Stream, "the agent working, line by line: ?after=<count> answers only what is new"),
+    ("GET", D + "/stream", None, Stream, "the agent working, line by line: ?after=<offset> answers only what is new"),
     ("GET", S + "/rounds/{n}", None, Round, "one round as it arrived"),
     ("POST", S + "/rounds/{n}/restore", Restore, Round, "bring an old round back as the latest"),
     ("GET", S + "/changes", None, dict, "the human's current changes (ChangesJson)"),
