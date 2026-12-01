@@ -365,3 +365,201 @@ def test_a_round_that_fails_at_once_does_not_bring_the_sent_comment_back(page, s
     page.wait_for_timeout(500)
     assert page.input_value("#comments") == "" and page.is_disabled("#comments")
     assert len(puts) == 1 and page.locator("#toast").count() == 0  # the one save of the blur, before the round; nothing after
+
+
+# ---------- the rounds of the zones step: the strip, an older round, bring it back, what the agent did ----------
+ROUNDS = "/app/?project=%2Ftmp&design=zones-rounds"  # three zones rounds; the later two carry their list of changes
+ROUND_1 = ["Transcript reader", "Scratch commands", "Site", "Review text"]
+ROUND_3 = ["Transcript reader", "/scratch commands and command line", "Local site", "Review page", "Review text sent to Claude"]
+
+
+def zones_on(page, server_url, n=3, at=ROUNDS):
+    page.goto(server_url + at)
+    page.wait_for_selector("iframe#zmap")
+    planets(page, n)
+
+
+def planets(page, n):
+    page.wait_for_function("n => document.querySelector('#zmap')?.src.endsWith('round=' + n)", arg=n)
+    page.frame_locator("#zmap").locator(f"#scene[aria-label*='round {n} as planets']").wait_for()
+
+
+def zone_names(page):
+    return [r.inner_text() for r in page.locator("tr[data-zone] .t").all()]
+
+
+def test_the_zones_screen_has_the_strip_of_its_rounds_with_the_latest_marked(page, server_url):
+    zones_on(page, server_url)
+    assert page.locator("#zrounds .stop b").all_inner_texts() == ["1", "2", "3"]
+    assert page.locator("#zrounds .stop[aria-current=true]").inner_text().split() == ["3", "latest"]
+    assert page.get_attribute("#zrounds .stop[data-round='3']", "aria-label") == "Round 3, as it arrived, the latest"
+    assert zone_names(page) == ROUND_3 and page.locator("#zold").count() == 0
+    page.goto(f"{server_url}/app/?project=%2Ftmp&design=zones-sample")  # one round: the strip is there, with nothing to go to
+    page.wait_for_selector("iframe#zmap")
+    assert page.locator("#zrounds .stop b").all_inner_texts() == ["1"]
+
+
+def test_changes_on_the_zones_step_is_the_agents_list_with_its_unread_mark_and_its_summary_on_top(page, server_url):
+    zones_on(page, server_url)
+    assert "unread" in page.get_attribute("#changes-box", "class") and page.is_hidden("#changes")  # it never opens by itself
+    page.click("#changes-box")
+    assert page.inner_text("#changes h3").split("\n")[0] == "Round 3: what changed"
+    assert page.inner_text("#changes .lead") == "Five zones, as in the last round. The two site zones stay apart; your edits are in as you wrote them."
+    assert page.locator("#changes > ul > li > b").all_inner_texts() == [
+        "Kept 'Local site' and 'Review page' apart", "Kept your 2 edits as you wrote them", "No zone added for the settings file: it holds one number"]
+    assert page.locator("#changes > ul > li").first.locator("li").all_inner_texts() == ["One is the server, the other the page in the browser", "Say 'merge them' and I will"]
+    assert "unread" not in page.get_attribute("#changes-box", "class")
+    assert page.evaluate("document.querySelector('#changes .lead').compareDocumentPosition(document.querySelector('#changes ul')) & 4") == 4  # the summary leads
+    page.reload()
+    page.wait_for_selector("#changes-box")
+    assert "unread" not in page.get_attribute("#changes-box", "class")  # read once, on this browser
+    page.click("#run")  # a new round arrives: unread again
+    page.wait_for_selector("#stop")
+    page.wait_for_selector("#zrounds .stop[data-round='4']", timeout=8000)
+    assert "unread" in page.get_attribute("#changes-box", "class")
+
+
+def test_the_first_zones_round_has_no_changes_toggle_and_says_its_few_words_on_the_screen(page, server_url):
+    zones_on(page, server_url, 1, "/app/?project=%2Ftmp&design=zones-sample")
+    assert page.locator("#changes-box").count() == 0 and page.inner_text("#zsays") == "Five zones proposed."
+    zones_on(page, server_url)
+    assert page.locator("#zsays").count() == 0  # a round with a list says them in Changes
+
+
+def test_the_summary_of_a_map_round_leads_its_changes_too(page, server_url):
+    page.goto(f"{server_url}/app/?project=%2Ftmp&design=team-invitations")
+    page.wait_for_selector("iframe#map")
+    page.click("#changes-box")
+    summary = json.load(urllib.request.urlopen(f"{server_url}/api/designs/team-invitations/steps/map/rounds/4?project=%2Ftmp"))["content"]["report"]["summary"]
+    assert summary and page.inner_text("#changes .lead") == summary
+
+
+def test_an_older_zones_round_shows_in_the_table_and_on_the_map_and_nothing_is_sent(page, server_url):
+    zones_on(page, server_url)
+    page.fill("#comments", "typed on the latest")
+    page.locator("#comments").blur()
+    page.wait_for_timeout(300)
+    sent = []
+    page.on("request", lambda r: sent.append((r.method, r.url)) if r.method != "GET" else None)
+    page.click("#zrounds .stop[data-round='1']")
+    page.wait_for_selector("#zold")
+    planets(page, 1)  # the map is that round
+    assert zone_names(page) == ROUND_1  # and so is the table
+    assert page.inner_text("#zold > span:first-child") == "Round 1 as it arrived"
+    assert page.locator("#zold button").all_inner_texts() == ["Back to the latest", "Bring it back"]
+    assert page.locator("#add-zone, #add-box, #comments, .edit, .delete, .zones input, .zones textarea").count() == 0
+    assert page.locator("#zrounds .stop[aria-current=true] b").inner_text() == "1" and page.inner_text(".zmap .under") == "ROUND 1, AS IT ARRIVED"
+    assert page.locator("#changes-box").count() == 0  # round 1 has no list
+    assert page.is_visible("#run") and page.is_visible("#accept")  # the bar still speaks of the latest
+    page.click("#zrounds .stop[data-round='2']")
+    planets(page, 2)
+    assert "unread" not in page.get_attribute("#changes-box", "class")  # only a round that just arrived is marked
+    page.click("#changes-box")
+    assert page.inner_text("#changes h3").split("\n")[0] == "Round 2: what changed"
+    assert page.locator("#changes > ul > li > b").first.inner_text() == "Split 'Site' in two, as you asked"
+    page.click("#zlatest")
+    page.wait_for_selector("#comments")
+    planets(page, 3)
+    assert zone_names(page) == ROUND_3 and page.locator("#zold").count() == 0 and page.locator(".edit").count() == 5
+    assert page.input_value("#comments") == "typed on the latest"  # looking back lost nothing
+    assert page.inner_text("#changes h3").split("\n")[0] == "Round 3: what changed"
+    page.click("#zrounds .stop[data-round='2']")
+    page.click("#zrounds .stop[data-round='3']")  # the latest's own number brings back too
+    page.wait_for_selector("#comments")
+    assert sent == []
+
+
+def test_bring_it_back_asks_first_and_makes_the_old_zones_the_latest_round(page, server_url):
+    at = f"{server_url}/api/designs/zones-rounds"
+    zones_on(page, server_url)
+    page.fill("#comments", "not sent")
+    page.locator("#comments").blur()
+    page.click("#zrounds .stop[data-round='1']")
+    page.click("#zrestore")
+    assert page.inner_text("#ask h2") == "Bring round 1 back?"
+    assert page.inner_text("#ask p") == ("The zones of round 1 become a new latest round, round 4, and the next Run Round starts from them. "
+                                         "Edits and comments on round 3 that were not sent are dropped. Round 3 stays in the strip.")
+    assert page.locator("#ask button").all_inner_texts() == ["Stay on round 3", "Bring it back"]
+    page.click("#ask-no")
+    page.wait_for_selector("#ask", state="detached")
+    assert json.load(urllib.request.urlopen(f"{at}/state?project=%2Ftmp"))["steps"]["zones"]["rounds"] == [1, 2, 3] and page.is_visible("#zold")
+    page.click("#zrestore")
+    page.click("#ask-yes")
+    page.wait_for_selector("#zrounds .stop[data-round='4']")
+    planets(page, 4)
+    assert page.locator("#zrounds .stop[aria-current=true]").inner_text().split() == ["4", "latest"] and page.locator("#zold").count() == 0
+    assert zone_names(page) == ROUND_1 and page.locator(".edit").count() == 4 and page.input_value("#comments") == ""
+    r4 = json.load(urllib.request.urlopen(f"{at}/steps/zones/rounds/4?project=%2Ftmp"))["content"]
+    assert r4["restored_from"] == {"round": 1, "note": ""} and [z["title"] for z in r4["zones"]] == ROUND_1
+    saved = json.load(urllib.request.urlopen(f"{at}/steps/zones/changes?project=%2Ftmp"))
+    assert saved["round"] == 4 and not saved.get("comment")  # the unsent comment was dropped
+    page.fill("#comments", "on the round brought back")  # and the table works on round 4
+    page.locator("#comments").blur()
+    page.wait_for_timeout(300)
+    assert json.load(urllib.request.urlopen(f"{at}/steps/zones/changes?project=%2Ftmp"))["comment"] == "on the round brought back"
+    assert page.locator("#toast").count() == 0
+
+
+def test_while_a_round_runs_an_older_round_can_be_looked_at_but_not_brought_back(page, server_url):
+    zones_on(page, server_url)
+    page.click("#run")
+    page.wait_for_selector("#stop")
+    page.click("#zrounds .stop[data-round='2']")
+    page.wait_for_selector("#zold")
+    planets(page, 2)
+    assert page.is_disabled("#zrestore") and "runs" in page.get_attribute("#zrestore", "title") and page.is_enabled("#zlatest")
+    assert page.is_visible("#stop") and len(zone_names(page)) == 5
+    # after a failed round too: the strip reads, Bring it back is off
+    status = json.load(urllib.request.urlopen(f"{server_url}/api/designs/zones-rounds/status?project=%2Ftmp"))
+    page.route("**/designs/zones-rounds/status*", lambda route: route.fulfill(json={**status, "state": "failed", "faults": ["zones.2: a zone has no title"]}))
+    page.wait_for_selector("#why-off", timeout=8000)
+    page.click("#zrounds .stop[data-round='1']")
+    planets(page, 1)
+    assert page.is_disabled("#zrestore") and "failed" in page.get_attribute("#zrestore", "title") and zone_names(page) == ROUND_1
+
+
+def test_the_zones_looked_at_from_a_later_step_show_table_and_map_and_their_rounds_to_read_only(page, server_url):
+    sent = []
+    page.on("request", lambda r: sent.append((r.method, r.url)) if r.method != "GET" else None)
+    page.goto(f"{server_url}/app/?project=%2Ftmp&design=zones-passed")
+    page.wait_for_selector("iframe#map")
+    page.click(".step[data-step=zones]")
+    planets(page, 3)
+    assert zone_names(page) == ROUND_3 and page.is_visible("#looking")
+    page.click("#changes-box")
+    assert page.inner_text("#changes h3").split("\n")[0] == "Round 3: what changed"  # the zones' list, not the map's
+    page.click("#zrounds .stop[data-round='1']")
+    planets(page, 1)
+    assert zone_names(page) == ROUND_1 and page.is_visible("#zlatest")
+    assert page.locator("#zrestore, #add-zone, #comments, .edit, .delete").count() == 0
+    page.click("#look-back")
+    page.wait_for_selector("#zmap", state="detached")
+    assert page.inner_text("#changes h3").split("\n")[0] == "Round 4: what changed"  # the map's again
+    assert sent == []
+
+
+def test_a_long_name_and_description_stay_inside_the_map_in_two_lines_each_and_row_and_planet_point_at_each_other(page, server_url):
+    for width in (1600, 1280):
+        page.set_viewport_size({"width": width, "height": 800 if width == 1280 else 1000})
+        zones_on(page, server_url)
+        table, zmap = page.locator(".panel.table").bounding_box(), page.locator(".zmap").bounding_box()
+        assert zmap["width"] >= (table["width"] + zmap["width"]) / 2, width  # the table does not starve the map
+        scene = page.frame_locator("#zmap").locator("#scene")
+        assert scene.get_attribute("data-label") is None and page.locator("tr.lit").count() == 0
+        page.click("tr[data-zone=scratch-commands] .s")  # a row goes to its planet, and the planet in view lights its row
+        page.wait_for_selector("tr.lit[data-zone=scratch-commands]")
+        page.wait_for_function("document.querySelector('#zmap').contentDocument.querySelector('#scene').dataset.label")
+        label = json.loads(scene.get_attribute("data-label"))
+        assert label["zone"] == "scratch-commands" and 0 <= label["left"] < label["right"] <= label["map"], label  # canvas text: the page says where it drew it
+        assert label["map"] == round(zmap["width"]) - 2, label  # the map's own width, less its border
+        title, summary = label["lines"][:2], label["lines"][2:]
+        assert " ".join(title) == "/SCRATCH COMMANDS AND COMMAND LINE"  # 34 characters: two lines, whole
+        assert len(summary) == 2 and summary[1].endswith("…") and " ".join(summary)[:-1] in page.inner_text("tr.lit .s")  # 210: two lines, then cut
+        assert len(page.inner_text("tr.lit .s")) > 200  # the table has it whole
+        page.click("tr[data-zone=review-page] .t")
+        page.wait_for_selector("tr.lit[data-zone=review-page]")
+        assert page.locator("tr.lit").count() == 1
+        short = json.loads(scene.get_attribute("data-label"))["lines"] if json.loads(scene.get_attribute("data-label"))["zone"] == "review-page" else None
+        page.click("tr[data-zone=review-page] .t")  # the lit row again: back to all the zones
+        page.wait_for_selector("tr.lit", state="detached")
+        assert short in (None, ["REVIEW PAGE", "The page in the browser where the turns are read and marked."])  # a short one is one line each

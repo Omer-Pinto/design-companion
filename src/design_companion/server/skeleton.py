@@ -85,6 +85,36 @@ def _zones_round() -> dict:
             "report": {"summary": "Five zones proposed.", "zones": []}}
 
 
+def _zones_rounds() -> list[dict]:
+    """Three zones rounds of one design: the first has no list of changes, the later ones answer a review.
+    In the third a zone carries a long name and a long description of the human's own, which no limit holds."""
+    def zone(id: str, title: str, summary: str) -> dict:
+        return {"id": id, "title": title, "summary": summary, "state": "in_process"}
+
+    def rnd(n: int, zones: list[dict], summary: str, points: list[dict]) -> dict:
+        return {**_zones_round(), "title": "Earlier turns in a review", "round": n, "zones": zones,
+                "report": {"summary": summary, "zones": [], **({"points": points} if points else {})}}
+    reader = zone("transcript-reader", "Transcript reader", "The script that reads a session's transcript and returns its turns.")
+    scratch = zone("scratch-commands", "Scratch commands", "The /scratch commands and the program's send command.")
+    text = zone("review-text", "Review text", "The text that is sent back to Claude after a review.")
+    local, page = zone("local-site", "Local site", "The server on the user's machine that serves the review."), zone("review-page", "Review page", "The page in the browser where the turns are read and marked.")
+    his = zone("scratch-commands", "/scratch commands and command line",
+               "The /scratch, /scratch <file> and /scratch-always commands and the program's send command: which of them bring earlier turns along, "
+               "how many, and what the user types to ask for it when the default is not what he wants.")
+    return [
+        rnd(1, [reader, scratch, zone("site", "Site", "The local site of the review, server and page."), text],
+            "Four areas: the script that reads the transcript, the commands, the site and the text sent back.", []),
+        rnd(2, [reader, scratch, local, page, text], "Five zones now: the site is two, a server and a page. The rest is as it was.",
+            [{"text": "Split 'Site' in two, as you asked", "sub": ["Local site: the server", "Review page: the page in the browser"]},
+             {"text": "Kept 'Review text' as its own zone", "sub": ["It is a format two parts share, not a part of the page"]}]),
+        rnd(3, [reader, his, local, page, zone("review-text", "Review text sent to Claude", text["summary"])],
+            "Five zones, as in the last round. The two site zones stay apart; your edits are in as you wrote them.",
+            [{"text": "Kept 'Local site' and 'Review page' apart", "sub": ["One is the server, the other the page in the browser", "Say 'merge them' and I will"]},
+             {"text": "Kept your 2 edits as you wrote them", "sub": ["Renamed and described again: the scratch commands", "Renamed: Review text sent to Claude"]},
+             {"text": "No zone added for the settings file: it holds one number", "sub": ["It lives in 'Scratch commands' for now"]}]),
+    ]
+
+
 def _samples() -> dict[str, dict]:
     """One sample design per place a design can stand, so every screen has something to show."""
     def at(design_id: str, step: str, statuses: str, **more) -> dict:
@@ -99,6 +129,11 @@ def _samples() -> dict[str, dict]:
         # accepted zones, no map round yet: the map's first round has to be started from the frame
         at("map-first", "map", "accepted open not_started", rounds={"zones": [_zones_round()], "map": [], "tasks": []}),
         at("zones-sample", "zones", "open not_started not_started"),
+        # three zones rounds, the later two with their list of changes
+        at("zones-rounds", "zones", "open not_started not_started", rounds={"zones": _zones_rounds(), "map": [], "tasks": []},
+           log=_lines(*[(s, "zones", f"Zones round {n} {w}") for n in (1, 2, 3) for s, w in ((n * 100, "started"), (n * 100 + 40, "arrived"))])),
+        # the same rounds, accepted: the zones looked at from the map step
+        at("zones-passed", "map", "accepted open not_started", rounds={**_sample()["rounds"], "zones": _zones_rounds()}),
         at("tasks-sample", "tasks", "accepted accepted open", rounds={**_sample()["rounds"], "tasks": [{**SAMPLE_TASKS, "review": REVIEW_FIX}]}, log=EARLIER + RUN_FIXES),
         at("tasks-good", "tasks", "accepted accepted open", rounds={**_sample()["rounds"], "tasks": [{**SAMPLE_TASKS, "review": REVIEW_GOOD}]}, log=EARLIER + RUN_GOOD),
         at("done-sample", "done", "accepted accepted accepted"),
