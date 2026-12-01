@@ -260,6 +260,7 @@
   .lg i.ok { background: var(--ok); }
   .zs { color: #eef0ff; gap: 11px; }
   .zs .k.done { color: var(--ok); }
+  .zsum { margin: -3px 0 0; max-width: 400px; font: italic 15px/1.4 var(--serif); color: #dfe2f0; overflow-wrap: anywhere; pointer-events: auto; }   /* the description whole: under the planet it is cut to two lines */
   .zs .nums { gap: 14px; }
   .zs .nums b { font-size: 26px; }
   .zs .verdict { font-size: 19px; max-width: 380px; }
@@ -651,7 +652,7 @@ function wrap(text, font, maxW) {
   out.push(line); return (wrapCache[key] = out);
 }
 // A zone's name or description under its planet: two lines at the most, never wider than maxW. What still does not fit ends in "…";
-// the whole text is in the zones table, and a text of the agents is held short before it gets here.
+// the whole text is in the zones table and, on the design map, in the opened planet; a text of the agents is held short before it gets here.
 function fit(text, font, maxW, sp = "0px") {
   const key = "fit" + font + sp + maxW + text; if (wrapCache[key]) return wrapCache[key];
   g.font = font; g.letterSpacing = sp; const wd = t => g.measureText(t).width, out = []; let line = "";
@@ -955,15 +956,15 @@ function draw() {
     const zn = stats(S.view, z.id).counts, going = [zn.rejected && `${zn.rejected} rejected`, zn.gone && `${zn.gone} may be removed`].filter(Boolean).join(" · ");
     if (ex < .5) zonesPhase() || lines.push(done ? ["done", `600 12px ${SANS}`, dim ? "#3d6b52" : "#5fe69c"] : going ? [going, `600 12px ${SANS}`, "#ff8f8f"] : [past() ? pl(z.ds.length, "decision") : wait ? `${wait} waiting for you` : "nothing waiting", `12px ${SANS}`, dim ? "#5d6377" : wait && !past() ? "#fff" : "#8f98b6"]);
     else {
-      // the description never runs off the map, centred under the name. Zones phase: two lines at the most, the table beside the map has it whole.
-      // Design phase: nothing else holds it, so it wraps whole, in as many lines as it needs.
+      // the description never runs off the map, centred under the name: two lines at the most, then "…". The whole of it is in the table
+      // beside the map (zones phase) or in the opened planet (design phase).
       const sf = `italic 15px ${SERIF}`;
-      for (const t of zonesPhase() ? fit(z.summary, sf, Math.min(W - 48, 430)) : wrap(z.summary, sf, Math.min(W - 48, 640))) lines.push([t, sf, "#dfe2f0"]);
+      for (const t of fit(z.summary || "", sf, Math.min(W - 48, zonesPhase() ? 430 : 520))) lines.push([t, sf, "#dfe2f0"]);
       const c = stats(S.view, z.id).counts;
       const parts = []; if (done) parts.push(["done · ", "#5fe69c"]); [...ORDER, "gone"].filter(k => c[k]).forEach((k, i) => parts.push([(i ? " · " : "") + c[k] + " " + (k === "gone" ? "may be removed" : SHORT[k]), COL[k] || GONE]));
       if (parts.length) lines.push([parts, `600 13.5px ${SANS}`, "#fff"]);
     }
-    label({ tell: ZONES_ONLY && ex >= .5 && S.focus === z.id ? z.id : null, key: (ex < .5 ? "z" : "zf") + z.id, x, y, r: ex < .5 ? sysR(z, ex) * sc * (.35 + .65 * sp) + 3 : pr, lines, pref: ["B", "T"], prio: ex < .5 ? 8.5 : 8.9, fixed: ex >= .5 && !S.sel, back: ex >= .5, alpha: al * (1 - fog * .5) });
+    label({ tell: ex >= .5 && S.focus === z.id ? z.id : null, key: (ex < .5 ? "z" : "zf") + z.id, x, y, r: ex < .5 ? sysR(z, ex) * sc * (.35 + .65 * sp) + 3 : pr, lines, pref: ["B", "T"], prio: ex < .5 ? 8.5 : 8.9, fixed: ex >= .5 && !S.sel, back: ex >= .5, alpha: al * (1 - fog * .5) });
     const tA = smooth(.55, .9, ex), sA = tA * smooth(1.18, 1.4, cam.zoom / zoneZoom(z));
     for (const q of ms) {
       const d = q.d, hot = hotDec === d.id, ch = S.tr && d.from_agents.change, dx = q.x - x, dy = q.y - y, big = d.kind === "pivotal" ? 2.05 : isP(d) ? PROBE : 1;
@@ -1131,8 +1132,8 @@ function chrome() {
   const m = map(), rf = m.restored_from, ro = readOnly(), z = S.focus && SC.zby[S.focus];
   $("#ttl").textContent = m.title; if (LV.on) document.title = m.title;   // live: the tab shows the design's title
   if (zonesPhase()) $("#scene").setAttribute("aria-label", `The zones of round ${m.round} as planets: ${m.zones.map(z => z.title).join(", ")}`);   // the picture has no other words for them
+  if (!z) delete cv.dataset.label;
   if (ZONES_ONLY) {   // the frame's table lights the row of the planet in view; a click on a row comes back as "focus" (below)
-    if (!z) delete cv.dataset.label;
     if ((z ? z.id : null) !== toldZone && parent !== window) parent.postMessage({ dc: "zone", id: (toldZone = z ? z.id : null) }, location.origin);
   }
   $("#sub").textContent = past() ? `Round ${m.round}, as it arrived` : `✎ Current changes on round ${m.round}${rf ? ` · brought back from round ${rf.round}` : ""}`; $("#sub").title = rf ? `Brought back from round ${rf.round}: “${rf.note}”` : "";
@@ -1209,7 +1210,7 @@ function sunStats() {
     ${bars(null, i, 440, 132)}</div>`;
 }
 const zchips = (list, more) => { const show = more ? list : list.slice(0, 5); return show.map(q => `<button class="chip" data-go="${q.id}">${dot(q)}${esc(q.title)}</button>`).join("") + (list.length > show.length ? `<button class="link" data-act="zmore">+${list.length - show.length} more</button>` : ""); };
-// the opened planet, top to bottom: state and name, counts, verdict, rounds, what waits for you, the zones it needs and that need it, your comment
+// the opened planet, top to bottom: state and name, its description whole, counts, verdict, rounds, what waits for you, the zones it needs and that need it, your comment
 function zoneStats() {
   const z = S.focus && SC.zby[S.focus], el = $("#zstats"); if (!z) return void (el.innerHTML = "");
   if (document.activeElement && ["znote", "zname"].includes(document.activeElement.id)) return;   // do not rebuild a field while it is being typed in
@@ -1220,6 +1221,7 @@ function zoneStats() {
   el.innerHTML = `<div class="ss zs">
     <div><p class="k${done ? " done" : ""}" id="zstate">${done ? "Done" : "In process"}</p>
       <span class="zname"><input id="zname" value="${esc(z.title)}" size="${Math.max(4, z.title.length)}" maxlength="40" spellcheck="false" aria-label="The name of this zone" title="${ro ? "" : "Click to rename this zone"}" ${ro ? "readonly" : ""}>${ro ? "" : `<label for="zname">${z.raw.from_human.rename ? `was ${esc(z.raw.title)}` : "rename"}</label>`}</span></div>
+    ${z.summary ? `<p class="zsum">${esc(z.summary)}</p>` : ""}
     ${parts(i, z.id, s)}
     ${bars(z.id, i, 380, 66)}
     ${past() ? "" : WAITROW}

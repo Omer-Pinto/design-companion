@@ -253,6 +253,7 @@
   .lg i.ok { background: var(--ok); }
   .zs { color: #eef0ff; gap: 11px; }
   .zs .k.done { color: var(--ok); }
+  .zsum { margin: -3px 0 0; max-width: 400px; font: italic 15px/1.4 var(--serif); color: #dfe2f0; overflow-wrap: anywhere; pointer-events: auto; }   /* the description whole: under the planet it is cut to two lines */
   .zs .nums { gap: 14px; }
   .zs .nums b { font-size: 26px; }
   .zs .verdict { font-size: 19px; max-width: 380px; }
@@ -1125,7 +1126,7 @@ function sunStats() {
     ${bars(null, i, 440, 132)}</div>`;
 }
 const zchips = (list, more) => { const show = more ? list : list.slice(0, 5); return show.map(q => `<button class="chip" data-go="${q.id}">${dot(q)}${esc(q.title)}</button>`).join("") + (list.length > show.length ? `<button class="link" data-act="zmore">+${list.length - show.length} more</button>` : ""); };
-// the opened planet, top to bottom: state and name, counts, verdict, rounds, what waits for you, the zones it needs and that need it, your comment
+// the opened planet, top to bottom: state and name, its description whole, counts, verdict, rounds, what waits for you, the zones it needs and that need it, your comment
 function zoneStats() {
   const z = S.focus && SC.zby[S.focus], el = $("#zstats"); if (!z) return void (el.innerHTML = "");
   if (document.activeElement && ["znote", "zname"].includes(document.activeElement.id)) return;   // do not rebuild a field while it is being typed in
@@ -1136,6 +1137,7 @@ function zoneStats() {
   el.innerHTML = `<div class="ss zs">
     <div><p class="k${done ? " done" : ""}" id="zstate">${done ? "Done" : "In process"}</p>
       <span class="zname"><input id="zname" value="${esc(z.title)}" size="${Math.max(4, z.title.length)}" maxlength="40" spellcheck="false" aria-label="The name of this zone" title="${ro ? "" : "Click to rename this zone"}" ${ro ? "readonly" : ""}>${ro ? "" : `<label for="zname">${z.raw.from_human.rename ? `was ${esc(z.raw.title)}` : "rename"}</label>`}</span></div>
+    ${z.summary ? `<p class="zsum">${esc(z.summary)}</p>` : ""}
     ${parts(i, z.id, s)}
     ${bars(z.id, i, 380, 66)}
     ${past() ? "" : WAITROW}
