@@ -1,14 +1,17 @@
-"""The result pages of a design: one self-contained page per accepted step, in the design's folder.
+"""The results of a design: one self-contained page per accepted step, in the design's folder, and the accepted
+task breakdown as the wave system's own files.
 
-The server calls write_page right after a step is accepted and serves the file at page_path.
+The server calls write_page (and, for the tasks step, hand_over) right after a step is accepted.
 """
 import json
 import os
 import re
 import tempfile
+from datetime import datetime, timezone
 from html import escape as esc
 from pathlib import Path
 
+from design_companion.model import plan as planlib
 from design_companion.rounds import last_good
 
 from . import Design, StoreError
@@ -45,67 +48,144 @@ def _map_page(m: dict) -> str:
     return html.replace("</head>", "<style>#pad,#undo,#save,#draft{display:none!important}</style>\n</head>", 1)
 
 
-def _review_html(r: dict | None, name) -> str:
-    """The reviewer's verdict, at the top of the page; a round without one shows nothing."""
-    if not r:
-        return ""
-    found = lambda x: x.get("claimed") != x.get("found") or x.get("note")
-    ds = "".join(f'<li data-decision="{esc(str(x.get("decision")))}">{name(x.get("decision", ""))}: the plan says {esc(str(x.get("claimed")))}, the reviewer found {esc(str(x.get("found")))}. {esc(str(x.get("note") or ""))}</li>'
-                 for x in r.get("decisions") or [] if found(x))
-    fs = "".join(f'<li><code>{esc(str(x.get("where")))}</code> {esc(str(x.get("fault")))} <span class="muted">{esc(str(x.get("fix") or ""))}</span></li>' for x in r.get("plan_faults") or [])
-    head = "The reviewer finds the plan good" if r.get("verdict") == "good" else "The reviewer asks for fixes"
-    return (f'<div class="review" data-verdict="{esc(str(r.get("verdict")))}"><h2>{head}</h2><p>{esc(str(r.get("summary") or ""))}</p>'
-            + (f'<h3>Decisions the plan does not cover as it says</h3><ul>{ds}</ul>' if ds else "")
-            + (f'<h3>Faults in the plan</h3><ul>{fs}</ul>' if fs else "") + "</div>")
+# ---------- the task breakdown: the wave system's own files, and its own pages ----------
+
+STATE_DIR = ".devflow-visual"  # the wave system's folder: plan/plan.json, progress/status.json, progress/ledger.jsonl
+MARK = "design-companion.json"  # beside them: which design the files came from
+OLD = ("This task breakdown was made by an earlier version of Design Companion. It is shown as far as its file allows; "
+       "run the round again to get the wave system's plan.")
 
 
-def _tasks_page(m: dict, t: dict) -> str:
-    titles = {d["id"]: d["title"] for d in m["decisions"]}
-    name = lambda i: f"{esc(titles.get(i, i))} <code>{esc(i)}</code>"
-    tasks = t["tasks"]
-    covered = {c["decision"] for k in tasks for c in k["covers"]}
-    why = {u["decision"]: u["why"] for u in t.get("uncovered", [])}
-    # rejected decisions need no task; every other one that no task names is listed with the worker's reason
-    missing = [d["id"] for d in m["decisions"] if d["status"] != "rejected" and d["id"] not in covered] + [i for i in why if i not in covered and i not in {d["id"] for d in m["decisions"]}]
-
-    def task(k):
-        extent = {"full": "in full", "part": "in part"}
-        lines = "".join(f'<li>{name(c["decision"])}: <span class="{c["extent"]}">{extent[c["extent"]]}</span></li>' for c in k["covers"])
-        wait = f'<p class="muted">Waits on: {", ".join(name(i) for i in k["waits_on"])}</p>' if k.get("waits_on") else ""
-        files = f'<p class="muted">Files: {", ".join(f"<code>{esc(f)}</code>" for f in k.get("files", []))}</p>' if k.get("files") else ""
-        summary = f'<p>{esc(k["summary"])}</p>' if k.get("summary") else ""
-        return f'<div class="task" data-task="{esc(k["id"])}"><h4>{esc(k["id"])}: {esc(k["title"])}</h4>{summary}<p>{esc(k["target"])}</p>{files}<ul class="covers">{lines or "<li class=muted>covers no decision</li>"}</ul>{wait}</div>'
-
-    body, printed = _review_html(t.get("review"), name), set()
-    if missing:
-        body += '<h2>No task covers these decisions</h2>' + "".join(
-            f'<div class="uncovered" data-decision="{esc(i)}">{name(i)}<br><span class="muted">{esc(why.get(i, "No task covers it."))}</span></div>' for i in missing)
-    if t.get("mode") == "waves" and t.get("plan"):
-        for w in t["plan"]["waves"]:
-            body += f'<h2>Wave {esc(w["id"])}: {esc(w["name"])}</h2><p class="muted">{esc(w.get("gives", ""))}</p>'
-            for p in w["parts"]:
-                here = [k for k in tasks if k.get("place") and k["place"]["wave"] == w["id"] and k["place"]["part"] == p["id"]]
-                printed.update(k["id"] for k in here)
-                body += f'<h3>Part {esc(p["id"])}: {esc(p["name"])}</h3>' + "".join(map(task, here))
-        loose = [k for k in tasks if k["id"] not in printed]
-        if loose:
-            body += "<h2>Tasks not placed in a part</h2>" + "".join(map(task, loose))
-    else:
-        body += "<h2>Tasks</h2>" + "".join(task(k) for k in tasks)
-    fill = {"{{title}}": esc(m["title"] + ": task breakdown"), "{{body}}": body}
-    return re.sub(r"\{\{(?:title|body)\}\}", lambda x: fill[x.group()], (WEB / "results" / "tasks.html").read_text())  # one pass: a value is never scanned again
+def is_old(t: dict) -> bool:
+    """A tasks round that is not the wave system's plan with its coverage: an earlier version wrote it."""
+    return "coverage" not in t or not isinstance(t.get("plan"), dict)
 
 
-def plan_page(d: Design) -> str:
-    """The task breakdown page of the latest good tasks round, before it is accepted; nothing is written."""
-    return _tasks_page(_good(d, "map"), _good(d, "tasks"))
+def _upgrade(t: dict, m: dict) -> dict:
+    """A tasks round of the earlier shape ({"tasks": [...], "uncovered": [...], "plan": plan or null}) as today's, to be shown."""
+    tasks, plan = t.get("tasks") or [], t.get("plan")
+    place = {k["id"]: k.get("place") for k in tasks}
+    if not plan:  # the earlier flat list had no plan at all
+        place = {k["id"]: {"wave": "1", "part": "1A", "n": i} for i, k in enumerate(tasks, 1)}
+        rows = [{"n": i, "pv": k.get("summary") or "", "task": k.get("title", ""), "target": k.get("target", ""),
+                 "notes": ", ".join(k.get("files") or []) or "-", "test": False} for i, k in enumerate(tasks, 1)]
+        plan = {"project": m.get("title", ""), "branch": None, "created": "", "inputs": "the accepted design map", "guidingPrinciple": "",
+                "waves": [{"id": "1", "name": "all tasks", "gives": "", "decides": "", "parts": [
+                    {"id": "1A", "name": "All tasks", "type": "general-purpose", "scope": "", "tasks": rows}]}]}
+    why = {u["decision"]: u.get("why", "") for u in t.get("uncovered") or []}
+    coverage = []
+    for dec in m.get("decisions") or []:
+        if dec.get("status") == "rejected":
+            continue
+        named = [(place.get(k["id"]), c["extent"]) for k in tasks for c in k.get("covers") or [] if c["decision"] == dec["id"]]
+        named = [{**at, "extent": e} for at, e in named if at]
+        extent = "full" if any(x["extent"] == "full" for x in named) else "part" if named else "none"
+        coverage.append({"decision": dec["id"], "extent": extent, "tasks": named, "why": why.get(dec["id"], "" if extent == "full" else "No task covers it.")})
+    return {"mode": "flat" if not t.get("plan") else "waves", "plan": plan, "ledger": [], "coverage": coverage, "review": t.get("review")}
+
+
+def _root(d: Design) -> Path:
+    """The wave system's folder of the project, where its executors look."""
+    return d.dir.parents[1] / STATE_DIR
+
+
+def _ours(d: Design) -> bool:
+    try:
+        return json.loads((_root(d) / MARK).read_text()).get("design") == d.dir.name
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def _data(d: Design, live: bool = False) -> dict:
+    """`live`: when the plan was handed to the wave system, the status and the ledger are read from where its executors write them."""
+    return page_data(_good(d, "map"), _good(d, "tasks"), d if live else None)
+
+
+def page_data(m: dict, t: dict, d: Design | None = None) -> dict:
+    """What the page draws from: the plan, its status, its ledger, the coverage and the map's decisions (`m` the map, `t` the tasks round)."""
+    live, note = d is not None, None
+    if is_old(t):
+        note = OLD
+        try:
+            t = _upgrade(t, m)
+            json.dumps(planlib.fresh_status(t["plan"]))
+        except (KeyError, TypeError, AttributeError):  # not even the earlier shape: the note alone
+            t = {"mode": "waves", "plan": {"project": m.get("title", ""), "waves": []}, "ledger": [], "coverage": [], "review": None}
+    plan = t["plan"]
+    status, ledger = planlib.fresh_status(plan), planlib.stamped(t.get("ledger") or [])
+    if live and _ours(d):
+        try:
+            mine = json.loads((_root(d) / "progress" / "status.json").read_text())
+            if json.loads((_root(d) / "plan" / "plan.json").read_text()) == plan and not planlib.status_faults(plan, mine):
+                status = mine
+                ledger = [json.loads(l) for l in (_root(d) / "progress" / "ledger.jsonl").read_text().splitlines() if l.strip()]
+        except (OSError, ValueError):
+            pass  # the executor is in the middle of a write, or the files are gone: the fresh ones show
+    zone = {z.get("id"): z.get("title") for z in m.get("zones") or []}
+    decisions = [{"id": x["id"], "title": x.get("title") or x["id"], "zone": x.get("zone"), "zoneTitle": zone.get(x.get("zone")) or x.get("zone"),
+                  "status": x.get("status")} for x in m.get("decisions") or []]
+    return {"mode": t.get("mode"), "plan": plan, "status": status, "ledger": ledger, "coverage": t.get("coverage") or [],
+            "decisions": decisions, "review": t.get("review"), "note": note}
+
+
+def tasks_page(data: dict) -> str:
+    fill = {"{{title}}": esc(f"{data['plan'].get('project') or 'Plan'} — Task Breakdown"),
+            "{{data}}": json.dumps(data).replace("<", "\\u003c")}  # no "</script>" can end the tag early
+    return re.sub(r"\{\{(?:title|data)\}\}", lambda x: fill[x.group()], (WEB / "results" / "plan.html").read_text())  # one pass: a value is never scanned again
+
+
+def plan_page(d: Design, live: bool = False) -> str:
+    """The task breakdown page of the latest good tasks round; nothing is written. Before Accept, and after it with the live progress."""
+    return tasks_page(_data(d, live))
+
+
+def hand_over(d: Design) -> str:
+    """Write the accepted plan as the wave system's own files, and say in one line where they are.
+
+    Always into the design's folder (`<design>/.devflow-visual/`). Also into the project's own `.devflow-visual/`, where the
+    wave executors look, when that place is free: no plan there yet, or the plan this design put there and no task of it started.
+    """
+    t = _good(d, "tasks")
+    if is_old(t):
+        return "The plan was made by an earlier version: nothing was handed to the wave system"
+    plan = t["plan"]
+    now = datetime.now(timezone.utc)
+    files = {
+        "plan/plan.json": json.dumps(plan, indent=2),
+        "progress/status.json": json.dumps(planlib.fresh_status(plan), indent=2),
+        "progress/ledger.jsonl": "".join(json.dumps(r) + "\n" for r in planlib.stamped(t.get("ledger") or [], now)),
+        "pipeline.json": json.dumps({"stage": "done", "app": d.state()["title"], "updatedAt": now.strftime("%Y-%m-%dT%H:%M:%SZ")}),
+        "coverage.json": json.dumps({"map": d.dir.name, "mode": t.get("mode"), "coverage": t.get("coverage") or []}, indent=2),
+        MARK: json.dumps({"design": d.dir.name, "from": str(d.dir)}),
+    }
+
+    def write(root: Path) -> None:
+        for name, text in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=(root / name).parent, prefix=".tmp-")
+            with os.fdopen(fd, "w") as f:
+                f.write(text)
+            os.replace(tmp, root / name)
+
+    write(d.dir / STATE_DIR)
+    root = _root(d)
+    if (root / "plan" / "plan.json").exists():
+        try:
+            started = any(x.get("status") != "pending" for w in json.loads((root / "progress" / "status.json").read_text())["waves"]
+                          for p in w["parts"] for x in [w, p, *p.get("tasks", [])])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            started = True  # it cannot be read: it is not ours to replace
+        if not _ours(d) or started:
+            whose = "this design's, already started" if _ours(d) else "another one"
+            return f"The project already holds a plan in {STATE_DIR}/ ({whose}): it was left alone. The new plan is in {d.dir / STATE_DIR}"
+    write(root)
+    return f"The plan is in {root}: the wave executor runs it from the project"
 
 
 def write_page(d: Design, step: str) -> Path:
     """Write the result page of an accepted step from its last good round; returns the file."""
     path = page_path(d, step)
-    m = _good(d, "map")
-    html = _map_page(m) if step == "map" else _tasks_page(m, _good(d, "tasks"))
+    html = _map_page(_good(d, "map")) if step == "map" else plan_page(d)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")  # all or nothing, like the store's JSON
     with os.fdopen(fd, "w") as f:
         f.write(html)

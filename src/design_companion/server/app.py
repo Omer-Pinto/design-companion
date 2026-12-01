@@ -259,6 +259,11 @@ def create_app(**run_kw) -> FastAPI:
             except (KeyError, StoreError) as e:
                 raise HTTPException(409, f"the result page cannot be built: {e}")
         rounds.accept(project_of(d), d.dir.name, step)
+        if step == "tasks":  # the accepted plan becomes the wave system's own files; the log says where they are
+            try:
+                d.log(step, results.hand_over(d))
+            except OSError as e:
+                d.log(step, f"The plan's files for the wave system could not be written: {e.strerror or e}")
         return state_of(d)
 
     @app.post("/api/designs/{design}/steps/{step}/reopen")
@@ -281,6 +286,11 @@ def create_app(**run_kw) -> FastAPI:
                 raise HTTPException(409, f"the plan cannot be shown: it has no {e}")
         if step == "zones" or not results.page_path(d, step).is_file():
             raise HTTPException(404, f"no result page for {step}")
+        if step == "tasks":  # the accepted plan, with the progress its executors have written since; the saved file if that fails
+            try:
+                return HTMLResponse(results.plan_page(d, live=True))
+            except (KeyError, StoreError):
+                pass
         return FileResponse(results.page_path(d, step))
 
     @app.get("/help")

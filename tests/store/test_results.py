@@ -6,28 +6,11 @@ from pathlib import Path
 import pytest
 
 from design_companion.store import Design
-from design_companion.store.results import page_path, write_page
+from design_companion.store.results import hand_over, page_path, write_page
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_ROUNDS = json.loads((ROOT / "src/design_companion/server/sample/rounds.json").read_text())
 VALID_MAP = json.loads((ROOT / "skills/map-structure/examples/valid-map.json").read_text())
-
-
-def breakdown(mode="waves"):
-    """The hand-in of the task-breakdown skill, over valid-map.json: api-ui is left uncovered."""
-    tasks = [
-        {"id": "T1", "title": "Read the file", "summary": "Flat summary.", "target": "import_csv in notes/service.py reads rows.", "files": ["notes/service.py"],
-         "place": {"wave": "1", "part": "1A", "n": 1} if mode == "waves" else None,
-         "covers": [{"decision": "api-format", "extent": "full"}, {"decision": "api-bad-rows", "extent": "part"}], "waits_on": []},
-        {"id": "T2", "title": "Skip bad rows", "summary": "", "target": "Bad rows are listed.", "files": ["notes/cli.py"],
-         "place": {"wave": "2", "part": "2A", "n": 1} if mode == "waves" else None,
-         "covers": [{"decision": "api-bad-rows", "extent": "part"}], "waits_on": []},
-    ]
-    plan = {"project": "notes", "waves": [
-        {"id": "1", "name": "Reading", "gives": "rows come in", "parts": [{"id": "1A", "name": "Reader", "tasks": []}]},
-        {"id": "2", "name": "Reporting", "gives": "bad rows show", "parts": [{"id": "2A", "name": "Report", "tasks": []}]}]}
-    return {"mode": mode, "plan": plan if mode == "waves" else None, "tasks": tasks,
-            "uncovered": [{"decision": "api-ui", "why": "Prototype: nothing to build."}]}
 
 
 @pytest.fixture
@@ -54,59 +37,72 @@ def test_a_map_with_script_tags_in_its_text_cannot_break_the_page(design):
     assert "</script><b>x" not in html
 
 
-def test_the_task_page_lists_each_decision_of_each_task_and_the_uncovered_first(design):
+SAMPLE_PLAN = json.loads((ROOT / "src/design_companion/server/sample/tasks.json").read_text())
+SAMPLE_FLAT = json.loads((ROOT / "src/design_companion/server/sample/tasks-flat.json").read_text())
+
+
+def old_breakdown(mode="waves"):
+    """A tasks round as an earlier version stored it, over valid-map.json: api-ui is left uncovered."""
+    tasks = [
+        {"id": "T1", "title": "Read the file", "summary": "Flat summary.", "target": "import_csv in notes/service.py reads rows.", "files": ["notes/service.py"],
+         "place": {"wave": "1", "part": "1A", "n": 1} if mode == "waves" else None,
+         "covers": [{"decision": "api-format", "extent": "full"}, {"decision": "api-bad-rows", "extent": "part"}], "waits_on": []},
+        {"id": "T2", "title": "Skip bad rows", "summary": "", "target": "Bad rows are listed.", "files": ["notes/cli.py"],
+         "place": {"wave": "2", "part": "2A", "n": 1} if mode == "waves" else None,
+         "covers": [{"decision": "api-bad-rows", "extent": "part"}], "waits_on": []},
+    ]
+    row = lambda k: {"n": 1, "pv": "", "task": k["title"], "target": k["target"]}
+    plan = {"project": "notes", "waves": [
+        {"id": "1", "name": "Reading", "gives": "rows come in", "parts": [{"id": "1A", "name": "Reader", "tasks": [row(tasks[0])]}]},
+        {"id": "2", "name": "Reporting", "gives": "bad rows show", "parts": [{"id": "2A", "name": "Report", "tasks": [row(tasks[1])]}]}]}
+    return {"mode": mode, "plan": plan if mode == "waves" else None, "tasks": tasks,
+            "uncovered": [{"decision": "api-ui", "why": "Prototype: nothing to build."}]}
+
+
+def data_of(html: str) -> dict:
+    return json.loads(re.search(r'<script type="application/json" id="plan-json">(.*?)</script>', html, re.S).group(1))
+
+
+def test_the_task_page_holds_the_plan_its_fresh_status_the_ledger_and_the_coverage_and_nothing_to_fetch(design):
+    design.write_round("tasks", SAMPLE_FLAT)
+    design.write_round("tasks", SAMPLE_PLAN | {"review": {"verdict": "good", "summary": "s", "decisions": [], "plan_faults": [], "fixed": [], "passes": 0}})
+    path = write_page(design, "tasks")
+    html = path.read_text()
+    assert path.name == "task-breakdown.html" and path.parent == design.dir
+    assert not re.search(r"<script[^>]*\ssrc=|<link[^>]*href=|https?://[a-z]|fetch\(|EventSource", html)  # opens from disk, asks nobody
+    data = data_of(html)
+    assert data["mode"] == "waves" and data["plan"] == SAMPLE_PLAN["plan"] and data["coverage"] == SAMPLE_PLAN["coverage"] and data["note"] is None
+    assert [w["status"] for w in data["status"]["waves"]] == ["pending"] * 4 and data["status"]["waves"][1]["parts"][0]["total"] == 2
+    assert [r["kind"] for r in data["ledger"]] == ["test-recon", "test-recon", "note"] and all(r["ts"] for r in data["ledger"])
+    assert {"id": "sec-token", "title": "One-time token", "zone": "sec", "zoneTitle": "Security", "status": "approved"} in data["decisions"]
+    assert data["review"]["verdict"] == "good"
+    assert "<title>Team invitations by email — Task Breakdown</title>" in html
+
+
+def test_a_plan_with_script_tags_in_its_text_cannot_break_the_page(design):
+    bad = json.loads(json.dumps(SAMPLE_PLAN).replace("Invites table", "</script><b>x {{data}} {{title}}"))
+    design.write_round("tasks", bad)
+    html = write_page(design, "tasks").read_text()
+    assert "</script><b>x" not in html and data_of(html)["plan"]["waves"][0]["parts"][0]["tasks"][0]["task"] == "</script><b>x {{data}} {{title}}"
+
+
+@pytest.mark.parametrize("mode", ["waves", "flat"])
+def test_a_round_of_an_earlier_version_is_shown_as_far_as_it_goes_with_a_note(design, mode):
     design.write_round("map", VALID_MAP)
-    design.write_round("tasks", breakdown())
-    html = write_page(design, "tasks").read_text()
-    assert page_path(design, "tasks").name == "task-breakdown.html"
-    assert html.index("Prototype: nothing to build.") < html.index("Wave 1")
-    for text in ("Wave 1: Reading", "Part 2A: Report", "T1: Read the file", "Api Format", "in full", "in part"):
-        assert text in html
+    design.write_round("tasks", old_breakdown(mode) | {"review": None})
+    data = data_of(write_page(design, "tasks").read_text())
+    assert "made by an earlier version" in data["note"] and data["mode"] == mode
+    tasks = [t["task"] for w in data["plan"]["waves"] for p in w["parts"] for t in p["tasks"]]
+    assert tasks == ["Read the file", "Skip bad rows"]
+    by = {c["decision"]: c for c in data["coverage"]}
+    assert by["api-format"]["extent"] == "full" and by["api-bad-rows"]["extent"] == "part" and len(by["api-bad-rows"]["tasks"]) == 2
+    assert by["api-ui"] == {"decision": "api-ui", "extent": "none", "tasks": [], "why": "Prototype: nothing to build."}
+    assert hand_over(design) == "The plan was made by an earlier version: nothing was handed to the wave system"
 
 
-def test_flat_layout_is_a_plain_list(design):
-    design.write_round("map", VALID_MAP)
-    design.write_round("tasks", breakdown("flat"))
-    html = write_page(design, "tasks").read_text()
-    assert "Wave" not in html and "Flat summary." in html and html.index("T1:") < html.index("T2:")
+def test_a_round_that_is_no_plan_at_all_is_a_page_with_the_note_alone(design):
+    design.write_round("tasks", {"tasks": [{"no": "id"}], "plan": "?"})
+    data = data_of(write_page(design, "tasks").read_text())
+    assert "made by an earlier version" in data["note"] and data["plan"]["waves"] == [] and data["coverage"] == []
 
 
-def test_a_decision_the_worker_forgot_to_list_is_still_listed(design):
-    design.write_round("map", VALID_MAP)
-    t = breakdown() | {"uncovered": []}
-    design.write_round("tasks", t)
-    html = write_page(design, "tasks").read_text()
-    assert 'data-decision="api-ui"' in html and "No task covers it." in html
-
-
-def test_a_task_in_no_real_part_is_listed_last(design):
-    design.write_round("map", VALID_MAP)
-    t = breakdown()
-    t["tasks"][0]["place"] = None
-    t["tasks"][1]["place"] = {"wave": "9", "part": "9Z", "n": 1}
-    design.write_round("tasks", t)
-    html = write_page(design, "tasks").read_text()
-    assert html.index("Tasks not placed in a part") > html.index("Part 2A")
-    assert "T1: Read the file" in html and "T2: Skip bad rows" in html
-
-
-def test_a_title_holding_the_body_marker_is_not_filled_twice(design):
-    design.write_round("map", {**VALID_MAP, "title": "x {{body}} y"})
-    design.write_round("tasks", breakdown())
-    html = write_page(design, "tasks").read_text()
-    assert html.count("T1: Read the file") == 1 and "x {{body}} y" in html
-
-
-def test_the_task_page_shows_the_reviewers_verdict_at_the_top_escaped(design):
-    design.write_round("map", VALID_MAP)
-    review = {"verdict": "fix", "summary": "Not <b>yet</b>.", "passes": 2, "fixed": [],
-              "decisions": [{"decision": "api-format", "claimed": "full", "found": "full", "note": ""},
-                            {"decision": "api-bad-rows", "claimed": "full", "found": "part", "note": "No <i>count</i>."}],
-              "plan_faults": [{"where": "T2", "fault": "Runs <early>.", "fix": "Move it."}]}
-    design.write_round("tasks", breakdown() | {"review": review})
-    html = write_page(design, "tasks").read_text()
-    assert html.index('class="review"') < html.index("No task covers these decisions")
-    assert "Not &lt;b&gt;yet&lt;/b&gt;." in html and "No &lt;i&gt;count&lt;/i&gt;." in html and "Runs &lt;early&gt;." in html
-    assert html.count("the reviewer found") == 1  # the agreeing decision is left out
-    design.write_round("tasks", breakdown() | {"review": None})
-    assert 'class="review"' not in write_page(design, "tasks").read_text()
