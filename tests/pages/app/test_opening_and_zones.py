@@ -200,8 +200,8 @@ def test_the_zones_are_on_the_map_too_and_the_map_sends_nothing(page, server_url
     page.keyboard.press("Meta+z")
     # a new round draws it again
     page.click("#run")
-    page.wait_for_selector("#running #stop")
-    page.wait_for_selector("#running", state="detached", timeout=8000)
+    page.wait_for_selector("#stop")
+    page.wait_for_selector("#strip:not([data-state=idle])", state="detached", timeout=8000)
     page.wait_for_function("document.querySelector('#zmap').src.includes('round=2')")
     page.frame_locator("#zmap").locator("#scene[aria-label*='round 2 as planets']").wait_for()
     assert sent == []
