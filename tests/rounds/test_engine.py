@@ -116,6 +116,21 @@ def test_a_wall_of_a_list_goes_back_and_a_stored_round_with_one_is_left_alone(de
     assert design.read_faults("map", 2) == [] and design.read_round("map", 1)["report"] == wall
 
 
+def test_a_long_text_goes_back_but_not_one_the_last_round_already_held(design):
+    dec = lambda id, details: {"id": id, "zone": "z1", "kind": "ordinary", "title": "T", "statement": "S", "details": details, "depends_on": [],
+                               "status": "pending", "from_agents": {}}
+    report = lambda *added: {"summary": "s", "points": [{"text": "p"}], "zones": [
+        {"zone": "z1", "summary": "", "added": list(added), "changed": [], "back_for_approval": [], "removed": []}]}
+    design.update_state(step="map")
+    design.write_round("map", zones_map(1, phase="design", decisions=[dec("old", "x" * 608)]))  # stored long: the last good round
+    hand_in = lambda details: zones_map(2, phase="design", decisions=[dec("old", "x" * 608), dec("new", details)], report=report("new"))
+    call = hand_in_caller(hand_in("y" * 447), hand_in("Short."))
+    assert go(design, call, "map") == 2 and len(call.calls) == 2
+    assert "- decisions.1.details: 447 characters; the Why is two or three short sentences and the code line, at most 320" in call.calls[1]["prompt"]
+    assert "decisions.0" not in call.calls[1]["prompt"] and design.read_faults("map", 2) == []
+    assert design.read_round("map", 2)["decisions"][0]["details"] == "x" * 608
+
+
 def two_agents(plans, verdicts, on_review=None):
     """The seam for the tasks step: the builder writes the next plan, the reviewer the next verdict (a str is written as it is)."""
     calls, plans, verdicts = [], list(plans), list(verdicts)

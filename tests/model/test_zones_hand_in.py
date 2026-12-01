@@ -2,7 +2,7 @@
 import json
 
 from design_companion.merge.merge import merge
-from design_companion.model.check import ZONE_SUMMARY, ZONE_TITLE, ZONES_REPORT, hand_in_faults, main
+from design_companion.model.check import TEXT, ZONE_SUMMARY, ZONE_TITLE, hand_in_faults, main
 from design_companion.model.map import Map
 from design_companion.model.reply import Reply
 
@@ -40,10 +40,14 @@ def test_the_list_of_a_zones_round_is_held_short_like_the_maps():
         "report.points.1.text: 317 characters; a point is one short line, at most 100"]
 
 
-def test_the_report_of_a_zones_round_is_a_sentence_or_two():
-    assert faults(zmap(1, [zone("a")], summary="x" * 301)) == [
-        f"report.summary: 301 characters; in the zones phase it is one or two short sentences, at most {ZONES_REPORT}"]
+def test_the_summary_of_a_zones_round_is_held_as_short_as_the_maps_with_the_same_line():
+    line = "report.summary: 301 characters; the round's summary is two or three short sentences, at most 300"
+    assert TEXT["summary"][0] == 300
+    assert faults(zmap(1, [zone("a")], summary="x" * 301)) == [line]  # the first round too
+    assert faults(zmap(2, [zone("a")], summary="x" * 301, points=POINTS), zmap(1, [zone("a")])) == [line]
     assert faults(zmap(1, [zone("a")], summary="x" * 300)) == []
+    design = zmap(2, [zone("a")], summary="x" * 301, points=POINTS) | {"phase": "design"}
+    assert faults(design) == [line]
 
 
 def test_the_workers_own_long_name_and_description_go_back():

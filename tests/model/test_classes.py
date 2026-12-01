@@ -3,7 +3,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from design_companion.model.check import MAX_CHARS, MAX_POINTS, MAX_SUB, main
+from design_companion.model.check import MAX_CHARS, MAX_POINTS, MAX_SUB, TEXT, main
 from design_companion.model.compare import compare_rounds
 from design_companion.model.map import Map
 from design_companion.model.reply import Reply
@@ -209,3 +209,51 @@ def test_the_list_of_changes_has_one_shape_and_an_old_round_loads_without_it():
     for bad in (["One."], [{"sub": ["a"]}], [{"text": "One.", "sub": [{"text": "deeper"}]}], [{"text": "One.", "more": 1}]):
         with pytest.raises(ValidationError, match="report.points"):
             Map.model_validate(make(report={"summary": "s", "points": bad}))
+
+
+def texts(n=0):
+    """A design-phase map with every text the human reads at its most, plus n characters."""
+    t = {k: "x" * (most + n) for k, (most, _) in TEXT.items()}
+    fork = dec("y", depends_on=["x"], depends_why={"x": t["depends_why"]}, status="fork", recommended="o1",
+               options=[{"id": "o1", "text": t["option"]}, {"id": "o2", "text": "b"}])
+    one = dec("x", statement=t["statement"], details=t["details"], from_agents={"change": "new", "change_note": t["change_note"], "reply": t["reply"]})
+    zone = {"zone": "a", "summary": t["zone_summary"], "added": ["x", "y"], "changed": [], "back_for_approval": [],
+            "removed": [{"id": "gone", "statement": "s", "why": t["removed_why"]}]}
+    return make([one, fork], report={"summary": t["summary"], "progress": t["progress"], "points": [{"text": "p"}], "zones": [zone]})
+
+
+def test_a_text_longer_than_its_most_is_a_fault_only_where_it_was_written_in_this_round(tmp_path, capsys):
+    assert main([write(tmp_path, "full.json", texts())]) == 0  # every text exactly at its most
+    long = texts(1)
+    assert main([write(tmp_path, "long.json", long)]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "decisions.0.statement: 141 characters; the statement is one short sentence, at most 140",
+        "decisions.0.details: 321 characters; the Why is two or three short sentences and the code line, at most 320",
+        "decisions.0.from_agents.change_note: 121 characters; the note says what changed in one line, at most 120",
+        "decisions.0.from_agents.reply: 201 characters; the reply is one or two short sentences, at most 200",
+        "decisions.1.options.0.text: 141 characters; an option is one short sentence, at most 140",
+        "decisions.1.depends_why.x: 81 characters; a link's reason is a few words, at most 80",
+        "report.summary: 301 characters; the round's summary is two or three short sentences, at most 300",
+        "report.progress: 161 characters; the progress line is one line, at most 160",
+        "report.zones.0.summary: 201 characters; a zone's sentence is one or two short sentences, at most 200",
+        "report.zones.0.removed.0.why: 201 characters; why it was removed is one or two short sentences, at most 200"]
+    Map.model_validate(long)  # only a hand-in is held to it: a stored round still loads
+    capsys.readouterr()
+    assert main([write(tmp_path, "zones.json", long | {"phase": "zones", "decisions": [], "report": {"summary": "x" * 999}})]) == 1
+    assert capsys.readouterr().out == "report.summary: 999 characters; the round's summary is two or three short sentences, at most 300\n"  # a zones round too
+    # the same long decisions, copied from the last round: not a fault; the report is written fresh, so it is short here
+    short = {"summary": "s", "points": [{"text": "p"}]}
+    prev = write(tmp_path, "prev.json", long | {"report": short})
+    same = long | {"round": 2, "report": short}
+    assert main([write(tmp_path, "same.json", same), prev]) == 0
+    # the human chose an option: the merge made its long text the statement, which is text the last round held
+    chosen = json.loads(json.dumps(same))
+    chosen["decisions"][1] |= {"statement": long["decisions"][1]["options"][0]["text"], "status": "approved", "options": [], "recommended": None}
+    chosen["report"]["zones"] = [{"zone": "a", "summary": "", "added": [], "changed": ["y"], "back_for_approval": [], "removed": []}]
+    assert main([write(tmp_path, "chosen.json", chosen), prev]) == 0
+    # one of them reworded and still long: that one alone
+    reworded = json.loads(json.dumps(same))
+    reworded["decisions"][0] |= {"details": "y" * 608}
+    reworded["report"]["zones"] = [{"zone": "a", "summary": "", "added": [], "changed": ["x"], "back_for_approval": [], "removed": []}]
+    assert main([write(tmp_path, "reworded.json", reworded), prev]) == 1
+    assert capsys.readouterr().out == "decisions.0.details: 608 characters; the Why is two or three short sentences and the code line, at most 320\n"
