@@ -918,9 +918,8 @@ def test_the_rounds_list_of_changes_opens_from_the_bar_and_its_mark_clears(page,
     page.wait_for_selector("#changes", state="visible")
     assert page.locator("#changes-box.unread").count() == 0
     points = page.locator("#changes > ul > li")
-    assert points.count() == 7 and points.nth(0).inner_text() == "You rejected passwordless sign-in. It was removed."
-    assert points.nth(4).locator("li").all_inner_texts() == ["The expiry on the row: it follows the lifetime, which changed.",
-                                                             "The accept page: it follows the accept route, which changed."]
+    assert points.count() == 6 and points.nth(0).inner_text() == "Removed: 'Passwordless sign-in' (your rejection)"
+    assert points.nth(4).locator("li").all_inner_texts() == ["Expiry on the row", "Accept page"]
     # nothing of the map is covered, and working on the map does not shut the list
     page.wait_for_timeout(300)
     box = page.frame_locator("#map").locator("#save").bounding_box()

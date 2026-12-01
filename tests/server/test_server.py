@@ -131,6 +131,9 @@ def test_rounds_of_a_step_and_restore(client, project):
     r = client.get(f"/api/designs/{design}/steps/zones/rounds/2", params=q(project)).json()
     assert (r["failed"], r["faults"], r["content"]["round"]) == (True, ["a fault"], 2)
     assert client.get(f"/api/designs/{design}/steps/zones/rounds/9", params=q(project)).status_code == 404
+    wall = {"summary": "s", "points": [{"text": "x" * 317, "sub": ["y" * 229] * 9}] * 13}  # a round stored before the list was held short
+    d.write_round("map", {"round": 1, "phase": "design", "report": wall})
+    assert client.get(f"/api/designs/{design}/steps/map/rounds/1", params=q(project)).json()["content"]["report"] == wall
     new = client.post(f"/api/designs/{design}/steps/zones/rounds/1/restore", params=q(project), json={"note": "back"}).json()
     assert new["round"] == 3 and new["content"]["restored_from"] == {"round": 1, "note": "back"}
 
