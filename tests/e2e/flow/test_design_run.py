@@ -235,33 +235,29 @@ def test_tasks_accept_done(run):
 
     page.click("#accept")
     page.wait_for_selector("a.result[data-step=tasks]", timeout=30000)
-    page.wait_for_selector("a.result[data-step=map]")
-    # a result opens inside the site (#result=<step>): the bar stays, the result's own page shows under it
+    # Done offers three results, and nothing to hand over
+    assert [c.get_attribute("data-step") for c in page.locator("#results a.result").all()] == ["map", "tasks", "progress"]
+    assert page.locator("#handover").count() == 0 and page.locator(".done button").count() == 0
+    # a result opens inside the site (#result=<name>): the bar stays, the result's own page shows under it
     pages = {}
-    for step in ("tasks", "map"):
-        page.click(f"a.result[data-step={step}]")
+    for k, inside in (("tasks", "#v-plan tr[id]"), ("progress", "#v-progress .wrow"), ("map", "#ttl")):  # the wave system's two pages; the map's own page
+        page.click(f"a.result[data-step={k}]")
         page.wait_for_selector("#result-view iframe#result")
-        assert page.url.endswith(f"#result={step}") and page.locator("#strip .row").is_visible()
+        assert page.url.endswith(f"#result={k}") and page.locator("#strip .row").is_visible()
         src = page.get_attribute("iframe#result", "src")
-        assert src == page.get_attribute("#result-alone", "href") and f"/result-pages/{design}/{step}.html" in src, src
-        inside = "#v-plan tr[id]" if step == "tasks" else "#ttl"  # the wave system's plan page; the map's own page
+        assert src == page.get_attribute("#result-alone", "href") and f"/result-pages/{design}/{k}.html" in src, src
         page.frame_locator("#result").locator(inside).first.wait_for(state="attached", timeout=15000)
-        assert page.locator("#result-none").count() == 0, f"the {step} page was not given"
-        pages[step] = site.url + src
+        assert page.locator("#result-none").count() == 0, f"the {k} page was not given"
+        pages[k] = site.url + src
         page.click("#result-back")
         page.wait_for_selector("a.result[data-step=tasks]")
         assert "#result" not in page.url
 
-    # the plan as the wave system's own files: inside the design's folder at Accept, in the project only by the owner's click
-    mine, theirs = ddir(project, design) / ".devflow-visual", project / ".devflow-visual"
-    assert json.loads((mine / "plan" / "plan.json").read_text()) == stored["plan"] and not theirs.exists()
-    page.wait_for_selector("#handover[data-state=free]")
-    assert api(site, project, design, "/handover")["state"] == "free"
-    page.click("#handover-btn")
-    page.wait_for_selector("#handover[data-state=done]")
-    assert page.locator("#handover-btn").count() == 0 and api(site, project, design, "/handover")["state"] == "done"
-    assert json.loads((theirs / "plan" / "plan.json").read_text()) == stored["plan"]
-    assert (theirs / "progress" / "status.json").is_file() and (theirs / "progress" / "ledger.jsonl").is_file()
+    # the plan's files and its two pages: inside the design's folder, and nothing of the wave system's anywhere in the project
+    mine = ddir(project, design)
+    assert json.loads((mine / "plan" / "plan.json").read_text()) == stored["plan"]
+    assert all((mine / name).is_file() for name in ("plan/status.json", "plan/ledger.jsonl", "plan/coverage.json", "task-breakdown.html", "progress.html"))
+    assert not list(project.rglob(".devflow-visual"))
 
     html = (ddir(project, design) / "design-map.html").read_text()
     raw = re.search(r'<script type="application/json" id="map-json">(.*?)</script>', html, re.S).group(1)
@@ -271,4 +267,5 @@ def test_tasks_accept_done(run):
     assert served == json.loads(raw)
     page.goto(pages["tasks"])
     assert page.evaluate("JSON.parse(document.getElementById('plan-json').textContent).plan") == stored["plan"]
-    assert (ddir(project, design) / "task-breakdown.html").is_file()
+    page.goto(pages["progress"])
+    assert page.evaluate("JSON.parse(document.getElementById('plan-json').textContent).status.updatedBy") == "wave-planner"

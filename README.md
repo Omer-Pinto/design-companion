@@ -27,36 +27,15 @@ It prints the address to open, for example `http://127.0.0.1:8765/app/`. It neve
 4. **Design map.** Press Run for the first map. It reads the code first, so it is the longest round. Then mark on the map and press "Send changes" for each next round. Press Accept map when it is good enough; open decisions may stay.
 5. **Task breakdown.** Choose the wave system or a flat list and press Run. One agent writes the plan (waves, parts, tasks, test tasks) from the accepted map. A second agent reviews it. The page shows each step as it happens, one short line each.
    - Then read the verdict: one word (Good or Fix), two sentences, and a row for each decision that is not fully covered and each problem in the plan.
-   - "Read the whole plan" opens the plan as the wave system shows it.
+   - "Read the whole plan" opens the plan as the wave system shows it. Its bar on top leads to the coverage of the map and to the progress page.
+   - The plan is the wave system's own: the site puts no limit on its length or its shape.
    - Write a comment and press "Send back", or press Accept.
 6. **Done.** The page counts what the design holds (zones, decisions, tasks, waves) and says when each step was accepted.
-   - Two cards open the two results inside the site: the design map and the task breakdown. A button leads back to Done.
-   - Both results are also files in the design's folder (see below). They open without the site.
-   - One row under them hands the plan over to the wave system (next section).
+   - Three cards open the three results inside the site: the design map, the task breakdown and the progress. A button leads back to Done.
+   - The task breakdown and the progress are two pages, as in the wave system, and each leads to the other. The coverage of the map is a view of the task breakdown.
+   - All three are also files in the design's folder (see below). They open without the site.
 
 To delete a design, press the trash button at the end of its row on the opening page. It asks first. The design's folder is removed from the project; its Claude Code sessions are not. It does not work while a round runs on that design.
-
-### Run the plan with the wave system
-
-Accept writes the plan as the wave system's own files (`plan/plan.json`, `progress/status.json`, `progress/ledger.jsonl`) inside the design's folder, under `.devflow-visual/`. Nothing is written into the project itself until you say so.
-
-On the Done screen press **Hand over to the wave system**. It copies those files into `<project>/.devflow-visual/`, where the wave system looks for a plan. Then open Claude Code in the project and type:
-
-```
-/devflow-visual-parallel-wave-executor
-```
-
-It runs the first wave that is not done, one agent per part. `/devflow-visual-wave-executor` runs one task at a time instead; wave 0 and a flat list are run that way. While the plan runs, the task breakdown on the site shows its progress.
-
-The button never replaces anything. The row has three states:
-
-- **The folder is free:** the button is there.
-- **Already handed over:** it says when, where the plan lives, and what to type.
-- **The folder is taken** (the project's `.devflow-visual/` already holds a plan or a planning session of your own): nothing is changed. It says what is there and shows the command to copy by hand once that folder is out of the way:
-
-```
-cp -R .design-companion/<design name>/.devflow-visual .
-```
 
 ### The top bar
 
@@ -91,12 +70,15 @@ Everything is in the project, under `.design-companion/<design name>/`:
 | `analysis/` | what the map's agent learned about the code, as short text files |
 | `scratch/` | small programs an agent wrote for itself |
 | `design-map.html` | the accepted map as one page, with its full JSON inside. Opens from disk, no server needed |
-| `task-breakdown.html` | the accepted task breakdown as one page, drawn as the wave system draws a plan: the tasks, the progress, the coverage of the map, the ledger. Opens from disk, no server needed |
-| `.devflow-visual/` | the accepted plan as the wave system's own files: `plan/plan.json`, `progress/status.json`, `progress/ledger.jsonl`, and `coverage.json` (which tasks build which decision). The button on the Done screen copies the plan's files into the project's own `.devflow-visual/` |
+| `task-breakdown.html` | the accepted task breakdown as one page, drawn as the wave system draws a plan, with the coverage of the map as a second view. Opens from disk, no server needed |
+| `progress.html` | the plan's progress as one page, drawn as the wave system draws it: everything pending, as at Accept. Opens from disk, no server needed. The same page on the site reads `plan/status.json` each time it loads |
+| `plan/` | the accepted plan's files: `plan.json`, `status.json` and `ledger.jsonl` in the wave system's own format, and `coverage.json` (which tasks build which decision) |
 
 ## The limits on what agents write
 
-One file, `skills/limits.json`, holds every limit on how long an agent's texts may be. Example: a decision's statement, a zone's name, a point in Changes. `skills/LIMITS.md` says what each number is.
+One file, `skills/limits.json`, holds every limit on how long a text may be that this application's agents write for the map, the zones, and the reviewer's verdict (with the line that says why a decision is not fully covered). Example: a decision's statement, a zone's name, a point in Changes. `skills/LIMITS.md` says what each number is.
+
+The task breakdown has no limit there. It is the wave system's plan, written by the wave system's own rules.
 
 - Change a number and save. It holds from the next check of a round, with no restart.
 - Text an earlier round already held is not judged again.
