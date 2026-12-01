@@ -289,3 +289,56 @@ def test_the_stream_link_answers_only_what_is_new(client, project):
     d.stream(["Zones round 2, started t2"], new=True)  # the next round: the page sees another start and reads from 0
     assert client.get(url, params={**q(project), "after": second["offset"]}).json()["start"] == "Zones round 2, started t2"
     assert client.get(url, params=q(project)).json()["lines"] == ["Zones round 2, started t2"]
+
+
+def test_a_zones_round_brought_back_is_what_the_next_round_is_built_on(project):
+    """Bring it back on the zones step, then Run Round: the worker is given the brought-back round and the review of it,
+    the real merge program takes them, and the round that comes back is checked against the brought-back one."""
+    import json
+
+    from design_companion import runner
+    from design_companion.merge.__main__ import main as merge_main
+
+    prompts = []
+
+    def call(_project, prompt, *, session_id=None, on_start=None, **kw):
+        prompts.append(prompt)
+        v = dict(l.split(": ", 1) for l in prompt.splitlines() if ": " in l)
+        assert merge_main([v["Last round"], v["Review"], v["Hand in"], v["Open work"]]) == 0  # the worker's first move
+        m = json.loads(Path(v["Hand in"]).read_text())
+        m["report"] |= {"summary": "As round 1.", "points": [{"text": "Nothing changed: " + json.loads(Path(v["Open work"]).read_text())["general_comment"]}]}
+        Path(v["Hand in"]).write_text(json.dumps(m))
+        return runner.Result(session_id="s1", is_error=False, result="ok", models_used=[], stopped=False, exit_code=0)
+
+    client = TestClient(create_app(call=call))
+    design = on_zones(client, project)
+    d, base = Design(project, design), f"/api/designs/{design}/steps/zones"
+    zone = lambda id, title: {"id": id, "title": title, "summary": "s", "state": "in_process"}
+    zmap = lambda n, zones, **report: {"map_id": design, "title": "T", "phase": "zones", "round": n, "sent_by": "agents", "settings": {"agent_runway": 3},
+                                       "report": {"summary": "s"} | report, "zones": zones, "decisions": []}
+    first = [zone("a", "A name the worker wrote before names were held short"), zone("b", "B")]
+    d.write_round("zones", zmap(1, first))
+    d.write_round("zones", zmap(2, [zone("ab", "A and B")], points=[{"text": "Joined A and B, as you asked"}]))
+    marks = client.get(base + "/changes", params=q(project)).json() | {"settings": {"agent_runway": 3}, "comment": "not sent"}
+    assert client.put(base + "/changes", params=q(project), json=marks).status_code == 200
+    new = client.post(base + "/rounds/1/restore", params=q(project), json={"note": ""}).json()
+    assert (new["round"], new["failed"], new["content"]["round"], new["content"]["zones"]) == (3, False, 3, first)
+    assert new["content"]["restored_from"] == {"round": 1, "note": ""}
+    fresh = client.get(base + "/changes", params=q(project)).json()
+    assert fresh["round"] == 3 and "comment" not in fresh  # his unsent edits on round 2 are dropped
+    assert client.put(base + "/changes", params=q(project), json=marks).status_code == 409  # a stale tab cannot write them onto round 3
+    assert client.put(base + "/changes", params=q(project), json=fresh | {"settings": {"agent_runway": 3}, "comment": "keep them apart"}).status_code == 200
+    assert client.post(base + "/run", params=q(project)).status_code == 200
+    for _ in range(200):
+        if client.get(f"/api/designs/{design}/status", params=q(project)).json()["state"] != "running":
+            break
+        time.sleep(0.02)
+    v = dict(l.split(": ", 1) for l in prompts[0].splitlines() if ": " in l)
+    assert (v["Last round"], v["Review"], v["Round to write"]) == (str(d.dir / "zones" / "round-003.json"), str(d.dir / "zones" / "review-003.json"), "4")
+    assert len(prompts) == 1 and client.get(f"/api/designs/{design}/state", params=q(project)).json()["steps"]["zones"]["rounds"] == [1, 2, 3, 4]
+    r = client.get(base + "/rounds/4", params=q(project)).json()
+    assert (r["failed"], r["content"]["zones"], r["content"]["restored_from"]) == (False, first, None)  # round 1's long name is not judged again
+    assert r["content"]["report"]["points"] == [{"text": "Nothing changed: keep them apart"}]
+    # a round is not brought back while one runs
+    d.update_step("zones", status="running")
+    assert client.post(base + "/rounds/1/restore", params=q(project), json={"note": ""}).status_code == 409

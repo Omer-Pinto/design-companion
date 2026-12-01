@@ -171,6 +171,15 @@ def _to_fix(v: dict) -> list[str]:
     return items[:6] + ([f"To fix: and {len(items) - 6} more"] if len(items) > 6 else [])
 
 
+def _answered(d: Design, step: str, good: int | None) -> dict:
+    """The review a hand-in answers, as it was saved: the last good round's, or the human's notes before the first round."""
+    try:
+        review = json.loads((d.dir / step / (f"review-{good:03d}.json" if good else "first-notes.json")).read_bytes())
+    except (OSError, ValueError):
+        return {}
+    return review if isinstance(review, dict) else {}
+
+
 def _faults_of(d: Design, step: str, path: Path) -> tuple[dict, list[str]]:
     """The hand-in's content and its faults (none = good)."""
     raw = path.read_bytes()
@@ -183,14 +192,14 @@ def _faults_of(d: Design, step: str, path: Path) -> tuple[dict, list[str]]:
     if step == "tasks":
         return content, []
     new, faults = load(str(path))
+    good = last_good(d, step)
+    last = load(str(_round_path(d, step, good)))[0] if new and good else None
     if new:
-        faults += hand_in_faults(new)
+        faults += hand_in_faults(new, last, _answered(d, step, good))
     n = max(d.rounds(step), default=0) + 1
     if new and new.round != n:
         faults.append(f"round: is {new.round}, but the round to write is {n}")
-    good = last_good(d, step)
     if new and good:
-        last, _ = load(str(_round_path(d, step, good)))
         if last:
             faults += map(str, compare_rounds(last, new))
             review = d.dir / step / f"review-{good:03d}.json"

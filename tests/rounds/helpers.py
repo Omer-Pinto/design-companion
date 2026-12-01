@@ -8,8 +8,10 @@ TEST_PLUGIN = Path(__file__).parent / "plugin"  # same name as the real plugin, 
 
 
 def zones_map(n: int, **more) -> dict:
+    """A zones-phase map. A later round answers a review, so it carries its list of changes (not when `phase` makes it a design map)."""
+    points = {"points": [{"text": "Nothing changed."}]} if n > 1 and "phase" not in more else {}
     return {"map_id": "t", "title": "T", "phase": "zones", "round": n, "sent_by": "agents",
-            "settings": {"agent_runway": 3}, "report": {"summary": "Two zones.", "zones": []},
+            "settings": {"agent_runway": 3}, "report": {"summary": "Two zones.", "zones": []} | points,
             "zones": [{"id": "z1", "title": "One", "summary": "First.", "state": "in_process"}],
             "decisions": []} | more
 

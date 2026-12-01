@@ -43,7 +43,7 @@ class Point(Strict):
 class Report(Strict):
     summary: str
     progress: str | None = None
-    points: list[Point] = []  # the round's changes as a list for the human; empty in the `zones` phase and in rounds older than the list
+    points: list[Point] = []  # the round's changes as a list for the human; empty in the first zones round and in rounds older than the list
     zones: list[ZoneReport] = []  # empty in the `zones` phase: the summary alone
 
 

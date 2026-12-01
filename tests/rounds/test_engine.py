@@ -714,3 +714,29 @@ def test_after_a_restart_the_stream_keeps_its_lines_and_says_the_rest_is_not_sho
     assert rounds.recover(p, plugin=TEST_PLUGIN, call=talking(hand_in_caller(zones_map(1)), "again")) == {"d/zones": "reran"}
     assert design.read_stream()["lines"] == ["Zones round 1, started t", "> Read: a.py", "The server was restarted: the rest of this round cannot be shown.",
                                              "The server was restarted: the round runs again.", "again"]
+
+
+LONG = "A description the length of a paragraph, " * 4
+
+
+def test_a_later_zones_round_without_its_list_of_changes_goes_back(design):
+    assert go(design, hand_in_caller(zones_map(1))) == 1  # the first round has no list: its zones are the whole news
+    bare = zones_map(2, report={"summary": "Two zones.", "zones": []})
+    call = hand_in_caller(bare, zones_map(2))
+    assert go(design, call) == 2 and len(call.calls) == 2 and design.read_faults("zones", 2) == []
+    assert "- report.points: the list of the round's changes is empty" in call.calls[1]["prompt"]
+
+
+def test_the_workers_long_zone_text_goes_back_and_the_humans_is_left_alone(design):
+    mine = {"id": "z2", "title": "Two", "summary": LONG}
+    design.save_changes("zones", {"new_zones": [mine]})  # before the first round: his first notes
+    with_his = zones_map(1, zones=zones_map(1)["zones"] + [mine | {"state": "in_process"}])
+    wordy = zones_map(1, zones=with_his["zones"] + [{"id": "z3", "title": "Three", "summary": LONG + "more", "state": "in_process"}])
+    call = hand_in_caller(wordy, with_his)
+    assert go(design, call) == 1 and len(call.calls) == 2 and design.read_faults("zones", 1) == []
+    assert "- zones.2.summary: 168 characters; a zone's description is one short line under its name, at most 90" in call.calls[1]["prompt"]
+    assert "zones.1." not in call.calls[1]["prompt"]
+    # a later round: what he edits arrives in the review, and what did not change is not judged again
+    design.save_changes("zones", {"zones": [{"id": "z1", "rename": "A name much longer than a planet can carry"}]})
+    edited = zones_map(2, zones=[with_his["zones"][0] | {"title": "A name much longer than a planet can carry"}, with_his["zones"][1]])
+    assert go(design, hand_in_caller(edited)) == 2 and design.read_faults("zones", 2) == []
