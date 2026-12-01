@@ -235,14 +235,14 @@ def test_a_text_longer_than_its_most_is_a_fault_only_where_it_was_written_in_thi
         "decisions.0.from_agents.reply: 201 characters; the reply is one or two short sentences, at most 200",
         "decisions.1.options.0.text: 141 characters; an option is one short sentence, at most 140",
         "decisions.1.depends_why.x: 81 characters; a link's reason is a few words, at most 80",
-        "report.summary: 301 characters; the round's summary is two or three short sentences, at most 300",
+        "report.summary: 161 characters; the round's summary is one or two short sentences, at most 160",
         "report.progress: 161 characters; the progress line is one line, at most 160",
-        "report.zones.0.summary: 201 characters; a zone's sentence is one or two short sentences, at most 200",
+        "report.zones.0.summary: 141 characters; a zone's sentence is one or two short sentences, at most 140",
         "report.zones.0.removed.0.why: 201 characters; why it was removed is one or two short sentences, at most 200"]
     Map.model_validate(long)  # only a hand-in is held to it: a stored round still loads
     capsys.readouterr()
     assert main([write(tmp_path, "zones.json", long | {"phase": "zones", "decisions": [], "report": {"summary": "x" * 999}})]) == 1
-    assert capsys.readouterr().out == "report.summary: 999 characters; the round's summary is two or three short sentences, at most 300\n"  # a zones round too
+    assert capsys.readouterr().out == "report.summary: 999 characters; the round's summary is one or two short sentences, at most 160\n"  # a zones round too
     # the same long decisions, copied from the last round: not a fault; the report is written fresh, so it is short here
     short = {"summary": "s", "points": [{"text": "p"}]}
     prev = write(tmp_path, "prev.json", long | {"report": short})

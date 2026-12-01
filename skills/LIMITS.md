@@ -12,7 +12,9 @@
 | `points` | `most_points` | points in the list of changes (`report.points`) |
 | `points` | `most_sub_points` | sub-points under one point |
 | `points` | `most_characters` | characters in a point or a sub-point |
-| `map` | `statement` | characters in a decision's `statement` |
+| `map` | `map_title` | characters in the map's own `title`, in the zones step too |
+| `map` | `title` | characters in a decision's `title` |
+| `map` | `statement` | characters in a decision's `statement`, and in the `statement` of a removed entry |
 | `map` | `details` | characters in `details`, the Why, its code line included |
 | `map` | `option` | characters in an option's `text` |
 | `map` | `link_reason` | characters in a `depends_why` reason |
@@ -22,9 +24,11 @@
 | `map` | `progress` | characters in `report.progress` |
 | `map` | `zone_sentence` | characters in a zone entry's `summary` in the report |
 | `map` | `removed_why` | characters in a removed entry's `why` |
-| `zones` | `title` | characters in a zone's name, when the agent wrote it |
-| `zones` | `summary` | characters in a zone's description, when the agent wrote it |
+| `zones` | `title` | characters in a zone's name, when the agent wrote it, in the zones step and on the map |
+| `zones` | `summary` | characters in a zone's description, when the agent wrote it, in the zones step and on the map |
 | `tasks` | `parts_per_wave` | parts in one wave of the plan |
+| `tasks` | `plan_name` | characters in the plan's `project`, its name |
+| `tasks` | `plan_inputs` | characters in the plan's `inputs` |
 | `tasks` | `guiding_principle` | characters in the plan's `guidingPrinciple` |
 | `tasks` | `wave_name` | characters in a wave's `name` |
 | `tasks` | `wave_gives` | characters in a wave's `gives` |
@@ -36,6 +40,7 @@
 | `tasks` | `legend_line` | characters in the `line` of a part's legend entry |
 | `tasks` | `task_pv` | characters in a task's `pv`, the product improvement view |
 | `tasks` | `task_pv_sentences` | sentences in a task's `pv` |
+| `tasks` | `task_pv_ref` | characters in a task's `pvRef` |
 | `tasks` | `task_cell` | characters in a task's `task` cell |
 | `tasks` | `task_target` | characters in a task's `target` |
 | `tasks` | `task_notes` | characters in a task's `notes` |

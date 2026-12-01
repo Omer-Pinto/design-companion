@@ -130,7 +130,7 @@ def test_a_page_opened_at_a_view_shows_that_view(tmp_path, page):
 
 def test_a_round_of_an_earlier_version_opens_with_a_note_and_never_an_error(tmp_path, page):
     seen, errors = opened(tmp_path, page, old_breakdown() | {"review": None}, VALID_MAP)
-    assert errors == [] and "made by an earlier version" in page.inner_text("#oldnote")
+    assert errors == [] and "An earlier version" in page.inner_text("#oldnote")
     assert "Read the file" in page.inner_text("#v-plan") and page.locator("#v-plan h2").count() == 2
     page.click("#views a[data-view=coverage]")
     assert "Prototype: nothing to build." in page.locator("tr[data-decision=api-ui]").inner_text()

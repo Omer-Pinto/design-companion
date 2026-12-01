@@ -6,15 +6,17 @@
     "most_characters": 100
   },
   "map": {
+    "map_title": 40,
+    "title": 30,
     "statement": 140,
     "details": 320,
     "option": 140,
     "link_reason": 80,
     "change_note": 120,
     "reply": 200,
-    "summary": 300,
+    "summary": 160,
     "progress": 160,
-    "zone_sentence": 200,
+    "zone_sentence": 140,
     "removed_why": 200
   },
   "zones": {
@@ -23,7 +25,9 @@
   },
   "tasks": {
     "parts_per_wave": 6,
-    "guiding_principle": 700,
+    "plan_name": 40,
+    "plan_inputs": 100,
+    "guiding_principle": 320,
     "wave_name": 50,
     "wave_gives": 160,
     "wave_decides": 260,
@@ -34,6 +38,7 @@
     "legend_line": 180,
     "task_pv": 260,
     "task_pv_sentences": 3,
+    "task_pv_ref": 60,
     "task_cell": 70,
     "task_target": 600,
     "task_notes": 160,

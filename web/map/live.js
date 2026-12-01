@@ -21,7 +21,7 @@ window.LIVE = (() => {
     const r = await fetch(`/api/designs/${encodeURIComponent(design)}${path}?project=${encodeURIComponent(project)}`,
       body === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || `the server answered ${r.status}`);
+    if (!r.ok) throw new Error(j.error || "The server failed.");
     return j;
   }
   // The server's rounds carry no mock-only fields. What the page leaned on is derived: `removed` from the report, and the

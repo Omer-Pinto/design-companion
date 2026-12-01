@@ -73,13 +73,13 @@ def live_line(tool: str, args: dict, project: Path | None = None) -> str:
     if tool in ("Write", "Edit", "MultiEdit"):
         return "Writing the map" if DESIGN_DIR in Path(path).parts else f"Writing {path}".strip()
     if tool in ("Grep", "Glob"):
-        return "Searching"
+        return "Searching the code"
     if tool == "Bash":
         return "Running a command"
     if tool == "Skill":
         return f"Loading the skill {str(args.get('skill', '')).removeprefix('design-companion:')}".strip()
     if tool in ("Task", "Agent"):
-        return "Asking a helper"
+        return "Asking a helper agent"
     return "Working"
 
 

@@ -123,13 +123,13 @@ def test_browse_refuses_what_is_not_a_folder_and_what_it_cannot_read(client, tmp
     (tmp_path / "locked").mkdir()
     for path in (tmp_path / "nope", tmp_path / "file", "relative/path"):
         reply = client.get("/api/browse", params={"path": str(path)})
-        assert (reply.status_code, reply.json()) == (404, {"error": "no such folder"})
+        assert (reply.status_code, reply.json()) == (404, {"error": "This folder does not exist."})
     os.chmod(tmp_path / "locked", 0)
     try:
         reply = client.get("/api/browse", params={"path": str(tmp_path / "locked")})
     finally:
         os.chmod(tmp_path / "locked", 0o755)
-    assert (reply.status_code, reply.json()) == (403, {"error": "this folder cannot be read"})
+    assert (reply.status_code, reply.json()) == (403, {"error": "This folder cannot be opened."})
 
 
 def test_the_real_server_browses_the_same_way(tmp_path):
@@ -153,7 +153,7 @@ def test_the_skeleton_stream_grows_while_its_round_runs_and_starts_over_with_the
 
 def test_browse_says_no_such_folder_for_a_user_that_does_not_exist(client):
     reply = client.get("/api/browse", params={"path": "~nosuchuser-of-this-machine/x"})
-    assert (reply.status_code, reply.json()) == (404, {"error": "no such folder"})
+    assert (reply.status_code, reply.json()) == (404, {"error": "This folder does not exist."})
 
 
 def test_browse_leaves_out_a_bad_entry_and_keeps_the_rest(client, tmp_path):

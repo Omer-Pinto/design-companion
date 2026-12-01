@@ -16,7 +16,7 @@ const patience = () => AbortSignal.timeout(10000); // a call that never answers 
 async function call(method, path, body) {
   const url = `/api${path}${path.includes("?") ? "&" : "?"}project=${enc(project || "")}`;
   const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, signal: patience() }).catch((e) => {
-    if (method !== "GET") toast(e.name === "TimeoutError" ? "The server did not answer in 10 seconds: it was not done." : `The server was not reached: ${e.message}`); // a save or a click must not fail unseen
+    if (method !== "GET") toast(e.name === "TimeoutError" ? "The server did not answer. Nothing was changed: try again." : "The server cannot be reached. Nothing was changed: is it still running?"); // a save or a click must not fail unseen
     throw e;
   });
   const data = await r.json();
@@ -83,7 +83,7 @@ async function first() {
     if (!info?.exists) return say(info ? "That folder does not exist." : "The server did not answer. Try again.");
     const list = await ask(`/api/designs?project=${enc(path)}`);
     if (mine !== turn) return;
-    if (!list?.designs) return say(list?.error ? `The designs could not be listed: ${list.error}.` : "The server did not answer. Try again.");
+    if (!list?.designs) return say(list?.error || "The server did not answer. Try again.");
     page.classList.add("open"); remember(path); lately.replaceChildren();
     history.replaceState(null, "", `?project=${enc(path)}`); // the address holds the project, so it can be kept as a bookmark
     const at = (d) => ORDER.indexOf(d.step);
@@ -103,7 +103,7 @@ async function first() {
           if (!name.value.trim()) { err.textContent = "Give the design a name."; return name.focus(); }
           const r = await fetch(`/api/designs?project=${enc(path)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: name.value, feature: feature.value }) });
           const d = await r.json();
-          if (!r.ok) return (err.textContent = `It was not started: ${d.error}.`);
+          if (!r.ok) return (err.textContent = d.error || "The design was not started. Try again.");
           location.href = `?project=${enc(path)}&design=${enc(d.id)}`;
         } })));
   };
@@ -123,13 +123,13 @@ function question({ title, text, no, yes, danger }, done) {
   dlg.showModal();
 }
 function trash(d, path, done) {
-  const ask = () => question({ title: `Delete ${d.title}?`, text: "Its zones, map, task breakdown and log are removed from this project's folder. This cannot be undone.", no: "Keep", yes: "Delete", danger: true }, async () => {
-    const said = await fetch(`/api/designs/${enc(d.id)}?project=${enc(path)}`, { method: "DELETE" }).then((r) => r.ok || r.json().then((j) => j.error, () => `the server failed (${r.status})`)).catch(() => "the server did not answer");
-    if (said !== true) toast(`${d.title} was not deleted: ${said}.`);
+  const ask = () => question({ title: `Delete ${d.title}?`, text: "Its zones, map and task breakdown are removed from the project's folder. This cannot be undone.", no: "Keep", yes: "Delete", danger: true }, async () => {
+    const said = await fetch(`/api/designs/${enc(d.id)}?project=${enc(path)}`, { method: "DELETE" }).then((r) => r.ok || r.json().then((j) => j.error, () => "The server failed.")).catch(() => "The server did not answer.");
+    if (said !== true) toast(`${d.title} was not deleted. ${said}`);
     else try { ["", ":zones"].forEach((k) => localStorage.removeItem(`read:${path}:${d.id}${k}`)); } catch {} // a new design of this name has read nothing
     done(); // the list is drawn again either way: it says what is there now
   });
-  const b = h("button", { class: "trash", "aria-label": `Delete ${d.title}`, title: d.running ? "A round is running on this design: stop it first" : `Delete ${d.title}`, disabled: d.running ? "" : null, onclick: ask });
+  const b = h("button", { class: "trash", "aria-label": `Delete ${d.title}`, title: d.running ? "A round is running on this design. Stop it first." : `Delete ${d.title}`, disabled: d.running ? "" : null, onclick: ask });
   b.innerHTML = TRASH;
   return b;
 }
@@ -142,24 +142,24 @@ function pick(done) {
   const dlg = document.body.appendChild(h("dialog", { id: "picker", "aria-labelledby": "pick-title", onclose: () => dlg.remove(), onclick: (e) => e.target === dlg && dlg.close() },
     h("header", {}, h("h2", { id: "pick-title", text: "Pick the project's folder" }), h("button", { class: "x", "aria-label": "Close", text: "×", onclick: () => dlg.close() })),
     path, note, list,
-    h("footer", {}, h("label", { class: "check" }, hidden, " show hidden folders"), h("button", { id: "pick-cancel", text: "Cancel", onclick: () => dlg.close() }),
+    h("footer", {}, h("label", { class: "check" }, hidden, " Show hidden folders"), h("button", { id: "pick-cancel", text: "Cancel", onclick: () => dlg.close() }),
       h("button", { id: "choose", class: "go", autofocus: "", text: "Choose this folder", onclick: () => { if (cur) { dlg.close(); done(cur.path); } } }))));
   const draw = () => {
     const shown = cur.entries.filter((e) => hidden.checked || !e.name.startsWith("."));
     path.textContent = cur.path;
     list.replaceChildren(...[cur.parent != null ? h("button", { class: "up", text: ".. (up)", onclick: () => go(cur.parent) }) : null, ...shown.map((e) => h("button", { text: e.name, onclick: () => go(e.path) })),
-      shown.length ? null : h("p", { class: "muted", text: "this folder is empty" })].filter(Boolean));
+      shown.length ? null : h("p", { class: "muted", text: "No folders here." })].filter(Boolean));
   };
   const go = async (to) => {
     const mine = ++turn; // two quick clicks: the answer of the first must not replace the second's
     note.textContent = "";
-    if (!cur) list.replaceChildren(h("p", { class: "muted", text: "reading the folder" }));
+    if (!cur) list.replaceChildren(h("p", { class: "muted", text: "Reading the folder…" }));
     const [ok, j] = await fetch(`/api/browse?path=${enc(to)}`).then(async (r) => [r.ok, await r.json()]).catch(() => [false, {}]);
     if (mine !== turn) return;
     if (ok) { cur = j; store("dc-folder", j.path); return draw(); }
     if (!cur && to) return go(""); // the folder shown last time is gone: start from the home folder
     if (!cur) list.replaceChildren();
-    note.textContent = `${to.split("/").pop() || "The folder"}: ${j.error || "the server did not answer"}`; // the dialog stays on the folder it showed
+    note.textContent = `${to.split("/").pop() || "The folder"}: ${j.error || "The server did not answer."}`; // the dialog stays on the folder it showed
   };
   dlg.showModal();
   go(stored("dc-folder") || "");
@@ -185,9 +185,9 @@ function askBack(e) {
   closeBack();
   const cur = state.step, before = ORDER[ORDER.indexOf(cur) - 1], n = (state.steps[cur]?.rounds || []).length; // the done step has no rounds of its own
   const first = `Go back to ${label(before)}? `;
-  const says = cur === "done" ? "It will be open again; nothing is lost."
+  const says = cur === "done" ? "Nothing is lost: it opens again as you accepted it."
     : !n ? "Nothing is lost: this step has no round yet."
-    : `The ${label(cur).toLowerCase()} will start again from the beginning: its ${n} round${n > 1 ? "s" : ""} will no longer be used.`;
+    : `The ${label(cur).toLowerCase()} then starts again from nothing: its ${n} round${n > 1 ? "s are" : " is"} dropped.`;
   $("strip").firstChild.after(h("div", { id: "back-box", class: "band" }, h("span", { text: first + says }),
     h("button", { id: "back-yes", text: "Go back", onclick: async () => { closeBack(); typed = {}; await act("POST", `${D}/steps/${before}/reopen`); } }), // the step starts again: what was typed on it must not come back
     h("button", { id: "back-no", text: "Stay", onclick: closeBack })));
@@ -251,6 +251,7 @@ function strip() {
   const acts = h("div", { class: "acts", role: "group", "aria-label": "Move the design" });
   const again = cur === "map" && (s === "stopped" || s === "failed"); // the map page runs the round only after "Send changes"
   const word = cur === "tasks" && state.steps.tasks.rounds.length ? "Send back for fixes" : "Run Round";
+  const press = word === "Run Round" ? "Run" : "Send back"; // the button's word, as a sentence names it
   if (!busy) stopping = false;
   if (busy) acts.append(actBtn("stop", "stop", "Stop the round", "Stop", { disabled: stopping ? "" : null, onclick: async (e) => { // a redraw while it still runs must not hand back a Stop that works
       e.currentTarget.disabled = stopping = true;
@@ -258,20 +259,20 @@ function strip() {
       await refresh(true).catch(() => {}); } }));
   else if (!look) {
     if (i > 1) acts.append(actBtn("back", "back", `Back: reopen ${label(ORDER[i - 1])}`, "Back", { disabled: blocked ? "" : null, onclick: askBack }));
-    if (cur === "zones" || cur === "tasks" || !goodMap || again) acts.append(actBtn("run", "run", word, word === "Run Round" ? "Run" : "Send back", { onclick: async (e) => { e.currentTarget.disabled = true; await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
+    if (cur === "zones" || cur === "tasks" || !goodMap || again) acts.append(actBtn("run", "run", word, press, { onclick: async (e) => { e.currentTarget.disabled = true; await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
     if (working && goodMap) acts.append(actBtn("accept", "accept", ...Array(2).fill({ zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur]), { class: "act go", disabled: blocked ? "" : null, onclick: async (e) => { e.currentTarget.disabled = true; await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
   }
   // The list of changes of the round on the screen, a map round or a zones round; a round without a list has no toggle.
   const on = onScreen(), points = on?.round.report?.points || [], n = on?.round.round, lead = (on?.round.report?.summary || "").trim();
   if (points.length && open.changes && on.latest) markRead(on.step, n);
   const views = h("div", { class: "views", role: "group", "aria-label": "Open and close" },
-    tog("log-box", "log", open.log, () => show("log", !open.log), { title: "The log: everything that ran, with its time" }, h("span", { class: "cap", text: "Log" }), h("span", { id: "status" })),
+    tog("log-box", "log", open.log, () => show("log", !open.log), { title: "The log: what happened, and when" }, h("span", { class: "cap", text: "Log" }), h("span", { id: "status" })),
     points.length ? tog("changes-box", "changes", open.changes, () => show("changes", !open.changes), { class: `tog${!on.latest || isRead(on.step, n) ? "" : " unread"}`, title: `Round ${n}: what changed`, text: "Changes" }) : null,
     cur !== "mode" ? glimpseBtn() : null, // no round can have run on the mode step
-    tog("sessions-box", "sessions", open.sessions, () => show("sessions", !open.sessions), { title: "The agents' sessions, and the command to open each in a terminal", text: "Sessions" }),
+    tog("sessions-box", "sessions", open.sessions, () => show("sessions", !open.sessions), { title: "Each agent's session, and the command that opens it in a terminal", text: "Sessions" }),
     tog("help", "help-box", helpOpen, () => help(!helpOpen), { title: "The map, explained", text: "Help" }));
   const says = (busy && status.live_line) || "";
-  const row = h("div", { class: "row" }, h("a", { id: "home", href: "/app/", title: "Home: the opening page, with the folders opened lately" }, h("img", { class: "logo", src: "logo.svg", alt: "Design Companion" })), h("b", { text: state.title, title: state.title }),
+  const row = h("div", { class: "row" }, h("a", { id: "home", href: "/app/", title: "Home: the opening page" }, h("img", { class: "logo", src: "logo.svg", alt: "Design Companion" })), h("b", { text: state.title, title: state.title }),
     h("nav", { class: "steps", "aria-label": "Steps" }, ["idea", ...ORDER].map(step)), acts, h("span", { id: "live", class: "muted", text: says, title: says }), views);
   // A round that was brought back carries the list of the round it came from: the heading says so.
   const from = on?.round.restored_from?.round;
@@ -283,19 +284,32 @@ function strip() {
       h("ul", {}, points.map((p) => h("li", {}, h("b", { text: p.text }), p.sub?.length ? h("ul", {}, p.sub.map((t) => h("li", { text: t }))) : null)))) : null,
     h("div", { class: "pops" }, col("log"),
       col("sessions", h("h4", { class: "cap", text: "Sessions" }), ["zones", "map", "tasks"].map((k) => { const v = state.steps[k];
-        return h("div", {}, h("b", { text: `${k} (${v.status})` }), // the command names the session, so the id is not written twice
-          v.reattach_command ? [h("code", { class: "reattach", text: v.reattach_command }), copyBtn(v.reattach_command)] : v.session_id ? h("code", { text: v.session_id }) : h("span", { class: "muted", text: "no session yet" })); }))));
+        return h("div", {}, h("b", { text: `${label(k)}: ${{ not_started: "not started", open: "open", accepted: "accepted" }[v.status] || v.status}` }), // the command names the session, so the id is not written twice
+          v.reattach_command ? [h("code", { class: "reattach", text: v.reattach_command }), copyBtn(v.reattach_command)] : v.session_id ? h("code", { text: v.session_id }) : h("span", { class: "muted", text: "No session yet." })); }))));
   el.dataset.state = s;
   const at = Object.keys(open).map((k) => [k, $(k)?.scrollTop]); // where he had scrolled each panel
   el.replaceChildren(row, drawer);
   // What must be seen without opening anything: a band under the row.
-  if (s === "failed") el.append(h("div", { id: "failed", class: "band", role: "status" }, h("b", { class: "bad", text: "The round failed" }), h("ul", { id: "faults" }, status.faults.map((f) => h("li", { text: f }))),
-    h("span", { id: "why-off", class: "muted", text: `Nothing can be changed until the round runs again. ${look ? `Return to ${label(cur)} and press ${word}.` : `Only ${word} works.`}` })));
-  if (look) el.append(h("div", { id: "looking", class: "band" }, h("span", { text: `You are looking at ${label(look)}, a step already passed. Nothing can be changed here.` }),
+  if (s === "failed") el.append(failedBand(status.faults, look ? `Return to ${label(cur)} and press ${press}.` : `Press ${press} to try again.`));
+  if (look) el.append(h("div", { id: "looking", class: "band" }, h("span", { text: `You are looking at ${label(look)}, a step you passed. To read only.` }),
     h("button", { id: "look-back", class: "go", "data-step": cur, text: `Return to ${label(cur)}`, onclick: see })));
   drawLog();
   for (const [k, top] of at) if (top && $(k)) $(k).scrollTop = top;
   el.hidden = false;
+}
+
+// A failed round: one plain sentence and what to do, then the check's own lines, seen without a click (A13). The lines are
+// written for the agent, which gets them when the round runs again, so they are set quieter and their heading says whose
+// they are. A broken limits file is the one problem that is his to fix: the sentence says so.
+const LIMITS_LINE = /^the limits file /;
+function failedBand(faults, next) {
+  const his = faults.some((f) => LIMITS_LINE.test(f)), n = faults.length;
+  const says = his ? "The limits file cannot be used, so the round was not checked. Fix the file first."
+    : n ? `The agent left ${n} problem${n === 1 ? "" : "s"} in its answer.` : "The agent's answer could not be used.";
+  return h("div", { id: "failed", class: "band", role: "status" }, h("b", { class: "bad", text: "The round failed" }),
+    h("span", { id: "failed-says", text: says }), h("span", { id: "why-off", class: "muted", text: `${next} Nothing else works until then.` }),
+    n ? h("div", { id: "fault-box" }, h("span", { class: "cap", text: his ? "What is wrong in the file" : "As the agent gets " + (n === 1 ? "it" : "them") }),
+      h("ul", { id: "faults" }, faults.map((f) => h("li", { text: f })))) : null);
 }
 
 // The log: newest line first with its time. Its toggle says, in a few whole words, what the design is doing now.
@@ -312,7 +326,7 @@ function drawStatus() {
   const n = mine.findLast(s === "running" ? fresh : (l) => /round \d+/.test(l.text))?.text.match(/round (\d+)/)[1];
   const text = s === "idle" ? (last ? `${said(last).replace(/^(Zones|Map|Task breakdown) round/, "Round")} ${clock(last.at).slice(0, 5)}` : state.step === "done" ? "Done" : "No round yet")
     : n ? `Round ${n} ${s}` : { running: "Running", failed: "The round failed", stopped: "Stopped" }[s];
-  if (el.dataset.k !== text) { el.dataset.k = text; el.title = s === "stopped" ? `${text}. Run Round to continue.` : text; el.replaceChildren(text, ...(s === "running" ? [" ", h("span", { id: "elapsed" })] : [])); }
+  if (el.dataset.k !== text) { el.dataset.k = text; el.title = s === "stopped" ? `${text}. Press Run to continue.` : text; el.replaceChildren(text, ...(s === "running" ? [" ", h("span", { id: "elapsed" })] : [])); }
   if ($("elapsed")) $("elapsed").textContent = elapsed(status);
 }
 function drawLog() {
@@ -352,14 +366,14 @@ async function goodZones() {
 // A finished run stops at its "arrived" line. `done` is true when it did arrive.
 function runOf() {
   const t = logLines.filter((l) => l.step === "tasks"), i = t.map((l) => /round \d+ (started|run again)$/.test(l.text)).lastIndexOf(true);
-  const run = i < 0 ? [] : t.slice(i), end = run.findIndex((l) => / arrived$| shown as failed$/.test(l.text));
+  const run = i < 0 ? [] : t.slice(i), end = run.findIndex((l) => / arrived$| shown as failed$| failed$/.test(l.text));
   return { lines: end < 0 ? run : run.slice(0, end + 1), done: end >= 0 };
 }
 // One event a line. The screen already says "Task breakdown", so a line does not; an item that went back is set in under its count.
 function runList(lines, live) {
   const row = (l, i) => h("div", { class: [live && i === lines.length - 1 ? "cur" : "", /^To fix: /.test(l.text) ? "item" : ""].join(" ").trim() || null, ...(live && i === lines.length - 1 ? { "aria-current": "true" } : {}) },
     h("span", { class: "muted", text: `${clock(l.at)}  ` }), l.text.replace(/^Task breakdown round/, "Round").replace(/^To fix: /, "to fix: "));
-  return h("div", { class: "run-lines" }, lines.length ? lines.map(row) : h("span", { class: "muted", text: "Starting..." }));
+  return h("div", { class: "run-lines" }, lines.length ? lines.map(row) : h("span", { class: "muted", text: "Starting…" }));
 }
 // The "now" box fills from the polling, without drawing the rest of the screen again.
 function drawNow() {
@@ -376,7 +390,7 @@ const KEEP = 20000; // lines kept on the page: a long round must not freeze it
 let glOpen = false, gl = { start: null, n: 0, blocks: [], lines: 0, cut: false }; // blocks: { kind, pre, lines, el, open }; lines: how many the page holds
 try { glOpen = localStorage["dc-glimpse"] === "1"; } catch {}
 function glimpseBtn() {
-  return h("button", { id: "glimpse-btn", class: "tog", "aria-expanded": String(glOpen), "aria-controls": "glimpse", text: "Terminal", title: "What the agent says and does, line by line, to read only", onclick: (e) => {
+  return h("button", { id: "glimpse-btn", class: "tog", "aria-expanded": String(glOpen), "aria-controls": "glimpse", text: "Terminal", title: "What the agent says and does, line by line", onclick: (e) => {
     glOpen = !glOpen;
     try { localStorage["dc-glimpse"] = glOpen ? "1" : ""; } catch {}
     e.currentTarget.setAttribute("aria-expanded", String(glOpen));
@@ -450,7 +464,7 @@ function glHead(box) {
     glHead(box);
   } })));
   $("glimpse-all").textContent = glAll ? "Fold all" : "Unfold all";
-  $("glimpse-note").textContent = gl.cut ? `Earlier lines are not shown here; the whole round is in ${project}/.design-companion/${design}/stream.log` : gl.blocks.length ? "" : "No round has run yet.";
+  $("glimpse-note").textContent = gl.cut ? `The first lines are not shown. The whole round is in ${project}/.design-companion/${design}/stream.log` : gl.blocks.length ? "" : "No round has run yet.";
 }
 async function glimpse() {
   const box = $("glimpse"), at = gl.n, was = box.hidden;
@@ -486,11 +500,11 @@ function mode() {
   const card = (cls, title, who, says, button, tag) => h("div", { class: `panel choice ${cls}` }, h("h3", { text: title }), h("p", { class: "cap", text: who }), h("p", { text: says }), h("div", { class: "line" }, button, tag));
   return h("div", { class: "mode stack" }, h("h2", { text: "Who does the work?" }), h("p", { class: "idea", text: state.feature }),
     h("div", { class: "choices" },
-      card("", "Basic", "Claude Code agents", "One agent per step, each a Claude Code session this site starts on this machine. You can open any of them yourself and talk to it.",
+      card("", "Basic", "Claude Code agents", "One agent per step. Each is a Claude Code session on this machine: you can open it and talk to it.",
         h("button", { id: "basic", class: "go", text: "Use Basic", onclick: () => act("PUT", `${D}/mode`, { mode: "basic" }) })),
-      card("off", "Advanced", "Dragonpit quorums", "A quorum of agents debates every round and its seats check each other.",
-        h("button", { id: "advanced", disabled: "", text: "Use Advanced" }), h("span", { class: "muted", text: "not available yet" }))),
-    h("p", { class: "muted", text: "The mode is picked once for the whole design." }));
+      card("off", "Advanced", "Dragonpit quorums", "Several agents debate every round and check each other.",
+        h("button", { id: "advanced", disabled: "", text: "Use Advanced" }), h("span", { class: "muted", text: "Not available yet" }))),
+    h("p", { class: "muted", text: "You pick once, for the whole design." }));
 }
 
 // The zones screen and its map (an iframe of the map page) point at each other: the planet in view lights its row, where the
@@ -508,7 +522,7 @@ const toPlanet = (id) => $("zmap")?.contentWindow?.postMessage({ dc: "focus", id
 function zSee(n) { zAt = n; strip(); render(); }
 function askRestore() {
   const old = zShown().round, last = zoneRounds.at(-1).round, next = Math.max(...state.steps.zones.rounds) + 1;
-  question({ title: `Bring round ${old} back?`, text: `The zones of round ${old} become a new latest round, round ${next}, and the next Run Round starts from them. Edits and comments on round ${last} that were not sent are dropped. Round ${last} stays in the strip.`, no: `Stay on round ${last}`, yes: "Bring it back" },
+  question({ title: `Bring round ${old} back?`, text: `Round ${old}'s zones become round ${next}, the new latest. Your unsent edits on round ${last} are dropped; round ${last} itself stays.`, no: `Stay on round ${last}`, yes: "Bring it back" },
     async () => { // refused (a round started meanwhile): call says why on a toast, and he stays on the older round he was reading
       const done = await call("POST", `${D}/steps/zones/rounds/${old}/restore`, { note: "" }).then(() => true, () => false);
       if (done) { zAt = null; typed = {}; }
@@ -527,9 +541,9 @@ async function zones() {
     last ? h("nav", { id: "zrounds", "aria-label": "Rounds" }, h("span", { class: "cap", text: "Rounds" }), zoneRounds.map((r) =>
       h(r === on ? "span" : "button", { class: `stop${r === on ? " view" : ""}`, "data-round": r.round, "aria-current": r === on ? "true" : null, "aria-label": `Round ${r.round}, as it arrived${r === last ? ", the latest" : ""}`, // the round on the screen is not a button
         title: r === on ? null : r === last ? "Back to the latest round" : `Look at round ${r.round}, as it arrived`, onclick: r === on ? null : () => zSee(r === last ? null : r.round) }, h("b", { text: r.round }), r === last ? h("small", { text: "latest" }) : null))) : null,
-    old ? h("div", { id: "zold", role: "status" }, h("span", { text: `Round ${on.round} as it arrived` }), h("span", { class: "muted", text: look ? "To read only." : `To read only. Run and Accept act on the latest round, round ${n}.` }),
+    old ? h("div", { id: "zold", role: "status" }, h("span", { text: `Round ${on.round} as it arrived` }), h("span", { class: "muted", text: look ? "To read only." : `To read only. Run and Accept work on round ${n}, the latest.` }),
       h("button", { id: "zlatest", text: "Back to the latest", onclick: () => zSee(null) }),
-      look ? null : h("button", { id: "zrestore", class: "go", text: "Bring it back", disabled: off ? "" : null, title: off ? `Not while a round ${status.state === "failed" ? "has failed: run it again first" : "runs"}` : `Make round ${on.round} the latest again`, onclick: askRestore })) : null);
+      look ? null : h("button", { id: "zrestore", class: "go", text: "Bring it back", disabled: off ? "" : null, title: off ? (status.state === "failed" ? "The last round failed. Press Run first." : "Not while a round runs.") : `Make round ${on.round} the latest again`, onclick: askRestore })) : null);
   // A round with no list of changes (the first) says its few words here; a later one says them in Changes.
   const says = (on?.report?.summary || "").trim();
   if (says && !on.report.points?.length) side.append(h("p", { id: "zsays", class: "idea", text: says }));
@@ -541,11 +555,11 @@ async function zones() {
   if (saved.restored_from) ch.restored_from = saved.restored_from;
   const save = () => (saving = call("PUT", `${D}/steps/zones/changes`, ch).catch(() => {}));
   const zc = (id) => { let z = ch.zones.find((x) => x.id === id); if (!z) ch.zones.push((z = { id })); return z; };
-  const body = h("tbody"), none = h("p", { id: "no-zones", class: "muted", text: "No zones yet. Run Round asks the agents to propose them; you can add your own first." });
+  const body = h("tbody"), none = h("p", { id: "no-zones", class: "muted", text: "No zones yet. Press Run and the agent proposes them. You can add your own first." });
   const draw = () => {
     body.replaceChildren();
     const row = (id, title, summary, isNew) => {
-      const tr = h("tr", { "data-zone": id, class: isNew ? "new" : null, title: isNew ? "Yours, not sent yet: it is on the map after the next round" : "Show it on the map",
+      const tr = h("tr", { "data-zone": id, class: isNew ? "new" : null, title: isNew ? "Yours, not sent yet. It shows on the map after the next round." : "Show it on the map",
           onclick: isNew ? null : (e) => e.target.closest("button, input") || toPlanet(id) }, h("td", { class: "t", text: title }), h("td", { class: "s", text: summary }),
         ro ? null : h("td", { class: "act" },
           h("button", { class: "edit", text: "Edit", onclick: () => edit(tr, id, title, summary, isNew) }), " ",
@@ -589,7 +603,7 @@ async function zones() {
   const addBox = h("div", { id: "add-box", class: "panel", hidden: mine.adding ? null : "", onkeydown: (e) => e.key === "Enter" && e.target.tagName === "INPUT" && add.click() }, h("h3", { text: "A new zone" }),
     h("div", { class: "line" }, field("Name", nt), field("What it covers", ns), add, h("button", { id: "add-close", text: "Close", onclick: () => { addBox.hidden = true; foot.hidden = mine.adding = false; addZone.focus(); } })));
   const addZone = h("button", { id: "add-zone", text: "+ Add zone", onclick: () => { addBox.hidden = false; foot.hidden = mine.adding = true; nt.focus(); } }), foot = h("div", { class: "foot", hidden: mine.adding ? "" : null }, addZone);
-  const comment = h("textarea", { id: "comments", placeholder: "What is missing, what is wrong, what to split or to join", oninput: () => (mine.comment = comment.value), onchange: () => { ch.comment = comment.value; save(); } });
+  const comment = h("textarea", { id: "comments", placeholder: "What is missing, what is wrong, what to split or join", oninput: () => (mine.comment = comment.value), onchange: () => { ch.comment = comment.value; save(); } });
   comment.value = ch.comment;
   draw();
   side.append(h("div", { class: "panel table" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Name" }), h("th", { text: "Description" }), ro ? null : h("th"))), body), none, ro ? null : foot));
@@ -597,7 +611,7 @@ async function zones() {
   // The same zones on the map, to look at only: the round as it arrived. What is edited here shows there after the next round.
   box.append(side, h("div", { class: "panel zmap" }, on
     ? [h("iframe", { id: "zmap", title: "The zones on the map", src: `/map/?project=${enc(project)}&design=${enc(design)}&step=zones&round=${on.round}` }), h("p", { class: "under" }, h("span", { class: "cap", text: `Round ${on.round}, as it arrived` }), ro ? null : "Your edits show here after the next round.")]
-    : h("div", { id: "zmap-none" }, h("i", { class: "orbits" }), h("h3", { text: "No zones yet" }), h("p", { class: "muted", text: "After the first round the zones appear here, as planets around the feature." }))));
+    : h("div", { id: "zmap-none" }, h("i", { class: "orbits" }), h("h3", { text: "No zones yet" }), h("p", { class: "muted", text: "After the first round the zones show here, as planets." }))));
   if (!look) lock(box);
   box.prepend(head); // after the lock: the strip only reads, so it works while a round runs and after a failed one
   box.classList.toggle("old", old);
@@ -623,9 +637,9 @@ async function tasks() {
   const save = () => (saving = call("PUT", `${D}/steps/tasks/changes`, ch).catch(() => {}));
   if (mine.comment != null && mine.comment !== (saved.comment || "")) save();
   const radio = (v, label) => h("label", {}, h("input", { type: "radio", name: "layout", value: v, ...(ch.layout === v ? { checked: "" } : {}), onchange: () => { ch.layout = v; save(); } }), ` ${label}  `);
-  const comment = h("textarea", { id: "comments", placeholder: "Comments for the agents", oninput: () => (mine.comment = comment.value), onchange: () => { ch.comment = comment.value; save(); } });
+  const comment = h("textarea", { id: "comments", placeholder: "What to change in the plan: the order, a task to split, a task that is missing", oninput: () => (mine.comment = comment.value), onchange: () => { ch.comment = comment.value; save(); } });
   comment.value = ch.comment;
-  box.append(h("div", {}, radio("waves", "Wave system"), radio("flat", "Flat list")), comment);
+  box.append(h("div", {}, radio("waves", "Wave system"), radio("flat", "Flat list")), field("Comments for the agents", comment));
   if (state.steps.tasks.has_result) box.append(resultLink("tasks", "Task breakdown result"));
   return lock(box);
 }
@@ -654,8 +668,8 @@ function verdict(n, v, names = {}, round = {}) {
   const box = h("div", { id: "verdict", class: "stack" }, h("h3", { text: `Round ${n}: the plan and the reviewer's verdict` }),
     h("p", { id: "v-plan" }, facts.map((t) => h("span", { class: "fact", text: t })),
       h("a", { id: "plan-link", href: `/result-pages/${enc(design)}/tasks.html?project=${enc(project)}&round=latest`, target: "_blank", text: "Read the whole plan" })));
-  if (round.tasks && !round.coverage) box.append(h("p", { id: "v-old", class: "muted", text: "This round was made by an earlier version. Run the round again to get the wave system's plan." }));
-  if (!v) return box.append(h("p", { id: "no-review", class: "bad", text: "The review of this round is missing." })), box;
+  if (round.tasks && !round.coverage) box.append(h("p", { id: "v-old", class: "muted", text: "An earlier version made this round. Send it back to get the wave system's plan." }));
+  if (!v) return box.append(h("p", { id: "no-review", class: "bad", text: "This plan has no review: the reviewer's verdict could not be used. Send it back to get one." })), box;
   const good = v.verdict === "good";
   // only what is not whole: found less than full, or less than the plan claims (an earlier version listed every decision)
   const open = (v.decisions || []).filter((x) => x.found !== "full" || x.claimed !== x.found);
@@ -671,9 +685,9 @@ function verdict(n, v, names = {}, round = {}) {
   box.append(...[
     h("p", { id: "v-summary" }, h("b", { class: `chip ${good ? "full" : "none"}`, text: good ? "Good" : "Fix" }), " ", v.summary || ""),
     table("v-decisions", ["Decision", "Covered", "Against the plan", "What is missing"], open.map(decRow)),
-    table("v-faults", ["Where in the plan", "Fault", "Fix"], (v.plan_faults || []).map((f) => h("tr", {}, h("td", { class: "v-name", text: f.where }), h("td", { text: f.fault }), h("td", { text: f.fix })))),
-    (v.fixed || []).length ? h("div", { id: "v-fixed" }, h("b", { text: "Fixed on the way" }), h("ul", {}, v.fixed.map((t) => h("li", { text: t })))) : null,
-    h("p", { id: "v-passes", class: "muted", text: v.passes ? `Fixes went back by themselves ${v.passes} time${v.passes > 1 ? "s" : ""}.` : "No fixes went back by themselves." })].filter(Boolean));
+    table("v-faults", ["Where in the plan", "Problem", "Fix"], (v.plan_faults || []).map((f) => h("tr", {}, h("td", { class: "v-name", text: f.where }), h("td", { text: f.fault }), h("td", { text: f.fix })))),
+    (v.fixed || []).length ? h("div", { id: "v-fixed" }, h("b", { text: "Already fixed" }), h("ul", {}, v.fixed.map((t) => h("li", { text: t })))) : null,
+    h("p", { id: "v-passes", class: "muted", text: v.passes ? `The builder already fixed this plan ${v.passes === 1 ? "once" : `${v.passes} times`} before you saw it.` : "The reviewer read this plan once." })].filter(Boolean));
   return box;
 }
 // ---------- done, and the results ----------
@@ -696,7 +710,8 @@ function resultShown(e) {
   try { doc = f.contentDocument; } catch {}
   if (!doc || doc.contentType === "text/html" || f.getAttribute("src") === "about:blank") return;
   try { why = String(JSON.parse((doc.querySelector("pre") || doc.body).textContent).error || ""); } catch {}
-  f.replaceWith(h("p", { id: "result-none", role: "alert" }, h("b", { text: "This page could not be shown." }), why ? h("span", { class: "muted", text: ` The server says: ${why}.` }) : null));
+  if (!/ [a-z]/.test(why)) why = ""; // a bare code of the server ("Not Found") says nothing to him
+  f.replaceWith(h("p", { id: "result-none", role: "alert" }, h("b", { text: "This page could not be shown." }), why ? h("span", { class: "muted", text: ` ${why}` }) : null));
 }
 // "Read the whole plan" on the task breakdown screen opens here too; with Ctrl or Cmd it still opens in a tab of its own.
 document.addEventListener("click", (e) => { if (e.target.closest?.("#plan-link") && !(e.metaKey || e.ctrlKey || e.shiftKey || e.button)) { e.preventDefault(); location.hash = "result=plan"; } });
@@ -706,7 +721,7 @@ async function resultView(k) {
   const url = k === "plan" ? `/result-pages/${enc(design)}/tasks.html?project=${enc(project)}&round=latest` : (await call("GET", `${D}/steps/${k}/result`)).url;
   return h("div", { id: "result-view", "data-k": key },
     h("header", {}, h("button", { id: "result-back", text: `‹  Back to ${label(look || state.step)}`, onclick: () => { leave(); strip(); render(); } }), h("h2", { text: RESULTS[k] }),
-      h("a", { id: "result-alone", href: url, target: "_blank", title: "The same page, without this site around it", text: "Open in its own tab" })),
+      h("a", { id: "result-alone", href: url, target: "_blank", title: "The same page, alone in a tab", text: "Open in its own tab" })),
     h("iframe", { id: "result", src: url, title: RESULTS[k], onload: resultShown }));
 }
 function resultLink(step, label) { return h("div", {}, h("a", { class: "result", "data-step": step, href: `#result=${step}`, text: label })); }
@@ -732,7 +747,7 @@ function handoverBox(ho) {
   return h("div", { id: "handover", "data-state": ho.state },
     h("b", { text: "The wave system" }), h("span", { id: "handover-said", class: ho.state === "taken" ? "bad" : null, text: ho.said }),
     ho.state === "free" ? h("button", { id: "handover-btn", class: "primary", text: "Hand over to the wave system", onclick: go })
-      : ho.state === "done" ? cmd("To run it, type in the project: ", ho.run) : cmd("To copy it by hand once the folder is free: ", ho.by_hand));
+      : ho.state === "done" ? cmd("To run it, type in the project: ", ho.run) : cmd("Once that folder is free, copy it by hand: ", ho.by_hand));
 }
 async function done() {
   const ho = await call("GET", `${D}/handover`).catch(() => null);
@@ -742,21 +757,21 @@ async function done() {
   const when = (k) => { const at = Date.parse(logLines.findLast((l) => l.step === k && / accepted$/.test(l.text))?.at); return isNaN(at) ? null : new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
   const count = (id, n, word, under) => h("div", { id }, h("b", { text: n }), h("span", { text: word }), under ? h("small", { text: under }) : null);
   const card = (k, name, says, file) => h(state.steps[k].has_result ? "a" : "div", { class: `result ${k}`, "data-step": k, href: state.steps[k].has_result ? `#result=${k}` : null },
-    h("i", { class: "pic", "aria-hidden": "true" }), h("b", { text: name }), h("span", { class: "says", text: state.steps[k].has_result ? says : "Its page was not written." }), h("code", { text: file }),
+    h("i", { class: "pic", "aria-hidden": "true" }), h("b", { text: name }), h("span", { class: "says", text: state.steps[k].has_result ? says : "This page was not written. Go back and accept the step again." }), h("code", { text: file }),
     state.steps[k].has_result ? h("span", { class: "open", text: "Open" }) : null);
   return h("div", { class: "done" },
     h("div", { class: "hero" }, h("img", { class: "logo", src: "logo.svg", alt: "" }), h("p", { class: "cap", text: "The design is done" }), h("h1", { id: "done-title", text: state.title }),
-      h("p", { class: "tag", text: "Every step was accepted. Here is what the design holds, and its two results." })),
+      h("p", { class: "tag", text: "Every step is accepted. Below: what the design holds, and its two results." })),
     h("div", { id: "counts" }, count("n-zones", zs.length, zs.length === 1 ? "zone" : "zones"),
       count("n-decisions", ds.length, ds.length === 1 ? "decision" : "decisions", ds.length ? (ok === ds.length ? "all approved" : `${ok} approved`) : null),
       nt == null ? null : count("n-tasks", nt, nt === 1 ? "task" : "tasks"), nw ? count("n-waves", nw, nw === 1 ? "wave" : "waves") : null),
     h("ol", { id: "accepted", "aria-label": "The steps, as they were accepted" }, [["zones", "Zones"], ["map", "Design map"], ["tasks", "Task breakdown"]].map(([k, name]) =>
       h("li", { "data-step": k }, h("b", { text: name }), h("span", { text: when(k) ? `accepted ${when(k)}` : "accepted" })))),
     h("div", { id: "results" },
-      card("map", "Design map", `The map as it was accepted, to fly through and read: ${many(zs.length, "zone")}, ${many(ds.length, "decision")}.`, "design-map.html"),
-      card("tasks", "Task breakdown", nt == null ? "The plan to build it, each task with the decisions it covers." : `The plan to build it: ${many(nt, "task")}${nw ? ` in ${many(nw, "wave")}` : ""}, each with the decisions it covers.`, "task-breakdown.html")),
+      card("map", "Design map", `The map as you accepted it: ${many(zs.length, "zone")}, ${many(ds.length, "decision")}.`, "design-map.html"),
+      card("tasks", "Task breakdown", nt == null ? "The plan to build it." : `The plan to build it: ${many(nt, "task")}${nw ? ` in ${many(nw, "wave")}` : ""}.`, "task-breakdown.html")),
     handoverBox(ho),
-    h("p", { id: "kept", class: "muted" }, "Both are files in ", h("code", { text: `${project}/.design-companion/${design}/` }), ": they open from the folder too, without this site."));
+    h("p", { id: "kept", class: "muted" }, "Both are files in ", h("code", { text: `${project}/.design-companion/${design}/` }), "and open without this site too."));
 }
 
 // ---------- the loop ----------
@@ -766,7 +781,7 @@ async function render() {
   const kept = () => ($("map")?.dataset.at === state.step ? $("map") : null);
   let view;
   if (res) view = await resultView(res);
-  else if (cur === "map" && !goodMap) view = h("div", { id: "no-map", class: "box stack" }, h("h2", { text: "Design map" }), h("p", { class: "muted", text: "No map yet. Run Round starts the first round of the map: the code is analysed first, so it takes longer than the others." }));
+  else if (cur === "map" && !goodMap) view = h("div", { id: "no-map", class: "box stack" }, h("h2", { text: "Design map" }), h("p", { class: "muted", text: "No map yet. Press Run for the first round. It takes longer than the others: the agent reads the code first." }));
   else if (cur === "map") view = kept() || h("iframe", { id: "map", "data-at": state.step, src: `/map/?project=${enc(project)}&design=${enc(design)}` });
   else view = await { idea, mode, zones, tasks, done }[cur]();
   if (mine !== on()) return; // he may have gone to another step, or into a result, while this one loaded

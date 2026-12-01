@@ -18,36 +18,64 @@ It prints the address to open, for example `http://127.0.0.1:8765/app/`. It neve
 
 ## Run a design
 
-1. Open the printed address in a browser. Name the project's folder on this machine's disk (it does not have to be a git repository): press Pick and browse to it, or type its full path and press Open. Its designs are listed, each with the step it is on; click one to go on with it. The trash button at the end of a design's row deletes that design after a question (its folder is removed from the project, its Claude Code sessions are not; not while a round runs on it), and its name is then free for a new one. The folders opened lately are offered on this page the next time, in this browser, so coming back is one click.
-2. Under "Start a new design" give a name and the feature in a few lines. Press Start, then Use Basic.
-3. **Zones:** press Run Round. The zones come back as a table, and beside it as planets on the map (to look at only). In the table delete or edit zones, press "Add zone" to add your own, write a comment, run again if you want; what you changed shows on the map after the next round. Press Accept Zones.
-4. **Design map:** press Run Round for the first map (it reads the code first, so it is the longest). Then mark on the map and press "Send changes" for each next round. Press Accept map when it is good enough; open decisions may stay.
-5. **Task breakdown:** choose the wave system or a flat list and press Run Round. One agent writes the plan with the wave system's own method (waves, parts, tasks, the test tasks), reading the accepted map where that method reads a spec; a second agent reviews it. The page shows each step as it happens, one short line each. Then read the verdict: one word (Good or Fix), two sentences, and a row for each decision that is not fully covered and each fault of the plan. "Read the whole plan" opens the plan as the wave system shows it, with its progress and with the coverage of every decision of the map. "Send back for fixes" with a comment, or Accept.
-6. **Done:** the page says the design is done and what it holds: its zones, its decisions and how many are approved, its tasks and waves, and when each step was accepted. Under them are the two results, the design map and the task breakdown, as two cards. A result opens inside the site, under the top bar, with a button back to Done; the browser's Back works too, and the address of an open result can be kept as a bookmark. Both results are also files in the design's folder (see below), which open from the folder without the site. "Read the whole plan" on the task breakdown screen opens inside the site the same way. Under the two results one row hands the plan over to the wave system: it says what the button does, and after the click where the plan lives and what to type (see "Run the plan with the wave system").
+1. **Open the project.** Open the printed address. Press Pick and browse to the project's folder, or type its full path and press Open. The folder does not have to be a git repository. Folders you opened lately are offered again, one click each.
+2. **Start a design.** Under "Start a new design" give a name and the feature in a few lines. Press Start, then Use Basic. A design you already have is in the list above, with the step it is on: click it to go on.
+3. **Zones.** Press Run. The zones come back as a table, and as planets on the map beside it (to look at only).
+   - Edit or delete a zone, press "Add zone" for your own, write a comment, and run again if you want. Your edits show on the map after the next round.
+   - The rounds are numbered above the table. Click an older one to read it; "Bring it back" makes it the latest again.
+   - Press Accept Zones.
+4. **Design map.** Press Run for the first map. It reads the code first, so it is the longest round. Then mark on the map and press "Send changes" for each next round. Press Accept map when it is good enough; open decisions may stay.
+5. **Task breakdown.** Choose the wave system or a flat list and press Run. One agent writes the plan (waves, parts, tasks, test tasks) from the accepted map. A second agent reviews it. The page shows each step as it happens, one short line each.
+   - Then read the verdict: one word (Good or Fix), two sentences, and a row for each decision that is not fully covered and each problem in the plan.
+   - "Read the whole plan" opens the plan as the wave system shows it.
+   - Write a comment and press "Send back", or press Accept.
+6. **Done.** The page counts what the design holds (zones, decisions, tasks, waves) and says when each step was accepted.
+   - Two cards open the two results inside the site: the design map and the task breakdown. A button leads back to Done.
+   - Both results are also files in the design's folder (see below). They open without the site.
+   - One row under them hands the plan over to the wave system (next section).
+
+To delete a design, press the trash button at the end of its row on the opening page. It asks first. The design's folder is removed from the project; its Claude Code sessions are not. It does not work while a round runs on that design.
 
 ### Run the plan with the wave system
 
 Accept writes the plan as the wave system's own files (`plan/plan.json`, `progress/status.json`, `progress/ledger.jsonl`) inside the design's folder, under `.devflow-visual/`. Nothing is written into the project itself until you say so.
 
-On the Done screen press **Hand over to the wave system**. It copies those files into `<project>/.devflow-visual/`, exactly what the wave system's own planning leaves there. Then open Claude Code in the project and type:
+On the Done screen press **Hand over to the wave system**. It copies those files into `<project>/.devflow-visual/`, where the wave system looks for a plan. Then open Claude Code in the project and type:
 
 ```
 /devflow-visual-parallel-wave-executor
 ```
 
-It runs the first wave that is not done, one agent per part. `/devflow-visual-wave-executor` runs one task at a time instead; that is also how wave 0 and a flat list are run. While the plan is run, the task breakdown on the site shows the progress as it stands.
+It runs the first wave that is not done, one agent per part. `/devflow-visual-wave-executor` runs one task at a time instead; wave 0 and a flat list are run that way. While the plan runs, the task breakdown on the site shows its progress.
 
-The button never replaces anything. If the project's `.devflow-visual/` already holds a plan, a planning session of your own, or an earlier hand-over, it changes nothing, says what is there, and shows the command to copy by hand once that folder is out of the way:
+The button never replaces anything. The row has three states:
+
+- **The folder is free:** the button is there.
+- **Already handed over:** it says when, where the plan lives, and what to type.
+- **The folder is taken** (the project's `.devflow-visual/` already holds a plan or a planning session of your own): nothing is changed. It says what is there and shows the command to copy by hand once that folder is out of the way:
 
 ```
 cp -R .design-companion/<design name>/.devflow-visual .
 ```
 
-The top bar is one row. On the left: the logo (to the opening page, where the folders opened lately are one click away), the design's name and the steps (click one you already passed to look at it; nothing changes, also in the middle of a round, and a button brings you back). Then the actions that move the design, as small icon buttons whose full names show on hover: **Back** (an arrow; reopens the step before; the step you are on then starts again from the beginning), **Run Round** (a green play button, "Run") and **Accept** (gold); while a round runs, **Stop** stands in their place, with one line of what the agent is doing now beside it. On the right, the things you only open and close; each shows when it is open: the **Log** (its button says what the design is doing now, for example "Round 4 running 2:14"; open, it lists everything that ran, one line with its time), **Changes** (what the round on the screen changed, marked until you read it; a round you brought back says whose changes it shows), **Terminal** (a panel under the bar with the agent's session, whole: everything the agent says, every tool it uses with its full input, every result in full, like a terminal you only read. What the agent says is shown whole; a tool's input, a long result and the text given to the agent are folded to a line or a few, open on a click, and **Unfold all** opens everything; on a very long round the page shows the newest lines and names the file that holds all of it; after the round it keeps the last round until the next one starts), **Sessions** and **Help** (the map, explained; it opens over the page and Escape closes it). The Log, Changes and Sessions open as panels that float over the page, so the map keeps its size and its place: Changes on the left, where the map has no buttons of its own, and it stays open while you work until you close it (its button, its x, or Escape); the Log and Sessions drop under their buttons and close on a click anywhere else. Only the Terminal pushes the page down. A round that failed shows its faults under the bar.
+### The top bar
+
+One row, the same on every step.
+
+- **Left:** the logo (back to the opening page), the design's name, and the steps. Click a step you already passed to look at it. Nothing changes, and a button brings you back.
+- **Middle, the buttons that move the design:** **Back** (reopens the step before; the step you are on then starts again from the beginning), **Run** and **Accept**. While a round runs, **Stop** stands in their place, with one line of what the agent is doing now.
+- **Right, what you only open and close:**
+  - **Log**: its button says what the design is doing now, for example "Round 4 running 2:14". Open, it lists everything that ran, each line with its time.
+  - **Changes**: the agent's list of what the round on the screen changed. It is marked until you read it, and it stays open while you work.
+  - **Terminal**: the agent's session, whole, to read only. Long parts are folded to a line; click one to open it, or press "Unfold all".
+  - **Sessions**: the command that opens each agent's session in a terminal.
+  - **Help**: the map, explained. Escape closes it.
+
+A round that failed says so in a band under the bar, with what to do: press Run to try again. The exact problems are one click away. Until then nothing else works.
 
 The address in the browser holds the project's folder and the design's name (`/app/?project=<folder>&design=<name>`), so it can be kept as a bookmark or opened from another machine.
 
-The site keeps nothing in memory. Close the browser or stop the server at any time; open the same address again and the design is where it was. A round that was cut off by a server stop is picked up when the server starts again.
+Close the browser or stop the server at any time. Open the same address again and the design is where it was. A round that a server stop cut off is picked up when the server starts again.
 
 ## Where a design's files are
 
@@ -64,15 +92,20 @@ Everything is in the project, under `.design-companion/<design name>/`:
 | `scratch/` | small programs an agent wrote for itself |
 | `design-map.html` | the accepted map as one page, with its full JSON inside. Opens from disk, no server needed |
 | `task-breakdown.html` | the accepted task breakdown as one page, drawn as the wave system draws a plan: the tasks, the progress, the coverage of the map, the ledger. Opens from disk, no server needed |
-| `.devflow-visual/` | the accepted plan as the wave system's own files: `plan/plan.json`, `progress/status.json`, `progress/ledger.jsonl`, and `coverage.json` (which tasks build which decision). The button on the Done screen copies them into the project's own `.devflow-visual/` |
+| `.devflow-visual/` | the accepted plan as the wave system's own files: `plan/plan.json`, `progress/status.json`, `progress/ledger.jsonl`, and `coverage.json` (which tasks build which decision). The button on the Done screen copies the plan's files into the project's own `.devflow-visual/` |
 
 ## The limits on what agents write
 
-How long an agent's texts may be (a decision's statement, its Why, a zone's name, the list of a round's changes and the rest) is set in one file of this repository, `skills/limits.json`; `skills/LIMITS.md` says what each number is. Change a number and save: it holds from the next check of a round, with no restart. There is no settings page for it.
+One file, `skills/limits.json`, holds every limit on how long an agent's texts may be. Example: a decision's statement, a zone's name, a point in Changes. `skills/LIMITS.md` says what each number is.
+
+- Change a number and save. It holds from the next check of a round, with no restart.
+- Text an earlier round already held is not judged again.
+- If the file is broken, no round starts and the site says why.
+- There is no settings page for it.
 
 ## Reattach to a session
 
-Each agent is one Claude Code session (zones, map, and two for the task breakdown), and the command that opens it, with its id, stays under **Sessions** in the top bar. To talk to that session yourself, run the command in the project's folder:
+Each agent is one Claude Code session: one for the zones, one for the map, two for the task breakdown. **Sessions** in the top bar shows the command that opens each step's session; for the task breakdown it is the builder's. To talk to a session yourself, run its command in the project's folder:
 
 ```
 cd /path/of/the/project

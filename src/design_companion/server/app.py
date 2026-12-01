@@ -78,12 +78,12 @@ def create_app(**run_kw) -> FastAPI:
         """A far machine may name any absolute path that is a folder on this machine (one trusted owner, F13)."""
         p = Path(project)
         if not p.is_absolute():
-            raise HTTPException(400, f"the project folder must be an absolute path: {project}")
+            raise HTTPException(400, "Type the folder's full path, starting with /.")
         p = p.resolve()  # one key per real folder, so /a/../b and /b recover once
         if not p.exists():
-            raise HTTPException(404, f"that folder does not exist: {project}")
+            raise HTTPException(404, "That folder does not exist.")
         if not p.is_dir():
-            raise HTTPException(400, f"that is not a folder: {project}")
+            raise HTTPException(400, "That is a file, not a folder.")
         recover_once(p)
         return p
 
@@ -98,11 +98,11 @@ def create_app(**run_kw) -> FastAPI:
 
     def not_running(d: Design) -> None:
         if is_running(d):
-            raise HTTPException(409, "a round is running")
+            raise HTTPException(409, "A round is running. Stop it first, or wait for it.")
 
     def at_step(d: Design, step: str) -> None:
         if d.state()["step"] != step:
-            raise HTTPException(409, f"the design is in step {d.state()['step']}, not {step}")
+            raise HTTPException(409, "The design is on another step now. Reload the page.")
 
     def latest(d: Design, step: str) -> int:
         return max(rounds.step_rounds(d, step), default=0)
@@ -140,7 +140,7 @@ def create_app(**run_kw) -> FastAPI:
 
     def round_of(d: Design, step: str, n: int) -> Round:
         if n not in rounds.step_rounds(d, step):
-            raise HTTPException(404, f"{step} has no round {n}")
+            raise HTTPException(404, f"There is no round {n} in this step.")
         faults = d.read_faults(step, n)
         return Round(step=step, round=n, failed=bool(faults), faults=faults, content=d.read_round(step, n))
 
@@ -164,17 +164,17 @@ def create_app(**run_kw) -> FastAPI:
     def create_design(new: NewDesign, project: Path = Depends(folder)) -> DesignState:
         design_id = "-".join(new.name.lower().split())
         if design_id in list_designs(project):
-            raise HTTPException(409, f"a design named {design_id!r} already exists")
+            raise HTTPException(409, "A design with this name already exists. Give it another name.")
         try:
             return state_of(Design.create(project, design_id, new.name, new.feature))
         except StoreError as e:
-            raise HTTPException(422, str(e)) from None
+            raise HTTPException(422, "This name cannot be used. Use letters, digits and spaces, and start with a letter or a digit.") from None
 
     @app.delete("/api/designs/{design}")
     def delete_design(d: Design = Depends(design_of), project: Path = Depends(folder)) -> DesignList:
         with lock:  # with Run Round's claim: a round cannot start on a folder that is being removed
             if is_running(d):
-                raise HTTPException(409, "a round is running: stop it first")
+                raise HTTPException(409, "A round is running. Stop it first.")
             d.delete()
         return list_all(project)
 
@@ -226,10 +226,10 @@ def create_app(**run_kw) -> FastAPI:
         not_running(d)
         at_step(d, step)
         if d.state()["steps"][step]["status"] == "failed":  # the pages allow only Run Round here
-            raise HTTPException(409, "the last round failed: run the round again")
+            raise HTTPException(409, "The last round failed. Press Run first.")
         # a stale tab must not write old marks onto a newer round (last writer wins otherwise)
         if step != "tasks" and changes.get("round") != good(d, step):
-            raise HTTPException(409, "these changes are not on the latest round")
+            raise HTTPException(409, "A newer round has arrived. Reload the page, then make the change again.")
         d.save_changes(step, changes)
         return changes
 
@@ -269,7 +269,7 @@ def create_app(**run_kw) -> FastAPI:
                 results.write_page(d, step)
                 results.write_state(d, files)  # the plan as the wave system's own files, inside the design's folder only
             except UNREADABLE as e:
-                raise HTTPException(409, f"the result cannot be written, so the step stays open: {why(e)}") from None
+                raise HTTPException(409, f"The step was not accepted: its result page could not be written ({why(e)}).") from None
         rounds.accept(project_of(d), d.dir.name, step)
         return state_of(d)
 
@@ -281,13 +281,13 @@ def create_app(**run_kw) -> FastAPI:
     def post_handover(d: Design = Depends(design_of)) -> Handover:
         """The owner's own act, from the Done screen: nothing but this ever writes into the project's .devflow-visual."""
         if d.state()["step"] != "done":
-            raise HTTPException(409, "The task breakdown is not accepted yet: there is no plan to hand over.")
+            raise HTTPException(409, "There is no accepted plan to hand over yet.")
         try:
             with lock:  # two clicks cannot both copy
                 done = results.hand_over(d)
         except results.Refused as e:
             raise HTTPException(409, str(e)) from None
-        d.log("tasks", f"The plan was handed over to the wave system: {done['where']}")
+        d.log("tasks", "The plan was handed over to the wave system")
         return Handover(**done)
 
     @app.post("/api/designs/{design}/steps/{step}/reopen")
@@ -307,9 +307,9 @@ def create_app(**run_kw) -> FastAPI:
             try:
                 return HTMLResponse(results.plan_page(d))
             except UNREADABLE as e:  # a round that cannot be read: say so plainly
-                raise HTTPException(409, f"the plan cannot be shown: {why(e)}") from None
+                raise HTTPException(409, f"The plan cannot be shown: {why(e)}.") from None
         if step == "zones" or not results.page_path(d, step).is_file():
-            raise HTTPException(404, f"no result page for {step}")
+            raise HTTPException(404, "This step has no result page yet.")
         if step == "tasks":  # the accepted plan, with the progress its executors have written since; the saved file if that fails
             try:
                 return HTMLResponse(results.plan_page(d, live=True))

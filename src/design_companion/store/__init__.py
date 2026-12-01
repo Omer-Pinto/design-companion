@@ -66,7 +66,7 @@ class Design:
             raise StoreError(f"not a simple design name: {design_id!r}")
         self.dir = Path(project) / DESIGN_DIR / design_id
         if not (self.dir / "state.json").is_file():
-            raise StoreError(f"no design {design_id!r} in {project}")
+            raise StoreError("This design does not exist any more. Go back to the opening page.")
 
     @classmethod
     def create(cls, project: Path, design_id: str, title: str, idea: str) -> "Design":
@@ -88,7 +88,7 @@ class Design:
     def delete(self) -> None:
         """Remove the design's folder and nothing else: it must be a real folder right inside the project's designs folder, never a link."""
         if self.dir.resolve() != self.dir.parent.resolve() / self.dir.name:
-            raise StoreError(f"no design {self.dir.name!r} in {self.dir.parents[1]}")
+            raise StoreError("This design does not exist any more. Go back to the opening page.")
         shutil.rmtree(self.dir)
 
     @property
@@ -140,7 +140,7 @@ class Design:
         try:
             return _read(self._step_dir(step) / f"round-{n:03d}.json")
         except FileNotFoundError:
-            raise StoreError(f"no round {n} in step {step}") from None
+            raise StoreError(f"There is no round {n} in this step.") from None
 
     def read_faults(self, step: str, n: int) -> list:
         try:
@@ -166,11 +166,11 @@ class Design:
         """Turn the current changes into the review of the latest round and empty them; returns that round."""
         n = max(self.rounds(step), default=0)
         if not n:
-            raise StoreError(f"step {step} has no round to answer")
+            raise StoreError("This step has no round yet.")
         changes = self._step_dir(step) / "changes.json"
         review = self._step_dir(step) / f"review-{n:03d}.json"
         if review.exists():
-            raise StoreError(f"round {n} of step {step} was already answered")
+            raise StoreError(f"Your changes on round {n} were already sent.")
         if changes.exists():
             os.replace(changes, review)  # one step: a crash cannot leave the marks to go out twice
         elif step == "tasks":

@@ -32,26 +32,33 @@ def test_running_view_stop_strip_back_and_nothing_outside_the_design_folder(site
 
     # ---- phase 1: zones, the running view ----
     page.click("#run")
-    page.wait_for_selector("#running #stop")
+    page.wait_for_selector("#stop")
     t1 = page.inner_text("#elapsed")
     page.wait_for_timeout(2000)
     t2 = page.inner_text("#elapsed")
-    assert t1.endswith(" s") and t2.endswith(" s") and int(t2[:-2]) > int(t1[:-2]), f"phase 1: the time does not count: {t1!r} then {t2!r}"
+    secs = lambda t: int(t.split(":")[0]) * 60 + int(t.split(":")[1])  # the time beside the status, as m:ss
+    assert secs(t2) > secs(t1), f"phase 1: the time does not count: {t1!r} then {t2!r}"
     wait_for(lambda: step_state(ddir, "zones")["session_id"], "phase 1: no session id in state.json", 60)
     sid = step_state(ddir, "zones")["session_id"]
+    # Sessions, a toggle of the bar, holds the command that opens the session; it names the session, so the id is not written twice
+    command = api(site, project, DESIGN, "/status")["reattach_command"]
+    assert command and command.endswith(f"claude --resume {sid}"), command
+    reattach = "#sessions > div:nth-of-type(1) code.reattach"  # the zones row
     try:  # the page should show it as soon as the worker names it (F12); a soft check, so that the rest of the run still tells its story
-        page.wait_for_selector("#running code.reattach", timeout=4000)
+        page.wait_for_selector(reattach, state="attached", timeout=4000)
     except PlaywrightTimeout:
-        soft.append("phase 1: the session id is known to the server but the running row does not show it (until the page is reloaded)")
+        soft.append("phase 1: the session id is known to the server but Sessions does not show it (until the page is reloaded)")
     page.reload()
-    page.wait_for_selector("#running code.reattach")
-    assert page.locator("#running code").first.inner_text() == sid, "phase 1: the page does not show the session id"
-    assert page.inner_text("#running code.reattach") == f"claude --resume {sid}"
-    assert api(site, project, DESIGN, "/status")["reattach_command"] == f"claude --resume {sid}"
+    page.wait_for_selector("#stop")
+    page.click("#sessions-box")
+    page.wait_for_selector(reattach)
+    assert page.inner_text(reattach) == command, "phase 1: Sessions does not show the command of the running session"
+    page.click("#sessions-box")
     page.wait_for_function("document.querySelector('#live') && document.querySelector('#live').textContent.trim().length > 0", timeout=120_000)
     # ---- phase 2: Stop, the stopped state, run again ----
     page.click("#stop")
-    page.wait_for_selector("#running:has-text('Stopped')", timeout=60_000)
+    page.wait_for_selector("#strip[data-state=stopped]", timeout=60_000)
+    assert page.locator("#stop").count() == 0 and page.inner_text("#status").strip()
     z = step_state(ddir, "zones")
     assert z["status"] == "stopped" and z["session_id"] == sid and not (ddir / "zones" / "round-001.json").exists(), f"phase 2: {z}"
     assert api(site, project, DESIGN, "/status")["state"] == "stopped" and page.is_enabled("#run")
@@ -69,7 +76,7 @@ def test_running_view_stop_strip_back_and_nothing_outside_the_design_folder(site
     page.wait_for_selector("#no-map")
     only_inside_design_folder(project, "accepting zones")
     page.click("#run")
-    page.wait_for_selector("#running #stop")
+    page.wait_for_selector("#stop")
     s = wait_not_running(site, project, DESIGN, MAP_WAIT)
     assert s["state"] == "idle" and s["latest_round"]["map"] == 1, f"phase 3: {s}"
     page.wait_for_selector("iframe#map", timeout=30_000)
@@ -106,10 +113,11 @@ def test_running_view_stop_strip_back_and_nothing_outside_the_design_folder(site
     st = state(ddir)
     assert st["step"] == "zones" and st["steps"]["zones"]["session_id"] == sid and st["steps"]["zones"]["accepted"] is False, f"phase 5: {st['steps']['zones']}"
     m = st["steps"]["map"]
-    assert m["session_id"] is None and m["status"] == "idle" and m["base_round"] == 2 and m["accepted"] is False, f"phase 5: {m}"
-    assert (ddir / "map" / "round-001.json").exists() and (ddir / "map" / "round-002.json").exists()  # old rounds stay on disk
+    assert m["session_id"] is None and m["status"] == "idle" and not m.get("base_round") and m["accepted"] is False, f"phase 5: {m}"
+    aside = ddir / "map" / "before-reopen-1"  # the old session's rounds are moved aside, never deleted: the step counts from 1 again
+    assert (aside / "round-001.json").exists() and (aside / "round-002.json").exists() and not (ddir / "map" / "round-001.json").exists()
     page.click("#run")  # a zones round on the reopened session, with nothing marked: the review is still a whole reply
-    page.wait_for_selector("#running #stop")
+    page.wait_for_selector("#stop")
     s = wait_not_running(site, project, DESIGN, ZONES_WAIT)
     assert s["state"] == "idle" and s["latest_round"]["zones"] == 2, f"phase 5: {s}"
     assert step_state(ddir, "zones")["session_id"] == sid, "phase 5: the zones session did not continue (new session id)"
@@ -118,13 +126,13 @@ def test_running_view_stop_strip_back_and_nothing_outside_the_design_folder(site
     page.wait_for_selector("#no-map")  # the map step starts empty
     assert api(site, project, DESIGN, "/state")["steps"]["map"]["rounds"] == []
     page.click("#run")
-    page.wait_for_selector("#running #stop")
+    page.wait_for_selector("#stop")
     s = wait_not_running(site, project, DESIGN, MAP_WAIT)
     assert s["state"] == "idle" and s["latest_round"]["map"] >= 1, f"phase 5: {s}"
     map_sid2 = step_state(ddir, "map")["session_id"]
     assert map_sid2 and map_sid2 != map_sid, "phase 5: the map step did not start a new session"
     own = api(site, project, DESIGN, "/state")["steps"]["map"]["rounds"]
-    assert len(own) == 1 and own[0] > 2, f"phase 5: {own}"
+    assert own == [1], f"phase 5: {own}"
     mp = browser.new_page(viewport={"width": 1600, "height": 1000})
     try:
         mp.goto(f"{site.url}/map/?project={q(project)}&design={DESIGN}#key=0")
@@ -142,7 +150,7 @@ def test_running_view_stop_strip_back_and_nothing_outside_the_design_folder(site
     page.wait_for_selector("#comments")
     only_inside_design_folder(project, "accepting the map")
     page.click("#run")
-    page.wait_for_selector("#running #stop")
+    page.wait_for_selector("#stop")
     s = wait_not_running(site, project, DESIGN, TASKS_WAIT)
     assert s["state"] == "idle" and s["latest_round"]["tasks"] == 1, f"phase 6: {s}"
     only_inside_design_folder(project, "the task breakdown")
@@ -151,4 +159,7 @@ def test_running_view_stop_strip_back_and_nothing_outside_the_design_folder(site
     page.wait_for_selector("a.result[data-step=tasks]")
     assert state(ddir)["step"] == "done"
     only_inside_design_folder(project, "Done (the result pages)")
+    # the plan reaches the project's own .devflow-visual only by the owner's click on the Done screen, which this run never makes
+    page.wait_for_selector("#handover[data-state=free]")
+    assert (ddir / ".devflow-visual" / "plan" / "plan.json").is_file() and not (project / ".devflow-visual").exists()
     assert not soft, soft

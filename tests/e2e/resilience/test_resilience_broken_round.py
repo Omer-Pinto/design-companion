@@ -33,7 +33,7 @@ def test_a_broken_round_is_shown_only_as_failed_and_only_run_round_works(site, p
 
     t = threading.Thread(target=engine)
     t.start()
-    page.wait_for_selector("#running #stop")  # the page sees the round the thread runs: the state file says running
+    page.wait_for_selector("#stop")  # the page sees the round the thread runs: the state file says running
     s = wait_not_running(site, project, DESIGN, ZONES_WAIT)
     t.join(60)
     assert not errors and not t.is_alive(), errors
@@ -44,24 +44,25 @@ def test_a_broken_round_is_shown_only_as_failed_and_only_run_round_works(site, p
     assert s["faults"] and all("bogus" in f for f in s["faults"]), s["faults"]
     assert api(site, project, DESIGN, "/steps/zones/rounds/1")["failed"]
     lines = log(site, project)
-    assert sum("failed its checks and went back by itself" in l for l in lines) == 2, lines
-    assert "Zones round 1 is shown as failed" in lines and "Zones round 1 arrived" not in lines
+    assert sum("the agent fixes them" in l for l in lines) == 2, lines
+    assert "Zones round 1 failed" in lines and "Zones round 1 arrived" not in lines
     assert state(ddir)["steps"]["zones"]["status"] == "failed"
 
     # the page: the faults, no good round, only Run Round works
     page.wait_for_selector("#faults li")
-    assert "bogus" in page.inner_text("#faults") and "The round failed" in page.inner_text("#running")
+    assert "bogus" in page.inner_text("#faults") and page.locator("#failed").is_visible()  # the band under the bar
+    assert page.get_attribute("#strip", "data-state") == "failed" and page.locator("#stop").count() == 0
     assert page.locator("tr[data-zone]").count() == 0
     assert page.is_enabled("#run") and page.is_disabled("#accept")
     assert page.is_disabled("#comments")
-    assert "Only Run Round works" in page.inner_text("#why-off")
+    assert page.inner_text("#why-off").strip()  # one line says why everything else is off
     page.reload()  # the same after a reload
     page.wait_for_selector("#faults li")
     assert page.is_enabled("#run") and page.is_disabled("#accept")
     # the server says no too: nothing to accept
     with pytest.raises(Exception, match="409"):
         call(site, project, f"/designs/{DESIGN}/steps/zones/accept", "POST")
-    assert log(site, project)[-1].startswith("Zones round 1 is shown as failed")
+    assert log(site, project)[-1].startswith("Zones round 1 failed")
     # only Run Round works: it does, and the next round (the server's own, no break) is a good one
     page.click("#run")
     page.wait_for_selector("tr[data-zone]", timeout=ZONES_WAIT * 60_000)

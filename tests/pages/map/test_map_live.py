@@ -179,7 +179,7 @@ def test_a_failed_save_is_shown_plainly(page, server_url):
     open_page(page, live_url(server_url, "sel=api-accept&key=0"))
     page.route("**/steps/map/changes*", lambda r: r.fulfill(status=500, json={"error": "the disk is full"}) if r.request.method == "PUT" else r.continue_())
     page.click("[data-mark=approve]")
-    page.wait_for_function("document.querySelector('#draft').textContent.includes('not saved')")
+    page.wait_for_function("document.querySelector('#draft').textContent.includes('Not saved')")
     assert "the disk is full" in page.inner_text("#draft")
 
 
@@ -250,8 +250,8 @@ def test_marking_is_off_and_says_why_when_the_run_is_stopped(page, server_url):
     open_page(page, live_url(server_url, "sel=api-accept&key=0"))
     assert page.locator("[data-mark]:not([disabled])").count() == 0
     assert page.locator("#slack .pips button:not([disabled])").count() == 0
-    assert "stopped: run the round again to continue" in page.inner_text("#draft")
-    assert "frozen" not in page.inner_text("#old") and "stopped: run the round again to continue" in page.inner_text("#old")
+    assert "stopped: press Run to continue" in page.inner_text("#draft")
+    assert "frozen" not in page.inner_text("#old") and "stopped: press Run to continue" in page.inner_text("#old")
     assert page.locator("#old [data-act=ask]").count() == 0
     page.press("body", "Control+z")
     assert "api-accept" in ids(api(page, server_url, "/steps/map/changes"))
@@ -331,7 +331,7 @@ def test_after_a_failed_run_round_a_second_send_really_calls_the_server(page, se
         route.fulfill(status=500, json={"error": "no worker"}) if len(runs) == 1 else route.continue_()
     page.route("**/steps/map/run*", run)
     send_changes(page)
-    page.wait_for_function("document.querySelector('#draft').textContent.includes('not sent')")
+    page.wait_for_function("document.querySelector('#draft').textContent.includes('Not sent')")
     send_changes(page)
     page.wait_for_function("document.querySelector('#savet').textContent.includes('Changes sent')")
     assert len(runs) == 2
@@ -351,7 +351,7 @@ def test_a_double_click_on_send_calls_the_server_once_and_shows_no_error(page, s
     page.click("#save")
     page.evaluate("() => { const b = document.querySelector('[data-act=send]'); b.click(); b.click(); }")
     page.wait_for_function("document.querySelector('#savet').textContent.includes('Changes sent')")
-    assert len(runs) == 1 and "not sent" not in page.inner_text("#draft")
+    assert len(runs) == 1 and "Not sent" not in page.inner_text("#draft")
 
 
 def test_in_the_demo_ctrl_z_still_undoes_a_mark_after_changes_sent(page, server_url):
@@ -384,7 +384,7 @@ def test_the_stopped_note_does_not_cover_the_switch_or_undo(page, server_url):
     for width in (1600, 1100):
         page.set_viewport_size({"width": width, "height": 800})
         open_page(page, live_url(server_url, "key=0"))
-        assert "stopped: run the round again" in page.inner_text("#draft")
+        assert "stopped: press Run to continue" in page.inner_text("#draft")
         note = page.locator("#draft").bounding_box()
         for sel in ("#find", ".sw", "#undo", "#save"):
             assert not overlaps(note, page.locator(sel).bounding_box()), f"the note covers {sel} at {width}"
@@ -583,3 +583,14 @@ def test_a_long_zone_description_is_two_lines_under_the_planet_and_whole_in_the_
         assert 3 <= lines <= 6 and sheet["y"] > 60 and sheet["y"] + sheet["height"] < height - 60, (lines, sheet)  # between the map's top row and its bottom row
         assert all(page.locator(f"#zstats {x}").is_visible() for x in ("#zname", ".nums", "#znote", ".zpair"))
         page.close()
+
+
+def test_the_agents_sentence_on_a_zone_shows_on_the_opened_planet_in_the_round_as_it_arrived(page, server_url):
+    """The report's sentence per zone is where the agents answer a zone comment: it has a place on the page."""
+    page.goto(f"{server_url}/map/#round=4&focus=api&core=1&t=1")
+    page.wait_for_selector("#zstats .zsaid")
+    assert page.inner_text("#zstats .zsaid").startswith("The accept route moved the token out of the address.")
+    page.goto("about:blank")
+    page.goto(f"{server_url}/map/#round=1&focus=api&core=1&t=1")  # a round whose report says nothing of the zone keeps the page's word
+    page.wait_for_selector("#zstats .verdict")
+    assert page.locator("#zstats .zsaid").count() == 0

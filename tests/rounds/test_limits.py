@@ -134,7 +134,7 @@ def test_a_review_that_cannot_be_read_does_not_fail_the_round(design, review):
     (design.dir / "map" / "review-001.json").write_text(review)
     call, faults = go(design, grown(2, "n1", "n2", "n3"))
     assert faults == [] and len(call.calls) == 1 and design.state()["steps"]["map"]["status"] == "idle"
-    assert "The review of Map round 1 could not be read: the round's two limits were not checked" in [l["text"] for l in design.read_log()]
+    assert "Your changes on Map round 1 could not be read: the limits you set for the round were not checked" in [l["text"] for l in design.read_log()]
 
 
 def test_recovery_does_not_serve_a_hand_in_over_the_limit(design):
@@ -145,3 +145,25 @@ def test_recovery_does_not_serve_a_hand_in_over_the_limit(design):
     call = hand_in_caller(grown(2, "n1", "n2"))
     assert rounds.recover(design.dir.parents[1], plugin=TEST_PLUGIN, call=call) == {"d/map": "reran"}
     assert len(call.calls) == 1 and design.read_faults("map", 2) == []
+
+
+def _first(title):
+    """A first map round over one zone with this name."""
+    zones = [{"id": "z1", "title": title, "summary": "First.", "state": "in_process"}]
+    return zones_map(1, phase="design", zones=zones, report={"summary": "s", "points": [{"text": "p"}], "zones": []})
+
+
+def test_a_first_map_round_keeps_the_humans_long_zone_name(design):
+    """The accepted zones tell the check whose words a zone's name is: his stand, whatever their length."""
+    his = "A zone name he wrote himself, as long as he liked"
+    design.write_round("zones", zones_map(1, zones=_first(his)["zones"]))
+    design.update_state(step="map")
+    call, faults = go(design, _first(his))
+    assert faults == [] and len(call.calls) == 1
+
+
+def test_a_first_map_round_that_renames_a_zone_too_long_goes_back(design):
+    design.write_round("zones", zones_map(1, zones=_first("One")["zones"]))
+    design.update_state(step="map")
+    call, faults = go(design, _first("A zone name the agent made up, far too long"), _first("One"))
+    assert faults == [] and len(call.calls) == 2 and "- zones.0.title: " in call.calls[1]["prompt"]

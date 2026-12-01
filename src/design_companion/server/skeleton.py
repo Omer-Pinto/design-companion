@@ -49,12 +49,12 @@ REVIEW_GOOD = {"verdict": "good", "passes": 0, "summary": "Every approved decisi
                "plan_faults": [], "fixed": []}
 LOG_AT = "2026-11-29T10:00:{:02d}+00:00"
 NAMES = {"zones": "Zones", "map": "Map", "tasks": "Task breakdown"}  # as the real log says them
-HANDED = "The builder handed in the plan: 4 waves, 7 parts, 14 tasks"
+HANDED = "The builder's plan: 4 waves, 7 parts, 14 tasks"
 # what a Run on the tasks step says while its 3 seconds pass: (seconds after the start, line)
 RUN_SCRIPT = [(0.3, "The builder started"), (0.6, HANDED), (0.9, "The reviewer started"),
-              (1.5, "The reviewer found 1 fault"),
-              (1.6, "To fix: 100 per hour: covered not at all, the plan says in full"), (1.8, "The fixes went back to the builder (1 of 2)"),
-              (2.0, "The builder handed in the fixed plan: 4 waves, 7 parts, 14 tasks"), (2.5, "The reviewer started again (pass 2)")]
+              (1.5, "The reviewer found 1 problem"),
+              (1.6, "To fix: 100 per hour: not covered (plan: in full)"), (1.8, "The builder fixes them (try 1 of 2)"),
+              (2.0, "The fixed plan: 4 waves, 7 parts, 14 tasks"), (2.5, "The reviewer reads the fixed plan")]
 # what the agent of a running round "says": 20 of these lines a second, round and round
 STREAM_SAMPLE = [":: session started", "::   model: claude-fable-5-2", "I will read the notes before I change anything.",
                  "> Read", ">   file_path: /tmp/notes/service.py", "  | 1\tclass Service:", "  | 2\t    def add(self, note):",
@@ -74,20 +74,20 @@ EARLIER = _lines((1, "zones", "Zones round 1 started"), (40, "zones", "Zones rou
 T = "Task breakdown round 1"
 RUN_FIXES = _lines(
     (210, "tasks", f"{T} started"), (212, "tasks", "The builder started"), (288, "tasks", HANDED), (290, "tasks", "The reviewer started"),
-    (330, "tasks", "The reviewer found 4 faults"),
-    (331, "tasks", "To fix: 100 per hour: covered not at all, the plan says in full"),
-    (331, "tasks", "To fix: Send from a queue: covered in part, the plan says in full"),
-    (331, "tasks", "To fix: Store hash only: covered in part, the plan says in full"),
+    (330, "tasks", "The reviewer found 4 problems"),
+    (331, "tasks", "To fix: 100 per hour: not covered (plan: in full)"),
+    (331, "tasks", "To fix: Send from a queue: in part (plan: in full)"),
+    (331, "tasks", "To fix: Store hash only: in part (plan: in full)"),
     (331, "tasks", "To fix: 2B task 1: Needs the route that 2A task 1 posts to, in the same wave."),
-    (332, "tasks", "The fixes went back to the builder (1 of 2)"), (378, "tasks", "The builder handed in the fixed plan: 4 waves, 7 parts, 14 tasks"),
-    (380, "tasks", "The reviewer started again (pass 2)"),
-    (420, "tasks", "The reviewer found 3 faults"),
-    (421, "tasks", "To fix: 100 per hour: covered not at all, the plan says in full"),
-    (421, "tasks", "To fix: Send from a queue: covered in part, the plan says in full"),
+    (332, "tasks", "The builder fixes them (try 1 of 2)"), (378, "tasks", "The fixed plan: 4 waves, 7 parts, 14 tasks"),
+    (380, "tasks", "The reviewer reads the fixed plan"),
+    (420, "tasks", "The reviewer found 3 problems"),
+    (421, "tasks", "To fix: 100 per hour: not covered (plan: in full)"),
+    (421, "tasks", "To fix: Send from a queue: in part (plan: in full)"),
     (421, "tasks", "To fix: 2B task 1: Needs the route that 2A task 1 posts to, in the same wave."),
-    (422, "tasks", "The fixes went back to the builder (2 of 2)"), (468, "tasks", "The builder handed in the fixed plan: 4 waves, 7 parts, 14 tasks"),
-    (470, "tasks", "The reviewer started again (pass 3)"),
-    (500, "tasks", "The reviewer found 3 faults"), (500, "tasks", "Fixes went back 2 times already: the plan is shown with these faults open"),
+    (422, "tasks", "The builder fixes them (try 2 of 2)"), (468, "tasks", "The fixed plan: 4 waves, 7 parts, 14 tasks"),
+    (470, "tasks", "The reviewer reads the fixed plan"),
+    (500, "tasks", "The reviewer found 3 problems"), (500, "tasks", "No more tries: shown with these problems open"),
     (501, "tasks", f"{T} arrived"))
 RUN_GOOD = _lines((210, "tasks", f"{T} started"), (212, "tasks", "The builder started"), (288, "tasks", HANDED), (290, "tasks", "The reviewer started"),
                   (330, "tasks", "The reviewer found the plan good"), (331, "tasks", f"{T} arrived"))
@@ -159,9 +159,9 @@ def _samples() -> dict[str, dict]:
            faults=["decisions.3.depends_on: depends on db-cache, which does not exist",
                    "decisions.7: api-rate changed, but the report does not list it as changed"]),
         # the newest zones round is a failed one: the worker's raw hand-in file, no zones list; round 1 is good
-        at("zones-failed", "zones", "open not_started not_started", state="failed", faults=["zones.2: a zone has no title"],
+        at("zones-failed", "zones", "open not_started not_started", state="failed", faults=["zones.2.title: 41 characters; a zone's name sits under its planet, two or three words, at most 24"],
            failed_rounds={2}, rounds={"zones": [_zones_round(), {"note": "raw hand-in file"}], "map": [], "tasks": []}),
-        at("tasks-failed", "tasks", "accepted accepted open", state="failed", faults=["tasks.1.covers: no such decision"],
+        at("tasks-failed", "tasks", "accepted accepted open", state="failed", faults=["coverage api-rate: names 1B task 9 of wave 1, which is not a task of the plan"],
            log=EARLIER + RUN_GOOD[:2] + RUN_GOOD[-1:]),
     )}
 
@@ -186,9 +186,9 @@ def browse(path: str | None = None) -> Folder:
     try:
         p = Path(path).expanduser() if path else Path.home()
     except RuntimeError:  # ~nosuchuser
-        raise HTTPException(404, "no such folder") from None
+        raise HTTPException(404, "This folder does not exist.") from None
     if not p.is_absolute() or not p.is_dir():
-        raise HTTPException(404, "no such folder")
+        raise HTTPException(404, "This folder does not exist.")
     p = p.resolve()
 
     def folder(e: os.DirEntry) -> bool:
@@ -202,7 +202,7 @@ def browse(path: str | None = None) -> Folder:
     try:
         names = sorted((e.name for e in os.scandir(p) if folder(e)), key=str.lower)
     except OSError:
-        raise HTTPException(403, "this folder cannot be read") from None
+        raise HTTPException(403, "This folder cannot be opened.") from None
     return Folder(path=str(p), parent=None if p.parent == p else str(p.parent),
                   entries=[FolderEntry(name=n, path=str(p / n)) for n in names])
 
@@ -222,7 +222,7 @@ def create_app() -> FastAPI:
 
     def get(design: str) -> dict:
         if design not in designs:
-            raise HTTPException(404, f"no design named {design}")
+            raise HTTPException(404, "This design does not exist any more. Go back to the opening page.")
         d = designs[design]
         if d["state"] == "running":
             late = time.monotonic() - d["running_since"]
@@ -288,18 +288,18 @@ def create_app() -> FastAPI:
 
     def round_of(d: dict, step: str, n: int) -> Round:
         if not 1 <= n <= len(d["rounds"][step]):
-            raise HTTPException(404, f"{step} has no round {n}")
+            raise HTTPException(404, f"There is no round {n} in this step.")
         failed = step == "zones" and n in d.get("failed_rounds", ())
         return Round(step=step, round=n, failed=failed, faults=d.get("faults", []) if failed else [],
                      content=d["rounds"][step][n - 1])
 
     def not_running(d: dict) -> None:
         if d["state"] == "running":
-            raise HTTPException(409, "a round is running")
+            raise HTTPException(409, "A round is running. Stop it first, or wait for it.")
 
     def at_step(d: dict, step: str) -> None:
         if d["step"] != step:
-            raise HTTPException(409, f"the design is in step {d['step']}, not {step}")
+            raise HTTPException(409, "The design is on another step now. Reload the page.")
 
     @app.get("/api/project")
     def open_project(path: str) -> ProjectInfo:
@@ -316,7 +316,7 @@ def create_app() -> FastAPI:
     def create_design(project: str, new: NewDesign) -> DesignState:
         design_id = "-".join(new.name.lower().split())
         if not design_id or design_id in designs:
-            raise HTTPException(409, f"a design named {design_id!r} cannot be created")
+            raise HTTPException(409, "A design with this name already exists. Give it another name.")
         designs[design_id] = {
             **_sample(), "id": design_id, "title": new.name, "feature": new.feature, "mode": None,
             "step": "mode", "rounds": {"zones": [], "map": [], "tasks": []},
@@ -326,7 +326,7 @@ def create_app() -> FastAPI:
     @app.delete("/api/designs/{design}")
     def delete_design(design: str, project: str) -> DesignList:
         if get(design)["state"] == "running":
-            raise HTTPException(409, "a round is running: stop it first")
+            raise HTTPException(409, "A round is running. Stop it first.")
         del designs[design]
         return list_designs(project)
 
@@ -384,7 +384,7 @@ def create_app() -> FastAPI:
         # a stale tab must not write old marks onto a newer round
         good = [i for i in range(1, len(d["rounds"][step]) + 1) if not (step == "zones" and i in d.get("failed_rounds", ()))]
         if step != "tasks" and changes.get("round") != (good[-1] if good else 0):
-            raise HTTPException(409, "these changes are not on the latest round")
+            raise HTTPException(409, "A newer round has arrived. Reload the page, then make the change again.")
         d["changes"][step] = changes
         return changes
 
@@ -405,7 +405,7 @@ def create_app() -> FastAPI:
         d = get(design)
         at_step(d, step)
         if d["state"] != "running":
-            raise HTTPException(409, "no round is running")
+            raise HTTPException(409, "No round is running, so there is nothing to stop.")
         d["state"] = "stopped"
         d["script"] = []
         note(d, f"{NAMES[step]} round {len(d['rounds'][step]) + 1} was stopped")
@@ -427,7 +427,7 @@ def create_app() -> FastAPI:
         d = get(design)
         not_running(d)
         if ORDER.index(d["step"]) != ORDER.index(step) + 1:
-            raise HTTPException(409, "only the step before the current one can be reopened")
+            raise HTTPException(409, "The design is on another step now. Reload the page.")
         if d["step"] != "done":
             d["status"][d["step"]], d["rounds"][d["step"]] = "not_started", []
             d["changes"].pop(d["step"], None)
@@ -447,11 +447,11 @@ def create_app() -> FastAPI:
         if d["step"] != "done":
             return Handover(state="none", where=where, said="", by_hand=copy, run=run)
         if d.get("handed"):
-            return Handover(state="done", where=where, said=f"This plan was already handed over on {d['handed']}. It lives in {where}.", by_hand=copy, run=run)
+            return Handover(state="done", where=where, said=f"Handed over on {d['handed']}. The plan is in {where}.", by_hand=copy, run=run)
         if d.get("taken"):
             return Handover(state="taken", where=where, by_hand=copy, run=run,
-                            said="This project already holds a plan in .devflow-visual (plan/plan.json, progress/status.json). Nothing was changed.")
-        return Handover(state="free", where=where, said=f"Copies the plan, its progress and its ledger into {where}, so that {run} can run it.", by_hand=copy, run=run)
+                            said="Not handed over: this project already holds a plan in .devflow-visual. Nothing was changed.")
+        return Handover(state="free", where=where, said=f"Copies the plan into {where}, where {run} runs it.", by_hand=copy, run=run)
 
     @app.get("/api/designs/{design}/handover")
     def get_handover(design: str, project: str) -> Handover:
@@ -462,9 +462,9 @@ def create_app() -> FastAPI:
         d = get(design)
         now = handover(d, project)
         if now.state != "free":
-            raise HTTPException(409, now.said or "There is no accepted plan of the wave system to hand over.")
+            raise HTTPException(409, now.said or "There is no accepted plan to hand over yet.")
         d["handed"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-        d["log"].append({"at": datetime.now(timezone.utc).isoformat(), "step": "tasks", "text": f"The plan was handed over to the wave system: {now.where}"})
+        d["log"].append({"at": datetime.now(timezone.utc).isoformat(), "step": "tasks", "text": "The plan was handed over to the wave system"})
         return handover(d, project)
 
     @app.get("/result-pages/{design}/tasks.html")
@@ -473,7 +473,7 @@ def create_app() -> FastAPI:
         from design_companion.store import results  # here, not on top: the store is the real server's
         d = get(design)
         if not d["rounds"]["tasks"]:
-            raise HTTPException(404, "no result page for tasks")
+            raise HTTPException(404, "This step has no result page yet.")
         return HTMLResponse(results.tasks_page(results.page_data(d["rounds"]["map"][-1], d["rounds"]["tasks"][-1])))
 
     @app.get("/help")

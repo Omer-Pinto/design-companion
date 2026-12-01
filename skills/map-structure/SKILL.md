@@ -65,10 +65,12 @@ Comments change nothing; they are listed for you.
 **Check**, before any round is handed in:
 
 ```
-<Check command> <hand-in>                          first round of a step
-<Check command> <hand-in> <last round>             every later round
-<Check command> <hand-in> <last round> <review>    zones phase: add the review whenever there is one, also in the first round
+<Check command> <hand-in>                          first zones round with no review
+<Check command> <hand-in> <start from>             first map round: the accepted zones file
+<Check command> <hand-in> <last round> <review>    every later round; in the zones phase add the review whenever there is one, also in the first round
 ```
+
+The files after the hand-in tell the check whose words a zone's name and description are. The human's are never judged, so give it every file the line above names.
 
 - Prints nothing and exits 0 when the map passes. Otherwise one line per fault, `place: message`, and exit 1.
 - The place is a path into the JSON, counted from 0: `decisions.1.depends_on.0` is the first entry of `depends_on` of the second decision in the list; `report.zones.0.added.2` the third added id of the first zone report. A place without a number (`decisions`) is about the list as a whole.
@@ -85,7 +87,9 @@ Comments change nothing; they are listed for you.
   - `decisions.1.details: <n> characters; the Why is two or three short sentences and the code line, at most <most>`
   - `decisions.1.statement: <n> characters; the statement is one short sentence, at most <most>`
   - `decisions.1.from_agents.reply: <n> characters; the reply is one or two short sentences, at most <most>`
-  - `report.summary: <n> characters; the round's summary is two or three short sentences, at most <most>`
+  - `report.summary: <n> characters; the round's summary is one or two short sentences, at most <most>`
+  - `decisions.1.title: <n> characters; a decision's title is a few words that name it, not a sentence, at most <most>`
+  - `title: <n> characters; the map's title is the feature's short name, a few words, at most <most>`
 
   With the last round given, a text that stands as the last round had it gets no line; with no last round every text is counted.
 
@@ -97,6 +101,8 @@ Comments change nothing; they are listed for you.
   Its `report.summary` is held to the same most as the map's (`map.summary`), with the same line, in the first round too.
 
   A zone's name or description that the human wrote (a zone he added, a text he edited) is never judged, and neither is one that did not change since the last round. The check knows them from the review and the last round, so give it both. If a line names a text that is the human's, you left the review out: add it, do not shorten his words.
+
+  On the map (the `design` phase) the zones are the human's and you do not rename them. The same two lines come only for a zone's name or description that you changed yourself.
 - A line starting `previous round:` is about the last round's file, not yours. Say so in your last message.
 - A line starting `the limits file` means the limits file itself cannot be used; it names the file and what is wrong in it. It is not a fault of your map and not yours to fix: leave the hand-in as it is and say so in your last message.
 - A fault in a field type (`Field required`, `Input should be ...`) comes alone: the rules cannot run on a map that is the wrong shape. Fix it, run again, and expect new lines.
@@ -123,7 +129,7 @@ Top level of the map, every key required unless marked: `map_id`, `title`, `phas
 
 - `settings`: `agent_runway` (1 to 5, required), `max_new_per_round` (number or null), `expand_zones` (list of zone ids or null). The human sets them; the merge copies them; you read them.
 - Zone: `id`, `title` (the name under its planet), `summary` (one short line), `state` (`in_process` or `complete`).
-- Decision: `id`, `zone` (a zone id), `kind` (`pivotal`, `ordinary`, `prototype`), `title` (short, shown on the map), `statement` (the decision, one short exact sentence), `details` (the Why he reads on the card: two or three short sentences, then the code line if there is one; may be empty text), `depends_on` (list of decision ids), `depends_why` (optional: `{id: short reason}`), `status`, `options`, `recommended`, `from_agents`.
+- Decision: `id`, `zone` (a zone id), `kind` (`pivotal`, `ordinary`, `prototype`), `title` (a few words that name the decision, shown beside its moon), `statement` (the decision, one short exact sentence), `details` (the Why he reads on the card: two or three short sentences, then the code line if there is one; may be empty text), `depends_on` (list of decision ids), `depends_why` (optional: `{id: short reason}`), `status`, `options`, `recommended`, `from_agents`.
 - `from_agents`: `change` (`new`, `changed`, `back_for_approval` or null), `change_note` (what changed, one plain line), `reply` (your answer to the human's last comment on this decision, one or two short sentences). The merge empties it on every decision; set it again on whatever you add, change or send back, and on what you answer.
 - Fork: `status: "fork"`, `options` is a list of `{id, text}`, `recommended` is the id of one of them. On anything else `options` is `[]` and `recommended` is null.
 - Ids: never change once given; a decision keeps its id when reworded. They must not contain a dot (the places printed by the check split on dots). Use lowercase words and hyphens, with the zone first: `api-bulk-limit`.
@@ -133,16 +139,20 @@ Top level of the map, every key required unless marked: `map_id`, `title`, `phas
 
 | Text | Where he reads it | How long | Its key in the limits file |
 |---|---|---|---|
+| the map's `title` | the heading of the map | the feature's short name, a few words | `map.map_title` |
+| a decision's `title` | beside its moon, and on every list that names it | a few words, not a sentence | `map.title` |
 | `statement` | the card, and beside the decision on the map | one short sentence | `map.statement` |
 | `details` (the code line included) | the card's Why | two or three short sentences and the code line | `map.details` |
 | an option's `text` | the card of a choice | one short sentence | `map.option` |
 | a `depends_why` reason | the card's Links | a few words | `map.link_reason` |
 | `from_agents.change_note` | the card's What changed | one line | `map.change_note` |
 | `from_agents.reply` | the card's What changed | one or two short sentences | `map.reply` |
-| `report.summary` | the round's panel | two or three short sentences | `map.summary` |
+| `report.summary` | the list of changes, as the line above the points | one or two short sentences | `map.summary` |
 | `report.progress` | the line above the sun | one line | `map.progress` |
-| a zone entry's `summary` in the report | the zone's panel | one or two short sentences | `map.zone_sentence` |
+| a zone entry's `summary` in the report | the opened planet, in the round as it arrived | one or two short sentences | `map.zone_sentence` |
 | a removed entry's `why` | the list of what was removed | one or two short sentences | `map.removed_why` |
+
+A removed entry's `statement` is the statement the decision had, word for word; one you write anew is held to `map.statement`.
 
 Only what you write in this round is held to it. A text that stands as the last round had it is never a fault, so an approved decision is not reworded to fit.
 
@@ -193,7 +203,7 @@ Which linked decisions to send back after a change is your judgement; the report
 
 `report` is written fresh each round and covers only the last round's work. Never copy the old one.
 
-- `summary`: the round in two or three short sentences. Answer the general comment here.
+- `summary`: the round in one or two short sentences: he reads it as the line above the points, in a narrow panel. Answer the general comment here.
 - `progress`: one short line saying how the design is progressing, with its reason, for example `Settling: Security and Email are closed, the open work is all in API.` Null in the zones phase.
 - `points`: the round's changes as a list, which the human scans on the site when the round arrives to know where on the map to look. Each point is `{text, sub}`: `text` is one short line that says what changed and names a decision by its title; `sub` is an optional list that names the items of that one point, each a few words (one level, no deeper). For example `{"text": "2 decisions back for approval: they lean on the lifetime you changed", "sub": ["Expiry on the row", "Accept page"]}`. The list only points at the map: reasoning lives in `details`, the answer to a comment in `reply`, where the design stands in `summary` and `progress`, and what did not change is not in the list. In the design phase at least one point must have words in it, and the list is short: the most points, the most sub-points under one point and the most characters in a point or a sub-point are the three numbers of the limits file's `points` section (the check, section 2). It is the same truth as the lists of ids in `zones`, said for a human; nothing compares the two, so keeping them equal is yours. In the zones phase the list is left out or `[]` in the first round only; every later round carries it under the same limits, and there a point says what was done with each comment and edit of the human (the zones-planner skill says how).
 - `zones`: one entry per zone that had anything happen, each `{zone, summary, added, changed, back_for_approval, removed}`; lists may be empty. In the zones phase this list is empty: the report is the summary and, after the first round, the points.

@@ -91,7 +91,7 @@ def test_a_round_of_an_earlier_version_is_shown_as_far_as_it_goes_with_a_note(de
     design.write_round("map", VALID_MAP)
     design.write_round("tasks", old_breakdown(mode) | {"review": None})
     data = data_of(write_page(design, "tasks").read_text())
-    assert "made by an earlier version" in data["note"] and data["mode"] == mode
+    assert "An earlier version" in data["note"] and data["mode"] == mode
     tasks = [t["task"] for w in data["plan"]["waves"] for p in w["parts"] for t in p["tasks"]]
     assert tasks == ["Read the file", "Skip bad rows"]
     by = {c["decision"]: c for c in data["coverage"]}
@@ -105,6 +105,6 @@ def test_a_round_of_an_earlier_version_is_shown_as_far_as_it_goes_with_a_note(de
 def test_a_round_that_is_no_plan_at_all_is_a_page_with_the_note_alone(design):
     design.write_round("tasks", {"tasks": [{"no": "id"}], "plan": "?"})
     data = data_of(write_page(design, "tasks").read_text())
-    assert "made by an earlier version" in data["note"] and data["plan"]["waves"] == [] and data["coverage"] == []
+    assert "An earlier version" in data["note"] and data["plan"]["waves"] == [] and data["coverage"] == []
 
 
