@@ -131,6 +131,9 @@ def test_rounds_of_a_step_and_restore(client, project):
     r = client.get(f"/api/designs/{design}/steps/zones/rounds/2", params=q(project)).json()
     assert (r["failed"], r["faults"], r["content"]["round"]) == (True, ["a fault"], 2)
     assert client.get(f"/api/designs/{design}/steps/zones/rounds/9", params=q(project)).status_code == 404
+    wall = {"summary": "s", "points": [{"text": "x" * 317, "sub": ["y" * 229] * 9}] * 13}  # a round stored before the list was held short
+    d.write_round("map", {"round": 1, "phase": "design", "report": wall})
+    assert client.get(f"/api/designs/{design}/steps/map/rounds/1", params=q(project)).json()["content"]["report"] == wall
     new = client.post(f"/api/designs/{design}/steps/zones/rounds/1/restore", params=q(project), json={"note": "back"}).json()
     assert new["round"] == 3 and new["content"]["restored_from"] == {"round": 1, "note": "back"}
 
@@ -273,15 +276,16 @@ def test_the_log_link_answers_the_lines_oldest_first(client, project):
 def test_the_stream_link_answers_only_what_is_new(client, project):
     design = on_zones(client, project)
     url = f"/api/designs/{design}/stream"
-    assert client.get(url, params=q(project)).json() == {"start": None, "lines": [], "count": 0}
+    assert client.get(url, params=q(project)).json() == {"start": None, "lines": [], "offset": 0, "skipped": False}
     d = Design(project, design)
-    d.stream(["Zones round 1, started t1"], new=True)
-    d.stream(["> Read: a.py", "  | 1"])
-    assert client.get(url, params=q(project)).json() == {"start": "Zones round 1, started t1", "lines": ["Zones round 1, started t1", "> Read: a.py", "  | 1"], "count": 3}
+    head, long = "Zones round 1, started t1", "x" * 100_000
+    d.stream([head], new=True)
+    d.stream(["> Read", "  | 1", long])
+    first = client.get(url, params=q(project)).json()
+    assert first == {"start": head, "lines": [head, "> Read", "  | 1", long], "offset": (d.dir / "stream.log").stat().st_size, "skipped": False}
     d.stream(["more"])
-    assert TestClient(create_app()).get(url, params={**q(project), "after": 3}).json() == {"start": "Zones round 1, started t1", "lines": ["more"], "count": 4}
-    d.stream(["Zones round 2, started t2"], new=True)  # the next round: the page sees another start and reads from the top
-    assert client.get(url, params={**q(project), "after": 4}).json() == {"start": "Zones round 2, started t2", "lines": [], "count": 1}
-    d.stream([str(i) for i in range(2500)])
-    r = client.get(url, params=q(project)).json()
-    assert len(r["lines"]) == 2000 and r["lines"][-1] == "2499" and r["count"] == 2501
+    second = TestClient(create_app()).get(url, params={**q(project), "after": first["offset"]}).json()
+    assert second == {"start": head, "lines": ["more"], "offset": first["offset"] + 5, "skipped": False}
+    d.stream(["Zones round 2, started t2"], new=True)  # the next round: the page sees another start and reads from 0
+    assert client.get(url, params={**q(project), "after": second["offset"]}).json()["start"] == "Zones round 2, started t2"
+    assert client.get(url, params=q(project)).json()["lines"] == ["Zones round 2, started t2"]

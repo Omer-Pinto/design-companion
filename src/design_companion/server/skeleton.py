@@ -48,9 +48,12 @@ RUN_SCRIPT = [(0.4, "The builder is writing the plan"), (0.9, "The reviewer star
               (1.6, "To fix: api-rate is not covered"), (1.8, "The fixes went back to the builder (1 of 2)"),
               (2.0, "The builder is fixing the plan"), (2.5, "The reviewer started again (pass 2)")]
 # what the agent of a running round "says": 20 of these lines a second, round and round
-STREAM_SAMPLE = ["I will read the notes before I change anything.", "> Read: notes/service.py", "  | 1\tclass Service:", "  | 2\t    def add(self, note):",
-                 "> Bash: ls notes", "  | service.py", "  | store.py", "> Read: notes/missing.py", "  ! File does not exist.",
-                 "> Agent: Check the store", "    > Bash: grep -n save notes/store.py", "      | 12:    def save(self, note):"]
+STREAM_SAMPLE = [":: session started", "::   model: claude-fable-5-2", "I will read the notes before I change anything.",
+                 "> Read", ">   file_path: /tmp/notes/service.py", "  | 1\tclass Service:", "  | 2\t    def add(self, note):",
+                 "> Bash", ">   command: ls notes", ">   description: List the notes", "  | service.py", "  | store.py",
+                 "> Read", ">   file_path: /tmp/notes/missing.py", "  ! File does not exist.",
+                 "> Agent", ">   description: Check the store", ">   prompt: Find where a note is saved.", ">     Report the line.",
+                 "    > Bash", "    >   command: grep -n save notes/store.py", "      | 12:    def save(self, note):"]
 
 
 def _lines(*rows: tuple[int, str, str]) -> list[dict]:
@@ -297,7 +300,7 @@ def create_app() -> FastAPI:
     @app.get("/api/designs/{design}/stream")
     def get_stream(design: str, project: str, after: int = 0) -> Stream:
         lines = get(design)["stream"]
-        return Stream(start=lines[0] if lines else None, lines=lines[max(after, 0):][-2000:], count=len(lines))
+        return Stream(start=lines[0] if lines else None, lines=lines[max(after, 0):], offset=len(lines), skipped=False)
 
     @app.get("/api/designs/{design}/steps/{step}/rounds/{n}")
     def get_round(design: str, step: Step, n: int, project: str) -> Round:

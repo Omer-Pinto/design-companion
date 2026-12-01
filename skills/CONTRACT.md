@@ -49,7 +49,7 @@ After these lines the engine may add free text: the fault lines of a round that 
 
 ## What the engine does with the hand-in file
 
-- Zones and map: the map class checks it (types and the eleven rules), then it is compared with the last round, and held to the two limits in the settings of the review it answers (the most new decisions, the zones open for new decisions). A map-step hand-in must also carry its list of changes (`report.points`, at least one point); what the list says is the worker's to get right, the engine does not check it. Faults go back to the same worker, up to two times, then the round is published as failed with its faults.
+- Zones and map: the map class checks it (types and the eleven rules), then it is compared with the last round, and held to the two limits in the settings of the review it answers (the most new decisions, the zones open for new decisions). A map-step hand-in must also carry its list of changes (`report.points`, at least one point, and short: at most 12 points, 6 sub-points under one point, 100 characters in a point or a sub-point); what the list says is the worker's to get right, the engine does not check it. Faults go back to the same worker, up to two times, then the round is published as failed with its faults.
 - Tasks: it must be a JSON object. The skill's own check, if it has one, is the worker's to run.
 - No hand-in file when the call ends: the round is stopped, the review stays, the next Run Round runs it again on the same session.
 

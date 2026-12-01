@@ -83,38 +83,53 @@ def live_line(tool: str, args: dict, project: Path | None = None) -> str:
     return "Working"
 
 
-STREAM_LINE, STREAM_RESULT, STREAM_TEXT = 300, 5, 200  # the longest line; the lines shown of a tool's result, and of one text of the agent
+QUIET = {"thinking_tokens", "hook_started", "background_tasks_changed", "task_updated"}  # system events with nothing of their own to say
 
 
-def _head(text, n: int) -> list[str]:
-    lines = str(text).strip().splitlines()
-    return [l[:STREAM_LINE] for l in lines[:n]] + ([f"... ({len(lines) - n} more lines)"] if len(lines) > n else [])
+def _fields(d: dict, mark: str) -> list[str]:
+    """Every field whole: a text as it is, line by line; anything else as JSON."""
+    out = []
+    for k, v in d.items():
+        first, *rest = (v if isinstance(v, str) else json.dumps(v, indent=2, ensure_ascii=False)).split("\n")
+        out += [f"{mark}   {k}: {first}", *(f"{mark}     {l}" for l in rest)]
+    return out
 
 
-def stream_lines(event: dict, project: Path | None = None) -> list[str]:
-    """What the page's "agent working" panel shows for one event of the stream, like a terminal:
-    the agent's text, each tool with the part a human wants ("> "), the top of each result ("  | ", a failed one "  ! ").
-    A helper's own events are indented. Thinking comes empty in the stream, and the system's events say nothing to a human: left out."""
-    kind, out = event.get("type"), []
+def _marked(mark: str, text) -> list[str]:
+    return [mark + l for l in str(text).split("\n")]
+
+
+def stream_lines(event: dict) -> list[str]:
+    """One event of the stream as the lines of the page's "agent working" panel. Nothing is shortened or cut (the owner's rule):
+    the agent's text as it is; its thinking, when the event carries the text ("  ~ "); each tool with its whole input ("> ");
+    each result whole ("  | ", a failed one "  ! "); text given to the agent ("<< "); what Claude Code says about the session (":: ").
+    A helper's own events are indented. Left out: QUIET, a rate limit that allows the call, and the init event's lists of tools and settings."""
+    kind, sub, out = event.get("type"), event.get("subtype"), []
     content = (event.get("message") or {}).get("content")
-    if kind == "result" and event.get("is_error"):
-        out = [f"  ! {l}" for l in _head(event.get("result") or "the call ended with an error", STREAM_RESULT)]
+    if kind == "system" and sub == "init":
+        out = [":: session started", *_fields({k: event[k] for k in ("model", "claude_code_version", "cwd") if k in event}, "::")]
+    elif kind == "system" and sub not in QUIET:
+        out = [f":: {sub}", *_fields({k: v for k, v in event.items() if k not in ("type", "subtype", "uuid", "session_id")}, "::")]
+    elif kind == "rate_limit_event" and (event.get("rate_limit_info") or {}).get("status") != "allowed":
+        out = [":: rate limit", *_fields(event.get("rate_limit_info") or {}, "::")]
+    elif kind == "result":
+        bad = event.get("is_error")
+        out = [f":: the call ended{' with an error' if bad else ''}", *_marked("  ! " if bad else "::   ", event.get("result") or "")]
+    elif kind == "user" and isinstance(content, str):
+        out = _marked("<< ", content)
     for b in content if kind in ("assistant", "user") and isinstance(content, list) else []:
-        if b.get("type") == "text" and kind == "assistant":
-            out += _head(b["text"], STREAM_TEXT)
+        if b.get("type") == "text":
+            out += _marked("" if kind == "assistant" else "<< ", b["text"])
+        elif b.get("type") == "thinking":
+            out += _marked("  ~ ", b["thinking"]) if b.get("thinking") else []
         elif b.get("type") == "tool_use":
-            tool, args = b["name"], b.get("input") or {}
-            path = _path(args, project)
-            part = (" ".join(_head(args.get("command", ""), 1)) if tool == "Bash"
-                    else f"{args.get('pattern', '')}{' in ' + path if path else ''}" if tool in ("Grep", "Glob")
-                    else args.get("skill", "") if tool == "Skill"
-                    else args.get("description", "") if tool in ("Task", "Agent")
-                    else path or json.dumps(args))
-            out.append(f"> {tool}: {part}"[:STREAM_LINE])
+            out += [f"> {b['name']}", *_fields(b.get("input") or {}, ">")]
         elif b.get("type") == "tool_result":
             c = b.get("content") or ""
-            text = c if isinstance(c, str) else "\n".join(x.get("text", "") for x in c if isinstance(x, dict))
-            out += [f"  {'!' if b.get('is_error') else '|'} {l}" for l in _head(text, STREAM_RESULT)]
+            text = c if isinstance(c, str) else "\n".join(x if isinstance(x, str) else x["text"] if isinstance(x, dict) and x.get("type") == "text" else json.dumps(x, ensure_ascii=False) for x in c)
+            out += _marked("  ! " if b.get("is_error") else "  | ", text) if text else []
+        else:  # a kind of block not seen yet: shown as it came
+            out += _marked(":: ", json.dumps(b, ensure_ascii=False))
     return [("    " if event.get("parent_tool_use_id") else "") + l for l in out]
 
 
@@ -142,7 +157,7 @@ def run(project: Path, prompt: str, *, session_id: str | None = None,
                 continue
             if on_stream:
                 with contextlib.suppress(Exception):  # an event of a shape not seen before must not end the round
-                    (lines := stream_lines(event, project)) and on_stream(lines)
+                    (lines := stream_lines(event)) and on_stream(lines)
             if event.get("session_id") and event["session_id"] != sid:
                 sid = event["session_id"]
                 on_session and on_session(sid)

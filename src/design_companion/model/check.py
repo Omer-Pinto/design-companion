@@ -7,6 +7,9 @@ from pydantic import ValidationError
 from design_companion.model.compare import compare_rounds
 from design_companion.model.map import Map
 
+# the list of changes is scanned, not read: the skills quote these numbers
+MAX_POINTS, MAX_SUB, MAX_CHARS = 12, 6, 100
+
 
 def load(path: str) -> tuple[Map | None, list[str]]:
     try:
@@ -19,9 +22,21 @@ def load(path: str) -> tuple[Map | None, list[str]]:
 
 def hand_in_faults(m: Map) -> list[str]:
     """What only a hand-in is held to, outside the class: a round stored before the list existed must still load."""
-    if m.phase == "design" and not any(p.text.strip() for p in m.report.points):
+    if m.phase != "design":
+        return []
+    points, lines = m.report.points, []
+    if not any(p.text.strip() for p in points):
         return ["report.points: the list of the round's changes is empty; write at least one point"]
-    return []
+    if len(points) > MAX_POINTS:
+        lines.append(f"report.points: {len(points)} points; the list is at most {MAX_POINTS}")
+    for i, p in enumerate(points):
+        if len(p.text) > MAX_CHARS:
+            lines.append(f"report.points.{i}.text: {len(p.text)} characters; a point is one short line, at most {MAX_CHARS}")
+        if len(p.sub) > MAX_SUB:
+            lines.append(f"report.points.{i}.sub: {len(p.sub)} sub-points; a point holds at most {MAX_SUB}")
+        lines += [f"report.points.{i}.sub.{j}: {len(x)} characters; a sub-point is a few words, at most {MAX_CHARS}"
+                  for j, x in enumerate(p.sub) if len(x) > MAX_CHARS]
+    return lines
 
 
 def main(argv: list[str]) -> int:

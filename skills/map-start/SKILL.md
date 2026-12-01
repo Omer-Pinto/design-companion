@@ -92,4 +92,11 @@ A real choice the human would want to make is never buried in `details`. Make it
 
 Write the report as the map's structure asks. Its `summary` says in a few plain sentences what this round is. Its counts must be true. Its `progress` is one sober line with its reason, saying where the design really stands (do not claim that something waits if a decision here already leans on it), for example: "First sketch: the import's error rule and the storage shape are laid; everything else waits for your reaction to them."
 
-Its `points` are the list he reads on the site when the round arrives, so he need not move around the map to find what you did. One point per thing he would want to know of, in plain words a manager understands: what you laid and why these first, what you held back, and anything he would not expect, with its reason. Name a decision by what it says, never by its id alone. Use `sub` where one point holds several parts, for example the decisions laid in one zone. It is the same truth as the per-zone lists of ids, said for a human. Nobody checks what it says but you.
+Its `points` are what he reads once, on the site, when the round arrives: he scans the list in ten seconds to know where on the map to look. So a point is one short line that says what you laid, in a few plain words, and names a decision by its title, never by its id. Everything longer has its home on the map, and he opens it there: the reasoning in each decision's `details`, the wording in its statement, why these came first and what waits in `summary` and `progress`. The list repeats none of it: no reasoning, no recommendation, no statement said again. Count, and use `sub` only to name the items of one point, each a few words. The check holds the list to it: at most 12 points, 6 sub-points under one point, 100 characters in a point or a sub-point. It is the same truth as the per-zone lists of ids. Whether it is true and complete nobody checks but you.
+
+Points of the right shape:
+
+- `2 decisions laid in Reading`, with `sub`: `Rows are read one at a time`, `The header row names the fields`
+- `'Date format' is a choice of two`
+
+A point of the wrong shape: "I laid the error rule first because everything else leans on it; it says a bad row is skipped and the import goes on, which I recommend over stopping." What he needs from it is one line: `1 decision laid in Rules: 'A bad row is skipped'`. The rest is already in that decision's details.

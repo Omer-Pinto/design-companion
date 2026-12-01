@@ -56,55 +56,75 @@ def test_live_line_for_a_skill():
     assert r.live_line("Skill", {"skill": "design-companion:map-round"}) == "Loading the skill map-round"
 
 
-# the shapes of a real session's stream (Claude Code 2.1, `-p --output-format stream-json --verbose`), cut to what is read
+# the shapes of a real session's stream (Claude Code 2.1, `-p --output-format stream-json --verbose`), with only the ids shortened
 AGENT = "toolu_01YF"
+LONG, MANY = "x" * 100_000, "\n".join(f"{i}\tline" for i in range(1, 5001))
 STREAM = [
-    ({"type": "system", "subtype": "init", "skills": []}, []),
+    ({"type": "system", "subtype": "init", "cwd": "/p", "session_id": "s", "tools": ["Task", "Bash"], "model": "claude-fable-5-2", "claude_code_version": "2.1.332", "skills": []},
+     [":: session started", "::   model: claude-fable-5-2", "::   claude_code_version: 2.1.332", "::   cwd: /p"]),
+    ({"type": "system", "subtype": "hook_response", "hook_name": "SessionStart:startup", "output": "Be short.\nBe kind.", "uuid": "u", "session_id": "s"},
+     [":: hook_response", "::   hook_name: SessionStart:startup", "::   output: Be short.", "::     Be kind."]),
+    ({"type": "system", "subtype": "task_started", "task_id": "a1", "description": "Echo sub test", "is_backgrounded": True, "uuid": "u", "session_id": "s"},
+     [":: task_started", "::   task_id: a1", "::   description: Echo sub test", "::   is_backgrounded: true"]),
+    ({"type": "system", "subtype": "task_notification", "task_id": "a1", "status": "completed", "summary": "sub"},
+     [":: task_notification", "::   task_id: a1", "::   status: completed", "::   summary: sub"]),
+    *(({"type": "system", "subtype": quiet, "estimated_tokens": 50, "tasks": [], "patch": {"status": "completed"}}, []) for quiet in sorted(r.QUIET)),
+    ({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "resetsAt": 1796054400}}, []),
+    ({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 1796054400, "rateLimitType": "five_hour"}},
+     [":: rate limit", "::   status: rejected", "::   resetsAt: 1796054400", "::   rateLimitType: five_hour"]),
     ({"type": "assistant", "message": {"content": [{"type": "thinking", "thinking": "", "signature": "CAQS"}]}, "parent_tool_use_id": None}, []),
+    ({"type": "assistant", "message": {"content": [{"type": "thinking", "thinking": "First the list.\nThen the file.", "signature": "CAQS"}]}},
+     ["  ~ First the list.", "  ~ Then the file."]),
     ({"type": "assistant", "message": {"content": [{"type": "text", "text": "I will run each step.\n\nFirst the list."}]}, "parent_tool_use_id": None},
      ["I will run each step.", "", "First the list."]),
-    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "echo hello; ls", "description": "List"}}]}},
-     ["> Bash: echo hello; ls"]),
-    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "cat <<EOF\na\nEOF"}}]}},
-     ["> Bash: cat <<EOF ... (2 more lines)"]),
+    ({"type": "assistant", "message": {"content": [{"type": "text", "text": LONG}]}}, [LONG]),
+    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "echo hello; ls", "description": "List"}, "caller": {"type": "direct"}}]}},
+     ["> Bash", ">   command: echo hello; ls", ">   description: List"]),
+    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "cat <<EOF\na\nEOF", "timeout": 5000}}]}},
+     ["> Bash", ">   command: cat <<EOF", ">     a", ">     EOF", ">   timeout: 5000"]),
     ({"type": "user", "message": {"content": [{"tool_use_id": "t1", "type": "tool_result", "content": "hello\na.txt", "is_error": False}]}},
      ["  | hello", "  | a.txt"]),
     ({"type": "user", "message": {"content": [{"tool_use_id": "t1", "type": "tool_result", "content": "", "is_error": False}]}}, []),
     ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t2", "name": "Read", "input": {"file_path": "/p/notes/service.py"}}]}},
-     ["> Read: notes/service.py"]),
-    ({"type": "user", "message": {"content": [{"tool_use_id": "t2", "type": "tool_result", "content": "\n".join(f"{i}\tline" for i in range(1, 9))}]}},
-     [*(f"  | {i}\tline" for i in range(1, 6)), "  | ... (3 more lines)"]),
-    ({"type": "user", "message": {"content": [{"tool_use_id": "t2", "type": "tool_result", "content": "x" * 900}]}}, ["  | " + "x" * 300]),
-    ({"type": "user", "message": {"content": [{"type": "tool_result", "content": "File does not exist.", "is_error": True, "tool_use_id": "t3"}]}},
-     ["  ! File does not exist."]),
-    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t4", "name": "Edit", "input": {"file_path": "/p/.design-companion/d/map/incoming.json", "old_string": "a", "new_string": "b"}}]}},
-     ["> Edit: .design-companion/d/map/incoming.json"]),
-    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t5", "name": "Grep", "input": {"pattern": "def save", "path": "/p/notes"}}]}},
-     ["> Grep: def save in notes"]),
-    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t6", "name": "Glob", "input": {"pattern": "**/*.py"}}]}}, ["> Glob: **/*.py"]),
+     ["> Read", ">   file_path: /p/notes/service.py"]),
+    ({"type": "user", "message": {"content": [{"tool_use_id": "t2", "type": "tool_result", "content": MANY}]}}, [f"  | {i}\tline" for i in range(1, 5001)]),
+    ({"type": "user", "message": {"content": [{"tool_use_id": "t2", "type": "tool_result", "content": LONG}]}}, ["  | " + LONG]),
+    ({"type": "user", "message": {"content": [{"type": "tool_result", "content": "File does not exist.\nNote: you are in /p.", "is_error": True, "tool_use_id": "t3"}]}},
+     ["  ! File does not exist.", "  ! Note: you are in /p."]),
+    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t4", "name": "Edit", "input": {"file_path": "/p/a.py", "old_string": "a = 1\nb = 2", "new_string": "a = 3", "replace_all": False}}]}},
+     ["> Edit", ">   file_path: /p/a.py", ">   old_string: a = 1", ">     b = 2", ">   new_string: a = 3", ">   replace_all: false"]),
+    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t4", "name": "Write", "input": {"file_path": "/p/a.py", "content": MANY}}]}},
+     ["> Write", ">   file_path: /p/a.py", ">   content: 1\tline", *(f">     {i}\tline" for i in range(2, 5001))]),
+    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t5", "name": "Grep", "input": {"pattern": "def save", "path": "/p/notes", "-n": True}}]}},
+     ["> Grep", ">   pattern: def save", ">   path: /p/notes", ">   -n: true"]),
     ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t7", "name": "Skill", "input": {"skill": "design-companion:map-round"}}]}},
-     ["> Skill: design-companion:map-round"]),
-    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": AGENT, "name": "Agent", "input": {"description": "Echo sub test", "prompt": "long", "subagent_type": "general-purpose"}}]}},
-     ["> Agent: Echo sub test"]),
-    ({"type": "user", "message": {"content": [{"tool_use_id": AGENT, "type": "tool_result", "content": [{"type": "text", "text": "Async agent launched."}]}]}},
-     ["  | Async agent launched."]),
+     ["> Skill", ">   skill: design-companion:map-round"]),
+    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": AGENT, "name": "Agent", "input": {"description": "Echo sub test", "prompt": "Run: echo sub\n\nReply with the output.", "subagent_type": "general-purpose"}}]}},
+     ["> Agent", ">   description: Echo sub test", ">   prompt: Run: echo sub", ">     ", ">     Reply with the output.", ">   subagent_type: general-purpose"]),
+    ({"type": "user", "message": {"content": [{"tool_use_id": AGENT, "type": "tool_result", "content": [{"type": "text", "text": "Async agent launched.\nagentId: a1"}, {"type": "image", "source": {"data": "QUJD"}}]}]}},
+     ["  | Async agent launched.", "  | agentId: a1", '  | {"type": "image", "source": {"data": "QUJD"}}']),
+    ({"type": "user", "message": {"content": [{"tool_use_id": "t2", "type": "tool_result", "content": ["a plain string", 5, {"type": "text", "text": "then text"}]}]}},
+     ["  | a plain string", "  | 5", "  | then text"]),
     ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t8", "name": "Bash", "input": {"command": "echo sub"}}]}, "parent_tool_use_id": AGENT},
-     ["    > Bash: echo sub"]),
+     ["    > Bash", "    >   command: echo sub"]),
     ({"type": "user", "message": {"content": [{"tool_use_id": "t8", "type": "tool_result", "content": "sub", "is_error": False}]}, "parent_tool_use_id": AGENT},
      ["      | sub"]),
     ({"type": "assistant", "message": {"content": [{"type": "text", "text": "sub"}]}, "parent_tool_use_id": AGENT}, ["    sub"]),
-    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t9", "name": "TodoWrite", "input": {"todos": []}}]}}, ['> TodoWrite: {"todos": []}']),
-    ({"type": "user", "message": {"content": "a plain text of the user"}}, []),
-    ({"type": "system", "subtype": "task_started", "description": "Echo sub test"}, []),
-    ({"type": "rate_limit_event", "rate_limit_info": {}}, []),
-    ({"type": "result", "subtype": "success", "is_error": False, "result": "Done."}, []),
-    ({"type": "result", "is_error": True, "result": "No conversation found with session ID: x"}, ["  ! No conversation found with session ID: x"]),
+    ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t9", "name": "TodoWrite", "input": {"todos": [{"content": "é"}]}}]}},
+     ["> TodoWrite", ">   todos: [", ">       {", '>         "content": "é"', ">       }", ">     ]"]),
+    ({"type": "assistant", "message": {"content": [{"type": "redacted_thinking", "data": "abc"}]}}, [':: {"type": "redacted_thinking", "data": "abc"}']),
+    ({"type": "user", "message": {"content": "a plain text\nfor the agent"}}, ["<< a plain text", "<< for the agent"]),
+    ({"type": "user", "message": {"content": [{"type": "text", "text": "The skill's own words."}]}}, ["<< The skill's own words."]),
+    ({"type": "result", "subtype": "success", "is_error": False, "result": "Done.\nTwo zones.", "total_cost_usd": 0.02},
+     [":: the call ended", "::   Done.", "::   Two zones."]),
+    ({"type": "result", "is_error": True, "result": "No conversation found with session ID: x"},
+     [":: the call ended with an error", "  ! No conversation found with session ID: x"]),
 ]
 
 
-def test_stream_lines_of_every_kind_of_event():
+def test_stream_lines_of_every_kind_of_event_whole():
     for event, lines in STREAM:
-        assert r.stream_lines(event, Path("/p")) == lines, event
+        assert r.stream_lines(event) == lines, str(event)[:200]
 
 
 def fake_claude(tmp_path, monkeypatch, events):
@@ -122,7 +142,7 @@ def test_run_hands_the_stream_on_and_a_bad_event_or_a_failing_reader_does_not_en
     done = {"type": "result", "is_error": False, "result": "ok", "session_id": "s1"}
     fake_claude(tmp_path, monkeypatch, ["not json", {"type": "user", "message": {"content": [5]}}, text, done])
     got = []
-    assert r.run(tmp_path, "hi", on_stream=got.append).result == "ok" and got == [["hello"]]
+    assert r.run(tmp_path, "hi", on_stream=got.append).result == "ok" and got == [["hello"], [":: the call ended", "::   ok"]]
 
     def full_disk(lines):
         raise OSError("no space left")

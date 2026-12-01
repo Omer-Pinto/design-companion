@@ -451,3 +451,98 @@ def test_the_limit_shown_is_the_limit_sent_also_when_the_map_has_none_and_nothin
     send_changes(page)
     page.wait_for_function("document.querySelector('#savet').textContent.includes('Changes sent')")
     assert sent[-1]["settings"]["max_new_per_round"] == shown == 8 and sent[-1]["settings"].get("expand_zones") is None
+
+
+# ---------- undo: every kind of thing he does goes back on the screen, on the server and after a reload ----------
+
+def seen(page):
+    """Every place of the page that shows a mark, a comment, a rename or a setting (hidden ones as hidden)."""
+    return page.evaluate("""() => { const o = Object.fromEntries(["#card", "#zstats", "#set", "#slack", "#pad", "#cnt", "#sunstats", "#home"].map(s => {
+        const e = document.querySelector(s); return [s, e.hidden ? "" : e.innerHTML]; }));
+        o.undo_off = document.querySelector("#undo").disabled; o.draft = document.querySelector("#draft").hidden; return o; }""")
+
+
+def marks(ch):
+    """The saved changes; the server's empty ones carry no settings, the page's first save carries the round's own."""
+    return {"settings": {"agent_runway": 3, "max_new_per_round": 8, **ch["settings"]}, "zones": ch["zones"], "decisions": ch["decisions"]}
+
+
+def typed(sel, text):
+    return lambda p: (p.click(sel), p.keyboard.type(text))
+
+
+UNDO = lambda p: p.click("#undo")  # noqa: E731
+KINDS = {  # the address to open, what he does there one after the other, and how he undoes each
+    "approve": ("sel=api-accept", ["[data-mark=approve]"], UNDO),
+    "needs details": ("sel=api-accept", ["[data-mark=needs_details]"], UNDO),
+    "reject, with what hangs under it": ("sel=api-create", ["[data-mark=reject]"], UNDO),
+    "a fork's option": ("sel=api-bulk", ["[data-choice=fifty]"], UNDO),
+    "a comment on a decision": ("sel=api-accept", [typed("#note", "Say how long a token lives.")], UNDO),
+    "a comment on a zone": ("focus=api&core=1", [typed("#znote", "Think about abuse.")], UNDO),
+    "a zone's new name": ("focus=api&core=1", [lambda p: p.fill("#zname", "Interface")], UNDO),
+    "the runway": ("set=1", ["#set [data-slack='5']"], UNDO),
+    "the limit of new decisions": ("set=1", ["[data-num='1']"], UNDO),
+    "the zones to expand": ("set=1", ["[data-zx=api]"], UNDO),
+    "several in a row": ("sel=api-accept", ["[data-mark=approve]", typed("#note", "Why?"), "#slack [data-slack='5']", "[data-mark=reject]"], UNDO),
+    "Ctrl Z with the cursor a prototype's button left in the comment": ("sel=site-proto", ["[data-mark=prototype_worked]"], lambda p: p.keyboard.press("Control+z")),
+}
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_undo_takes_it_back_on_the_screen_on_the_server_and_after_a_reload(page, server_url, kind):
+    hash_, steps, undo = KINDS[kind]
+    open_page(page, live_url(server_url, f"{hash_}&key=0&t=3"))
+    screen, before = seen(page), marks(api(page, server_url, "/steps/map/changes"))
+    assert screen["undo_off"]  # the round's default limit, written when the page loads, is not a step of his
+    for step in steps:
+        page.click(step) if isinstance(step, str) else step(page)
+    saved(page, server_url, lambda c: marks(c) != before)
+    assert seen(page) != screen
+    for _ in steps:
+        undo(page)
+    saved(page, server_url, lambda c: marks(c) == before)
+    assert seen(page) == screen
+    page.reload()
+    page.wait_for_function("document.querySelector('#ttl').textContent.length > 0")
+    page.wait_for_timeout(900)
+    assert seen(page) == screen and marks(api(page, server_url, "/steps/map/changes")) == before
+
+
+def test_undo_from_a_frozen_round_goes_back_to_current_changes_and_undoes_there(page, server_url):
+    open_page(page, live_url(server_url, "sel=api-accept&key=0"))
+    page.click("[data-mark=approve]")
+    saved(page, server_url, lambda c: "api-accept" in ids(c))
+    page.click("[data-round='1']")
+    page.wait_for_function("document.querySelector('#sub').textContent.includes('as it arrived')")
+    page.click("#undo")
+    assert "Current changes on round 4" in page.inner_text("#sub") and page.inner_text("#cnt") == "nothing marked yet"
+    saved(page, server_url, lambda c: not ids(c))
+    assert page.is_disabled("#undo")
+
+
+def test_a_click_that_changes_nothing_is_not_a_step_to_undo(page, server_url):
+    open_page(page, live_url(server_url, "set=1&key=0"))
+    page.click("#slack [data-slack='3']")  # the runway already picked
+    page.click("[data-zx='*']")  # "All" when all are on
+    assert page.is_disabled("#undo") and page.inner_text("#cnt") == "nothing marked yet"
+    page.click("#slack [data-slack='5']")
+    page.click("#slack [data-slack='5']")
+    page.click("#undo")  # one click takes the one real change back
+    assert page.locator("#slack .pips button.on").count() == 3 and page.is_disabled("#undo")
+    saved(page, server_url, lambda c: marks(c)["settings"]["agent_runway"] == 3)
+
+
+def test_undo_in_a_walk_shows_the_card_of_the_decision_it_took_back(page, server_url):
+    open_page(page, live_url(server_url, "focus=api&core=1&key=0"))
+    page.click("[data-act=zwalk]")
+    first = page.inner_text("#card .st")
+    page.click("[data-mark=approve]")
+    page.click("#card [data-act=done]")  # Done, next: the next card is on screen
+    second = page.inner_text("#card .st")
+    assert second != first
+    page.click("#walk [data-act=next]")
+    page.click("#undo")
+    assert page.inner_text("#card .st") == first and page.locator("#card [data-mark].on").count() == 0
+    assert page.inner_text("#cnt") == "nothing marked yet" and "1 of" in page.inner_text("#card .fin")
+    page.click("#walk [data-act=next]")  # the walk goes on from the card the undo opened
+    assert page.inner_text("#card .st") == second

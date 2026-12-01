@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from design_companion.merge.merge import merge
+from design_companion.model.check import MAX_CHARS, MAX_POINTS, MAX_SUB
 from design_companion.model.map import Map
 from design_companion.model.reply import Reply
 
@@ -62,3 +63,17 @@ def test_a_design_map_without_its_list_of_changes_prints_the_line_the_skill_show
     (tmp_path / "bare.json").write_text(json.dumps(m))
     code, lines = check(tmp_path / "bare.json")
     assert code == 1 and len(lines) == 1 and f"`{lines[0]}`" in (SKILL / "SKILL.md").read_text()
+
+
+def test_a_wall_of_a_list_prints_the_lines_the_skill_shows_and_every_skill_quotes_the_limits(tmp_path):
+    m = json.loads((EXAMPLES / "valid-map.json").read_text())
+    m["report"]["points"] = ([{"text": "p", "sub": ["s"] * 7}, {"text": "p", "sub": ["y" * 229]}, {"text": "x" * 317}] + [{"text": "p"}] * 10)
+    (tmp_path / "wall.json").write_text(json.dumps(m))
+    code, lines = check(tmp_path / "wall.json")
+    assert code == 1 and len(lines) == 4
+    for line in lines:
+        assert f"`{line}`" in (SKILL / "SKILL.md").read_text()
+    limits = f"at most {MAX_POINTS} points, {MAX_SUB} sub-points under one point, {MAX_CHARS} characters in a point or a sub-point"
+    for doc in ("skills/map-round/SKILL.md", "skills/map-start/SKILL.md", "skills/map-structure/SKILL.md", "skills/CONTRACT.md",
+                "docs/design-brief.md"):
+        assert limits in (SKILL.parents[1] / doc).read_text(), doc

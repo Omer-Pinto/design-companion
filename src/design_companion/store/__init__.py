@@ -208,17 +208,30 @@ class Design:
     # the session of the running round, for the page's "agent working" panel (F12); the run thread is the only writer
     def stream(self, lines: list[str], new: bool = False) -> None:
         """Append shown lines (`new`: a round starts, the file starts over). Never raises: a full disk must not fail the round."""
-        with contextlib.suppress(OSError, ValueError), open(self.dir / "stream.log", "w" if new else "a") as f:
+        with contextlib.suppress(OSError, ValueError), open(self.dir / "stream.log", "w" if new else "a", encoding="utf-8", errors="replace") as f:  # half a character in a result must not lose the event
             f.write("".join(l.replace("\n", " ") + "\n" for l in lines))
 
-    def read_stream(self, after: int = 0, cap: int = 2000) -> dict:
-        """The lines after line `after`, the newest `cap` of them at most. `start` is the round's own first line: it tells one round from the next.
-        shortcut: the whole file is read on every look; fine up to a few MB, read from a byte offset if rounds grow past that."""
+    def read_stream(self, after: int = 0, most: int = 2_000_000) -> dict:
+        """The whole lines after byte `after`, and `offset`: the `after` of the next look. Only the new bytes are read, `most` at the most:
+        when there is more, the oldest are skipped (`skipped`) and the file still holds them.
+        `start` is the round's own first line: it tells one round from the next."""
         try:
-            lines = (self.dir / "stream.log").read_text(errors="replace").split("\n")[:-1]  # a line still being written does not count
-        except FileNotFoundError:
-            lines = []
-        return {"start": lines[0] if lines else None, "lines": lines[max(after, 0):][-cap:], "count": len(lines)}
+            f = open(self.dir / "stream.log", "rb")
+        except OSError:
+            return {"start": None, "lines": [], "offset": 0, "skipped": False}
+        with f:
+            start = f.readline()
+            size = f.seek(0, os.SEEK_END)
+            after = min(max(after, 0), size)
+            begin = max(after, size - most)
+            f.seek(begin)
+            chunk = f.read(most)
+        chunk = chunk[:chunk.rfind(b"\n") + 1]  # a line still being written waits for the next look
+        new = begin + len(chunk)
+        if begin > after and b"\n" in chunk[:-1]:  # the skip landed inside a line: from the next whole one (one line longer than `most` shows its end)
+            chunk = chunk[chunk.find(b"\n") + 1:]
+        return {"start": start.decode(errors="replace").rstrip("\n") if start.endswith(b"\n") else None,
+                "lines": chunk.decode(errors="replace").split("\n")[:-1], "offset": new, "skipped": begin > after}
 
     # code analysis
     def save_analysis(self, analysis: dict) -> None:

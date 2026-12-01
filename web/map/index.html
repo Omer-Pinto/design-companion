@@ -1114,6 +1114,8 @@ function chrome() {
   const fr = S.rounds[Math.min(S.view, S.cur - 1)].round;   // the frozen round the "New in round" switch speaks of
   $("#cnt").textContent = S.sent ? `waiting for round ${now().round + 1}` : tally(); $("#savet").textContent = S.sent ? "✎ Changes sent ✓" : "✎ Send changes →"; $("#trl").textContent = `New in round ${fr}`;
   $("#hv").textContent = `Rounds 1 to ${now().round} are frozen, as they arrived. Your current changes sit on round ${now().round}; nothing reaches the agents until you send. Round ${now().round + 1} is what comes back.`;
+  // a click that changed nothing (the runway already picked) is not a step to undo; the step of a field being typed in stays, whatever it holds so far
+  while (S.undo.length && !document.activeElement.dataset.used && S.undo[S.undo.length - 1].at === JSON.stringify(replyObj())) S.undo.pop();
   $("#undo").disabled = !S.undo.length || S.sent || !!S.off; $("#save").disabled = past() || closed(); $("#tr").checked = S.tr; if (LV.on) liveNote(); else $("#draft").hidden = !S.drafted || S.sent;
   $("#faults").hidden = !S.faults.length; $("#faults").style.cssText = "flex-direction:column;align-items:flex-start;border-radius:14px"; $("#faults").innerHTML = `<span><b>The last round failed.</b> Nothing was lost; your changes are still here.</span>${S.faults.map(f => `<span>${esc(f)}</span>`).join("")}`;
   $(".seg").hidden = LV.on;
@@ -1250,15 +1252,21 @@ function renderCard() {
 // ---------- what the human does ----------
 const cur = id => now().decisions.find(d => d.id === id);
 const curZ = id => now().zones.find(z => z.id === id);
-function remember(d) { const was = clone(d.from_human), id = d.id; S.undo.push(() => { const x = cur(id); if (x) x.from_human = was; }); }
+// one undo step: how to go back, the reply as it was (a step that changed nothing is dropped, see chrome), and the decision it is about
+const undoable = (back, id) => S.undo.push({ back, id, at: JSON.stringify(replyObj()) });
+function remember(d) { const was = clone(d.from_human), id = d.id; undoable(() => { const x = cur(id); if (x) x.from_human = was; }, id); }
 function mark(id, kind, value) {
   const d = cur(id); if (!d || readOnly()) return; remember(d);
   if (kind === "choice") d.from_human.choice = d.from_human.choice === value ? null : value;
   else d.from_human.mark = d.from_human.mark === value ? null : value;   // the same button again clears the mark
   chrome();
 }
-function setting(k, v) { if (readOnly()) return; const m = now(), was = clone(m.settings); S.undo.push(() => (m.settings = was)); m.settings[k] = v; chrome(); }
-function undo() { if (LV.on && (S.sent || S.sending || S.off)) return; const u = S.undo.pop(); if (!u) return; u(); if (document.activeElement) document.activeElement.blur(); chrome(); }
+function setting(k, v) { if (readOnly()) return; const m = now(), was = clone(m.settings); undoable(() => (m.settings = was)); m.settings[k] = v; chrome(); }
+function undo() { if (LV.on && (S.sent || S.sending || S.off)) return; const u = S.undo.pop(); if (!u) return;
+  if (past()) showRound(S.cur);   // an undo is seen: from a frozen round it goes back to current changes,
+  u.back(); if (document.activeElement) document.activeElement.blur();
+  if (u.id && S.sel && S.sel !== u.id) { const w = walking(), i = w ? walkIds().indexOf(u.id) : -1; if (i >= 0) w.i = i; select(u.id); } else chrome();   // and with another card open (a walk moved on) the card of the decision it took back opens
+}
 function select(id, snap, tab) {
   const q = id && SC.dec[id]; S.sel = q ? id : null; S.tab = tab || null; S.more = false;
   if (q && (S.focus !== q.z.id || S.core || deep() || cam.g.zoom < zoneZoom(q.z) * .7)) fly(q.z.id, snap); else chrome();
@@ -1342,7 +1350,7 @@ document.addEventListener("click", e => {
   }
   else if (d.slack) setting("agent_runway", +d.slack);
   else if (d.num) setting("max_new_per_round", clamp((st.max_new_per_round ?? DEF.max_new_per_round) + +d.num, 1, 30));
-  else if (d.zx) { const all = now().zones.map(x => x.id), ex = st.expand_zones || all, nx = d.zx === "*" ? all : ex.includes(d.zx) ? ex.filter(x => x !== d.zx) : [...ex, d.zx]; if (nx.length) setting("expand_zones", nx); }   // "All" picks every zone; the last picked zone cannot be switched off
+  else if (d.zx) { const all = now().zones.map(x => x.id), ex = st.expand_zones || all, nx = d.zx === "*" ? all : ex.includes(d.zx) ? ex.filter(x => x !== d.zx) : [...ex, d.zx]; if (nx.length && nx.length !== ex.length) setting("expand_zones", nx); }   // "All" picks every zone (when all are picked it does nothing); the last picked zone cannot be switched off
   else if (d.sample) { location.hash = d.sample === "large" ? "data=large" : ""; location.reload(); }
   else if (a === "prev") step(-1);
   else if (a === "next") step(1);
@@ -1383,7 +1391,7 @@ document.addEventListener("input", e => {
   const t = e.target, zone = t.id === "znote" || t.id === "zname"; if (t.id !== "note" && !zone) return;
   if (zone) {   // a comment on the whole zone (on a done zone it reopens the zone at once), or a new name for it
     const z = curZ(S.focus); if (!z || readOnly()) return;
-    if (!t.dataset.used) { const was = clone(z.from_human), id = z.id; S.undo.push(() => { curZ(id).from_human = was; }); t.dataset.used = "1"; }   // one undo step per visit to the field
+    if (!t.dataset.used) { const was = clone(z.from_human), id = z.id; undoable(() => { curZ(id).from_human = was; }); t.dataset.used = "1"; }   // one undo step per visit to the field
     if (t.id === "zname") { const v = t.value.trim(); z.from_human.rename = v && v !== z.title ? v : null; $("#home").textContent = `← ${zt(z)}`; }
     else { z.from_human.comment = t.value; const done = zDone(S.view, z.id), k = $("#zstate"); k.textContent = done ? "Done" : "In process"; k.classList.toggle("done", done); }
   } else {
@@ -1403,7 +1411,8 @@ addEventListener("keydown", e => {
   if (e.key === "Enter" && !typing && !e.target.closest("button, a, label") && (S.sel || S.core)) { e.preventDefault(); return done(); }
   if (inQ && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); S.hi = (S.hi || 0) + (e.key === "ArrowDown" ? 1 : -1); return renderHits(); }   // the arrows move through the results; Enter picks the lit one
   if (e.key === "Enter" && inQ) { const r = results(S.q); if (r.length) { go(r[S.hi || 0] || r[0], false, true); clearQ(); } return; }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); return undo(); }
+  // in a comment or name field Ctrl/Cmd + Z belongs to the text only once something was typed in this visit: a prototype's buttons put the cursor there by themselves
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && (!typing || (["note", "znote", "zname"].includes(tid) && !e.target.dataset.used))) { e.preventDefault(); return undo(); }
   if (e.key === "Escape") {
     if (inQ) { e.target.value = ""; search(); return e.target.blur(); }
     if (tid === "why") { S.ask = false; return chrome(); }

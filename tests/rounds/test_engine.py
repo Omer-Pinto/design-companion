@@ -104,6 +104,18 @@ def test_a_map_round_without_its_list_of_changes_goes_back(design):
     assert design.read_faults("map", 2) == []
 
 
+def test_a_wall_of_a_list_goes_back_and_a_stored_round_with_one_is_left_alone(design):
+    wall = {"summary": "s", "points": [{"text": "x" * 317, "sub": ["y" * 229]}]}
+    design.update_state(step="map")
+    design.write_round("map", zones_map(1, phase="design", report=wall))  # stored before the limits: still the last round
+    short = zones_map(2, phase="design", report={"summary": "s", "points": [{"text": "Nothing changed"}]})
+    call = hand_in_caller(zones_map(2, phase="design", report=wall), short)
+    assert go(design, call, "map") == 2 and len(call.calls) == 2
+    assert "- report.points.0.text: 317 characters; a point is one short line, at most 100" in call.calls[1]["prompt"]
+    assert "- report.points.0.sub.0: 229 characters" in call.calls[1]["prompt"]
+    assert design.read_faults("map", 2) == [] and design.read_round("map", 1)["report"] == wall
+
+
 def two_agents(plans, verdicts, on_review=None):
     """The seam for the tasks step: the builder writes the next plan, the reviewer the next verdict (a str is written as it is)."""
     calls, plans, verdicts = [], list(plans), list(verdicts)
