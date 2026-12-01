@@ -353,30 +353,6 @@ def test_the_served_pages_show_the_progress_as_the_designs_status_file_holds_it_
     assert state["step"] == "done" and state["steps"]["tasks"]["has_result"]
 
 
-def test_a_design_accepted_by_an_earlier_version_still_opens_and_nothing_new_is_written(client, project):
-    """Its plan is in `.devflow-visual/` inside its folder, it has the one page of that version and no progress page."""
-    from design_companion.model import plan as P
-    d, design = accepted(client, project)
-    old = d.dir / ".devflow-visual"
-    status = P.fresh_status(SAMPLE_PLAN["plan"])
-    status["waves"][0].update(status="active")
-    for name, to, text in (("plan.json", "plan", json.dumps(SAMPLE_PLAN["plan"])), ("status.json", "progress", json.dumps(status)),
-                           ("ledger.jsonl", "progress", (d.dir / "plan" / "ledger.jsonl").read_text())):
-        (old / to).mkdir(parents=True, exist_ok=True)
-        (old / to / name).write_text(text)
-    (old / "pipeline.json").write_text('{"stage": "done"}')
-    (old / "design-companion.json").write_text(json.dumps({"design": design}))
-    shutil.rmtree(d.dir / "plan")
-    (d.dir / "progress.html").unlink()
-    before = tree(project)
-    state = client.get(f"/api/designs/{design}/state", params=q(project)).json()
-    assert state["step"] == "done" and state["steps"]["tasks"]["has_result"]
-    for name in ("tasks", "progress"):
-        r = client.get(f"/result-pages/{design}/{name}.html", params=q(project))
-        assert r.status_code == 200 and data(r.text)["status"]["waves"][0]["status"] == "active" and data(r.text)["note"] is None
-    assert tree(project) == before  # opened, and not one byte written
-
-
 def test_accept_of_a_round_that_cannot_be_read_leaves_the_step_open_with_a_plain_reason(client, project):
     d, design = at_tasks(client, project, SAMPLE_PLAN | {"review": None})
     (d.dir / "tasks" / "round-001.json").write_text("{ not json")
@@ -386,8 +362,11 @@ def test_accept_of_a_round_that_cannot_be_read_leaves_the_step_open_with_a_plain
     page = client.get(f"/result-pages/{design}/tasks.html", params={**q(project), "round": "latest"})
     assert page.status_code == 409 and page.json()["error"].startswith("The plan cannot be shown: ")
     (d.dir / "tasks" / "round-001.json").write_text(json.dumps(SAMPLE_PLAN | {"plan": SAMPLE_PLAN["plan"] | {"waves": [{"id": "1", "parts": "?"}]}}))
-    assert client.post(f"/api/designs/{design}/steps/tasks/accept", params=q(project)).status_code in (200, 409)  # never a 500
-    assert client.get(f"/result-pages/{design}/tasks.html", params={**q(project), "round": "latest"}).status_code in (200, 409)
+    # a round that can be read, though its plan is not one the check would pass: the page shows it as far as it goes, and
+    # Accept takes it (a step may be accepted at any time, with any result)
+    assert client.get(f"/result-pages/{design}/tasks.html", params={**q(project), "round": "latest"}).status_code == 200
+    assert client.post(f"/api/designs/{design}/steps/tasks/accept", params=q(project)).status_code == 200
+    assert d.state()["step"] == "done" and (d.dir / "plan" / "plan.json").is_file() and (d.dir / "progress.html").is_file()
 
 
 def test_the_log_link_answers_the_lines_oldest_first(client, project):

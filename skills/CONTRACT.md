@@ -111,9 +111,7 @@ When the human accepts the tasks step, the server writes the result inside the d
     plan/coverage.json      the coverage of the map's decisions (this application's own)
 ```
 
-`plan.json`, `status.json` and `ledger.jsonl` are the wave system's own files in content and format, and pass its validator. Each page opens from disk with no server and links to the other. The server serves the same two pages (`/result-pages/{design}/tasks.html` and `/result-pages/{design}/progress.html`); served, they show the status and the ledger as `plan/status.json` and `plan/ledger.jsonl` hold them at that load, and with `?round=latest` the plan of the latest round, before Accept. Nothing is written into the project's own folders, and no folder or file of the wave system's own tooling is made.
-
-A design accepted by an earlier version keeps its plan where that version wrote it (`.devflow-visual/` inside the design's folder, or the project's own when that version copied it there and marked it with the design's name). The pages read it from there; nothing is written there.
+`plan.json`, `status.json` and `ledger.jsonl` are the wave system's own files in content and format, and pass its validator. Each page opens from disk with no server and links to the other. The server serves the same two pages (`/result-pages/{design}/tasks.html` and `/result-pages/{design}/progress.html`); served, they show the status and the ledger as `plan/status.json` and `plan/ledger.jsonl` hold them at that load, and with `?round=latest` the plan of the latest round, before Accept. Nothing is written into the project's own folders, and no folder or file of the wave system's own tooling is made or read. The plan's files are written first (`plan.json` last of them), then the two pages; if a write fails, what that Accept wrote is removed and the step stays open.
 
 ## The design's log
 

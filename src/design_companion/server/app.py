@@ -265,9 +265,7 @@ def create_app(**run_kw) -> FastAPI:
             # everything that can fail is built and written before the step is closed: a round that cannot be read
             # (a broken file, a field of the wrong kind) leaves the step open with a plain reason, never half closed
             try:
-                files = results.plan_files(d) if step == "tasks" else None
-                results.write_page(d, step)  # the tasks step: its two pages, the task breakdown and the progress
-                results.write_plan(d, files)  # the plan as the wave system's own files, inside the design's folder only
+                results.write_result(d, step)  # the tasks step: the plan's files, then its two pages; all or nothing
             except UNREADABLE as e:
                 raise HTTPException(409, f"The step was not accepted: its result page could not be written ({why(e)}).") from None
         rounds.accept(project_of(d), d.dir.name, step)

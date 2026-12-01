@@ -1,7 +1,6 @@
 """The results of a design: the self-contained pages of the accepted steps and the plan's files, all in the design's folder.
 
-The server calls write_page (and, for the tasks step, write_plan) right after a step is accepted. Nothing is ever
-written outside the design's folder.
+The server calls write_result right after a step is accepted. Nothing is ever written outside the design's folder.
 """
 import json
 import os
@@ -53,7 +52,6 @@ def _map_page(m: dict) -> str:
 
 PLAN_DIR = "plan"  # inside the design's folder: the plan's files, in the wave system's own format
 PLAN, STATUS, LEDGER, COVERAGE = "plan.json", "status.json", "ledger.jsonl", "coverage.json"
-OLD_DIR = ".devflow-visual"  # where an earlier version wrote them (plan/plan.json, progress/status.json, progress/ledger.jsonl): read, never written
 OLD = "An earlier version of Design Companion made this plan, so parts of it may be missing."
 
 
@@ -96,21 +94,9 @@ def _read(plan: Path, status: Path, ledger: Path) -> tuple[dict, dict, list] | N
 
 
 def _files(d: Design) -> tuple[dict, dict, list] | None:
-    """The accepted plan's files as they stand now: the design's own, or where an earlier version left them."""
+    """The accepted plan's files as they stand now, in the design's own `plan/` folder."""
     mine = d.dir / PLAN_DIR
-    if (mine / PLAN).is_file():
-        return _read(mine / PLAN, mine / STATUS, mine / LEDGER)
-    old = [d.dir / OLD_DIR]
-    try:  # an earlier version could copy the plan into the project's own folder, and marked it with the design's name
-        there = d.dir.parents[1] / OLD_DIR
-        if json.loads((there / "design-companion.json").read_text()).get("design") == d.dir.name:
-            old.insert(0, there)
-    except (OSError, ValueError, AttributeError):
-        pass
-    for root in old:
-        if found := _read(root / "plan" / PLAN, root / "progress" / STATUS, root / "progress" / LEDGER):
-            return found
-    return None
+    return _read(mine / PLAN, mine / STATUS, mine / LEDGER)
 
 
 # How the two pages name each other: as files side by side in the design's folder, and as the server serves them.
@@ -173,28 +159,54 @@ def plan_files(d: Design) -> dict[str, str] | None:
     }
 
 
-def _write(path: Path, text: str) -> None:
-    """All or nothing, like the store's JSON."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
-    with os.fdopen(fd, "w") as f:
-        f.write(text)
-    os.replace(tmp, path)
+def _write_all(files: list[tuple[Path, str]]) -> None:
+    """Write these files in this order, all or nothing: each through a temp file, and on any failure every file this call
+    wrote, its temp files and the folders it made are removed again."""
+    made, dirs = [], []
+    try:
+        for path, text in files:
+            for folder in reversed([p for p in (path.parent, *path.parent.parents) if not p.exists()]):
+                folder.mkdir()
+                dirs.append(folder)
+            fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
+            made.append(Path(tmp))
+            with os.fdopen(fd, "w") as f:
+                f.write(text)
+            os.replace(tmp, path)
+            made[-1] = path
+    except BaseException:
+        for path in made:
+            path.unlink(missing_ok=True)
+        for folder in reversed(dirs):
+            try:
+                folder.rmdir()
+            except OSError:
+                pass
+        raise
+
+
+def _pages(d: Design, step: str) -> list[tuple[Path, str]]:
+    if step == "map":
+        return [(page_path(d, "map"), _map_page(_good(d, "map")))]
+    data = page_data(_good(d, "map"), _good(d, "tasks"), links=ON_DISK)
+    return [(page_path(d, page), plan_page_of(data, page)) for page in ("progress", "tasks")]
 
 
 def write_plan(d: Design, files: dict[str, str] | None) -> None:
-    """On Accept: the plan's files, in `<design>/plan/` and nowhere else."""
-    for name, text in (files or {}).items():
-        _write(d.dir / PLAN_DIR / name, text)
+    """The plan's files, in `<design>/plan/` and nowhere else."""
+    _write_all([(d.dir / PLAN_DIR / name, text) for name, text in (files or {}).items()])
 
 
 def write_page(d: Design, step: str) -> Path:
-    """Write the result of an accepted step from its last good round; returns the page (for the tasks step, the task
-    breakdown: the progress page is written beside it)."""
-    if step == "map":
-        _write(page_path(d, "map"), _map_page(_good(d, "map")))
-    else:
-        data = page_data(_good(d, "map"), _good(d, "tasks"), links=ON_DISK)
-        for page in ("progress", "tasks"):
-            _write(page_path(d, page), plan_page_of(data, page))
+    """Write the page of a step from its last good round; returns it (for the tasks step, the task breakdown: the progress
+    page is written beside it)."""
+    _write_all(_pages(d, step))
+    return page_path(d, step)
+
+
+def write_result(d: Design, step: str) -> Path:
+    """On Accept: everything the step leaves in the design's folder, built whole before the first byte is written. For the
+    tasks step: the plan's files first (plan.json last of them), then the two pages. All or nothing."""
+    plan = [(d.dir / PLAN_DIR / name, text) for name, text in (plan_files(d) or {}).items()] if step == "tasks" else []
+    _write_all(plan + _pages(d, step))
     return page_path(d, step)

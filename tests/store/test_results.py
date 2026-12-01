@@ -1,5 +1,6 @@
 """The result pages, written to disk from a design built with the store (no browser here: tests/pages/results/ opens them)."""
 import json
+import shutil
 import re
 from pathlib import Path
 
@@ -7,7 +8,7 @@ import pytest
 
 from design_companion.store import Design
 from design_companion.model import plan as P
-from design_companion.store.results import page_data, page_path, plan_files, plan_page, write_page, write_plan
+from design_companion.store.results import page_path, plan_files, plan_page, write_page, write_plan, write_result
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_ROUNDS = json.loads((ROOT / "src/design_companion/server/sample/rounds.json").read_text())
@@ -95,6 +96,44 @@ def test_the_plans_files_are_the_wave_systems_own_and_sit_in_the_designs_plan_fo
     assert not list(design.dir.rglob(".devflow-visual")) and not list(tmp_path.glob(".devflow-visual"))
 
 
+def tree(root: Path) -> dict:
+    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def test_accept_writes_the_plan_files_first_then_the_pages_and_a_failure_leaves_nothing_of_it(design, monkeypatch):
+    import os
+    design.write_round("tasks", SAMPLE_PLAN | {"review": None})
+    before, order, replace = tree(design.dir), [], os.replace
+    monkeypatch.setattr(os, "replace", lambda a, b: (order.append(Path(b).name), replace(a, b))[1])
+    write_result(design, "tasks")
+    assert order == ["status.json", "ledger.jsonl", "coverage.json", "plan.json", "progress.html", "task-breakdown.html"]
+    for name in ("plan", "progress.html", "task-breakdown.html"):  # as before Accept
+        (shutil.rmtree if name == "plan" else Path.unlink)(design.dir / name)
+    assert tree(design.dir) == before
+    for fails_at in order:  # wherever it breaks, not one file, temp file or folder of it is left
+        def failing(a, b, fails_at=fails_at):
+            if Path(b).name == fails_at:
+                raise OSError(28, "No space left on device", str(b))
+            replace(a, b)
+        monkeypatch.setattr(os, "replace", failing)
+        with pytest.raises(OSError):
+            write_result(design, "tasks")
+        assert tree(design.dir) == before and not (design.dir / "plan").exists(), fails_at
+
+
+def test_nothing_named_devflow_visual_is_read(design, tmp_path):
+    design.write_round("tasks", SAMPLE_PLAN | {"review": None})
+    other = json.loads(json.dumps(SAMPLE_PLAN["plan"]))
+    other["waves"][0]["name"] = "another plan"
+    for root in (design.dir / ".devflow-visual", tmp_path / ".devflow-visual"):  # whatever sits there, marked with this design's name or not
+        for name, text in (("plan/plan.json", json.dumps(other)), ("progress/status.json", json.dumps(P.fresh_status(other))), ("progress/ledger.jsonl", ""),
+                           ("design-companion.json", json.dumps({"design": "notes"}))):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text)
+    assert data_of(plan_page(design, "tasks", live=True))["plan"] == SAMPLE_PLAN["plan"]
+    assert ".devflow-visual" not in (ROOT / "src/design_companion/store/results.py").read_text()
+
+
 def test_the_served_progress_is_read_from_the_designs_own_status_file_at_every_load(design):
     design.write_round("tasks", SAMPLE_PLAN | {"review": None})
     write_page(design, "tasks"), write_plan(design, plan_files(design))
@@ -108,43 +147,6 @@ def test_the_served_progress_is_read_from_the_designs_own_status_file_at_every_l
     assert data_of(page_path(design, "progress").read_text())["status"]["waves"][0]["status"] == "pending"  # the saved file is the plan as accepted
     status_file.write_text("{ half a write")  # a file that cannot be read: the round's own fresh status, never an error
     assert data_of(plan_page(design, "progress", live=True))["status"]["waves"][0]["status"] == "pending"
-
-
-def earlier_layout(root: Path, plan: dict, done: bool = False, mark: str | None = None) -> None:
-    """A plan's files as an earlier version wrote them: `.devflow-visual/` with plan/ and progress/ inside."""
-    status = P.fresh_status(plan)
-    if done:
-        status["waves"][0].update(status="done")
-        status["waves"][0]["parts"][0].update(status="done", done=2, tasks=[{"n": 1, "status": "done"}, {"n": 2, "status": "done"}])
-    for name, text in (("plan/plan.json", json.dumps(plan)), ("progress/status.json", json.dumps(status)), ("pipeline.json", '{"stage": "done"}'),
-                       ("progress/ledger.jsonl", "".join(json.dumps(r) + "\n" for r in P.stamped(SAMPLE_PLAN["ledger"]))),
-                       *([("design-companion.json", json.dumps({"design": mark}))] if mark else [])):
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(text)
-
-
-def tree(root: Path) -> dict:
-    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
-
-
-def test_a_design_accepted_by_an_earlier_version_still_opens_from_where_its_plan_is_and_nothing_is_written(design, tmp_path):
-    design.write_round("tasks", SAMPLE_PLAN | {"review": None})
-    earlier_layout(design.dir / ".devflow-visual", SAMPLE_PLAN["plan"], done=True)
-    before = tree(tmp_path)
-    for page in ("tasks", "progress"):
-        data = data_of(plan_page(design, page, live=True))
-        assert data["status"]["waves"][0]["status"] == "done" and data["note"] is None and data["plan"] == SAMPLE_PLAN["plan"]
-    assert tree(tmp_path) == before
-    # an earlier version could copy the plan into the project's own folder, marked with the design's name: its progress is there
-    patched = json.loads(json.dumps(SAMPLE_PLAN["plan"]))
-    patched["waves"][0]["name"] = "ground, patched"
-    earlier_layout(tmp_path / ".devflow-visual", patched, mark="notes")
-    data = data_of(plan_page(design, "tasks", live=True))
-    assert data["plan"]["waves"][0]["name"] == "ground, patched" and data["status"]["waves"][0]["status"] == "pending"
-    (tmp_path / ".devflow-visual" / "design-companion.json").write_text(json.dumps({"design": "another"}))  # not this design's: left alone
-    before = tree(tmp_path)
-    assert data_of(plan_page(design, "tasks", live=True))["plan"]["waves"][0]["name"] == "ground"
-    assert tree(tmp_path) == before
 
 
 def test_a_plan_with_script_tags_in_its_text_cannot_break_the_page(design):
