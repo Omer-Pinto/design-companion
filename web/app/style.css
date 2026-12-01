@@ -79,8 +79,16 @@ td input:not([type=checkbox], [type=radio]) { padding: 5px 9px; }
 /* the actions */
 .acts { display: flex; align-items: center; gap: 6px; flex: none; padding-left: 10px; border-left: 1px solid rgba(255, 255, 255, .14); }
 .acts:empty { display: none; }
+#strip .act { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 11px 0 9px; }
+.act svg { flex: none; }
+#strip #back { width: 24px; padding: 0; justify-content: center; border-color: rgba(255, 255, 255, .22); color: var(--soft); } /* the arrow says it; its name is its tooltip */
+#back span { display: none; }
+#strip .go:disabled { background: none; color: var(--gold); border-color: var(--line); } /* off, not muddy */
+#run { border-color: rgba(47, 217, 122, .5); color: #c9f7dc; }
+#run svg { color: var(--ok); }
+#run:hover:not(:disabled) { border-color: var(--ok); background: rgba(47, 217, 122, .13); }
 #stop { border-color: rgba(255, 123, 123, .55); color: #ffc9c9; }
-#stop::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 1.5px; background: var(--bad); margin-right: 7px; }
+#stop svg { color: var(--bad); }
 #stop:hover:not(:disabled) { border-color: var(--bad); background: rgba(255, 93, 93, .14); }
 /* one line that gives way: what the agent does now, whole on hover */
 #live { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
