@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from design_companion.merge.merge import merge
-from design_companion.model.check import MAX_CHARS, MAX_POINTS, MAX_SUB
+from design_companion.model.check import MAX_CHARS, MAX_POINTS, MAX_SUB, TEXT
 from design_companion.model.map import Map
 from design_companion.model.reply import Reply
 
@@ -77,3 +77,31 @@ def test_a_wall_of_a_list_prints_the_lines_the_skill_shows_and_every_skill_quote
     for doc in ("skills/map-round/SKILL.md", "skills/map-start/SKILL.md", "skills/map-structure/SKILL.md", "skills/CONTRACT.md",
                 "docs/design-brief.md"):
         assert limits in (SKILL.parents[1] / doc).read_text(), doc
+
+
+def test_a_long_text_prints_the_lines_the_skill_shows_and_the_skills_quote_every_length(tmp_path):
+    m = json.loads((EXAMPLES / "valid-map.json").read_text())
+    m["decisions"][1] |= {"details": "x" * 608, "statement": "x" * 160}
+    m["decisions"][1]["from_agents"]["reply"] = "x" * 229
+    m["report"]["summary"] = "x" * 330
+    (tmp_path / "long.json").write_text(json.dumps(m))
+    code, lines = check(tmp_path / "long.json")
+    text = (SKILL / "SKILL.md").read_text()
+    assert code == 1 and len(lines) == 4
+    for line in lines:
+        assert f"`{line}`" in text
+    rows = [l for l in text.splitlines() if l.startswith("| ") and l.rstrip(" |").split("| ")[-1].isdigit()]
+    assert [int(l.rstrip(" |").split("| ")[-1]) for l in rows] == [most for most, _ in TEXT.values()]  # the table, in the order of the constants
+    most = {k: v for k, (v, _) in TEXT.items()}
+    brief = (SKILL.parents[1] / "docs/design-brief.md").read_text()
+    for said in (f"the statement {most['statement']};", f"included) {most['details']};", f"choice {most['option']};", f"reason {most['depends_why']};",
+                 f"`change_note`) {most['change_note']};", f"(`reply`) {most['reply']};", f"summary {most['summary']};", f"progress line {most['progress']};",
+                 f"report {most['zone_summary']};", f"removed {most['removed_why']}."):
+        assert said in brief, said
+    for name in ("map-start", "map-round"):
+        skill = (SKILL.parent / name / "SKILL.md").read_text()
+        for said in (f"at most {most['statement']} characters;", f"at most {most['details']} characters in all;", f"(at most {most['depends_why']} characters)",
+                     f"(at most {most['summary']} characters)", f"(at most {most['progress']} characters)"):
+            assert said in skill, (name, said)
+    round_ = (SKILL.parent / "map-round" / "SKILL.md").read_text()
+    assert f"(at most {most['reply']} characters)" in round_ and f"(at most {most['zone_summary']} characters)" in round_

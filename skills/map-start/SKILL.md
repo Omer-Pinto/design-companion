@@ -76,13 +76,15 @@ Leaving things undone is part of the design. The report's progress line can say 
 The human reads little, so each decision must be quick to read and exact:
 
 - a short title;
-- one clear statement, precise enough that two people could not build it two different ways;
-- the reasoning in `details`: why, what it rules out, an example if it helps;
+- one statement: a short sentence, precise enough that two people could not build it two different ways, at most 140 characters;
+- the Why in `details`: the two or three short sentences he needs to say yes or no, then the code line (below) on its own last line, at most 320 characters in all;
 - plain words, no jargon you would have to explain.
 
-Limits, so the human can read it fast: statement, one sentence of about 25 words; details, at most four short sentences, then the code line (below) on its own last line, naming one file only. Do not write a code line that states an absence ("use no csv module"): it names no file.
+He opens the map little by little: a title on the map, the statement when he comes close, the Why when he opens the card. The card is narrow and he glances at it, so a Why he has to scroll is a Why he does not read, and he approves blind. Write what he would say to a colleague across the table: what the decision gives, and the one thing that would make him choose otherwise. Evidence is one fact with its number, not the way you found it. The rest of what you learned belongs in `<design folder>/analysis/`, where the next rounds read it. Do not open by answering him ("Yes: ..."); the answer to a comment is the reply. Do not write a code line that states an absence ("use no csv module"): it names no file.
 
-Link a decision to what it really leans on. If the text of a decision refers to another one, the link is in `depends_on`, not only in the prose: the page draws links, not sentences. A link that crosses zones carries its reason in `depends_why`, one short line, so he can see why the zones touch.
+A Why that is too long: "Today a tag is matched exactly as typed, so 'Work' and 'work' become two tags. I measured the sample store: 14 of 120 tags differ only by case, and 31 notes sit under the wrong one. Lower-casing on save fixes new notes but not old ones, so the import also lower-cases what it reads, and the list shows tags as first typed so nothing looks changed to the user. I recommend this over a one-time migration, which would rewrite every note file." The same Why, as he reads it: "Tags that differ only by case become one tag, shown as first typed. In the sample store 14 of 120 tags are such doubles. Old notes are not rewritten." and, on its own last line, "In the code: notes/service.py, add() stores a tag as typed."
+
+Link a decision to what it really leans on. If the text of a decision refers to another one, the link is in `depends_on`, not only in the prose: the page draws links, not sentences. A link that crosses zones carries its reason in `depends_why`, a few words (at most 80 characters), so he can see why the zones touch.
 
 A real choice the human would want to make is never buried in `details`. Make it its own decision, or a fork if it makes or breaks the design. `pivotal` is for the few decisions the design turns on; if most of a round is pivotal, the label says nothing.
 
@@ -90,7 +92,7 @@ A real choice the human would want to make is never buried in `details`. Make it
 
 ## The report
 
-Write the report as the map's structure asks. Its `summary` says in a few plain sentences what this round is. Its counts must be true. Its `progress` is one sober line with its reason, saying where the design really stands (do not claim that something waits if a decision here already leans on it), for example: "First sketch: the import's error rule and the storage shape are laid; everything else waits for your reaction to them."
+Write the report as the map's structure asks. Its `summary` says in two or three short plain sentences what this round is (at most 300 characters); what was laid is in the points, so it does not list it. Its counts must be true. Its `progress` is one sober line with its reason (at most 160 characters), saying where the design really stands (do not claim that something waits if a decision here already leans on it), for example: "First sketch: the import's error rule and the storage shape are laid; everything else waits for your reaction to them."
 
 Its `points` are what he reads once, on the site, when the round arrives: he scans the list in ten seconds to know where on the map to look. So a point is one short line that says what you laid, in a few plain words, and names a decision by its title, never by its id. Everything longer has its home on the map, and he opens it there: the reasoning in each decision's `details`, the wording in its statement, why these came first and what waits in `summary` and `progress`. The list repeats none of it: no reasoning, no recommendation, no statement said again. Count, and use `sub` only to name the items of one point, each a few words. The check holds the list to it: at most 12 points, 6 sub-points under one point, 100 characters in a point or a sub-point. It is the same truth as the per-zone lists of ids. Whether it is true and complete nobody checks but you.
 

@@ -86,6 +86,7 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | C2 | It is not measured by the share of open decisions: the map grows every round, so a later round has more open decisions and is still further along. | ruled |
 | C4 | How the design is progressing is said by the agents, not worked out by the page: one short line each round, with its reason (`report.progress`). Example: "Settling: Security and Email are closed, the open work is all in API." The mock still shows the page's own word (First sketch, Converging, Growing, Holding, Reopened, Diverging) and is not changed for now. | ruled |
 | C8 | Every round of the map the agents also send a list of all the changes they made, in plain words, for the human to read in one place when the round arrives (`report.points`): a list of points, each of which may hold its own list of sub-points. The points are short lines he scans, not prose (at most 12 points, 6 sub-points under one point, 100 characters in a point or a sub-point; a longer list is refused like any other fault): the detail lives on the map and the list only points at it. It names what was added, changed, removed and sent back for approval, what changed because of his comments and marks, and gives in a few words the cause of a change he did not ask for directly (a decision in one zone changed because a decision in another changed). It stands beside the report's sentences and does not replace them. The map's class guards its shape; a round of the map without it is refused; that it names every change truthfully is the agents' responsibility and is not verified. The zones phase has no list. Not in the mock. Owner, issue #2, 2026-11-30. | ruled |
+| C9 | Every text the human reads on the map is short, because a card is glanced at and a text he must scroll is not read. Each has a most, in characters: the statement 140; the Why (`details`, its code line included) 320; an option of a choice 140; a link's reason 80; what changed (`change_note`) 120; the agents' answer (`reply`) 200; the round's summary 300; the progress line 160; a zone's sentence in the report 200; why a decision was removed 200. A round of the map with a longer text is refused like any other fault, but only for texts written in that round: a text that stands as the last round had it, an approved decision's included, is never refused. The map's class does not hold the lengths, so every stored round still loads. Not in the mock; the mock's sample is not changed. The numbers are a first proposal, judged on the card at its real width. | proposed |
 | C7 | The picture per round is kept simple: one bar per round, its height the number of decisions, its filled part the approved ones, and dots for zones done. In current changes a last bar, "current", is live. No stacked slices, no sentences. | ruled |
 | C5 | Zones done, out of all zones, is part of progress. A done zone that stops being done is lost ground. | ruled |
 
@@ -185,7 +186,7 @@ Two files per round: the map, written by the agents, and the reply, written by t
   "restored_from": null,
 
   "report": {
-    "summary": "The round in a few sentences.",
+    "summary": "The round in two or three short sentences.",
     "progress": "Settling: Security and Email are closed, the open work is all in API.",
     "points": [
       { "text": "The lifetime is now 72 hours (your change)" },
@@ -219,7 +220,7 @@ Two files per round: the map, written by the agents, and the reply, written by t
       "id": "db-tables", "zone": "db", "kind": "pivotal",
       "title": "Separate tables",
       "statement": "Store graph runs and node runs in separate tables.",
-      "details": "The full story: reasoning, what it rules out, examples.",
+      "details": "The Why: two or three short sentences, then the code line.",
       "depends_on": ["db-choice", "api-run-shape"],
       "depends_why": { "api-run-shape": "The tables follow the shape the API returns." },
       "status": "approved",
@@ -237,6 +238,7 @@ Rules for the map:
 - `report` is written fresh each round and covers only the last round. `progress` is the agents' one line on how the design is progressing, with the reason (C4). In the `zones` phase it is the summary alone.
 - `report.points` is the agents' list of every change of the round, in plain words (C8). A point is `{ "text": "...", "sub": ["...", "..."] }`; `text` is one short line; `sub` names the items of that point, a few words each, and may be left out. Empty in the `zones` phase.
 - `from_agents.change`: `new`, `changed`, `back_for_approval`, or null. `reply` is the agents' answer to the human's last comment on this decision.
+- Every text the human reads has a most, in characters (C9).
 - A zone's `state`: `in_process` or `complete` (done).
 - `options` and `recommended` are filled only on a fork. An option is `{ "id": "fifty", "text": "Up to 50 addresses per request." }`; `recommended` is an option id.
 - `kind`: `pivotal`, `ordinary` or `prototype`. No decision's `depends_on` may name a prototype (B23).
