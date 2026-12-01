@@ -233,15 +233,180 @@ def test_tasks_screen(page, server_url):
     assert ("POST", "/designs/tasks-sample/steps/tasks/run") in seen
 
 
-def test_done_screen_links_to_both_results(page, server_url):
+ACCEPTED = [{"at": f"2026-11-{day}T{at}:00+00:00", "step": step, "text": text} for day, at, step, text in (
+    ("27", "09:20", "zones", "Zones accepted"), ("28", "14:03", "map", "Map round 4 arrived"), ("28", "16:41", "map", "Map accepted"),
+    ("29", "10:05", "tasks", "Task breakdown round 1 arrived"), ("29", "10:32", "tasks", "Task breakdown accepted"))]
+
+
+def test_done_says_what_was_made_with_counts_from_the_accepted_map_and_plan(page, server_url):
+    m = api(server_url, "/designs/done-sample/steps/map/rounds/4")["content"]
+    approved = sum(d["status"] == "approved" for d in m["decisions"])
+    assert 0 < approved < len(m["decisions"])
     open_design(page, server_url, "done-sample")
-    assert page.locator("a.result").count() == 2
+    page.wait_for_selector(".done")
+    assert page.inner_text("#done-title") == "Done sample" and "the design is done" in page.inner_text(".done .hero").lower()
+    count = lambda k: page.locator(f"#n-{k}").inner_text().lower().split("\n")
+    assert count("zones") == [str(len(m["zones"])), "zones"]
+    assert count("decisions") == [str(len(m["decisions"])), "decisions", f"{approved} approved"]
+    assert count("tasks") == ["1", "task"] and count("waves") == ["1", "wave"]  # the sample plan: one wave with one task
+    # the log has no "accepted" line in this sample: the steps are named, and no time is made up
+    assert [t.replace("\n", " ") for t in page.locator("#accepted li").all_inner_texts()] == ["Zones accepted", "Design map accepted", "Task breakdown accepted"]
+    cards = page.locator("#results a.result")
+    assert cards.count() == 2 and page.locator("a.result").count() == 2
+    assert f"{len(m['zones'])} zones, {len(m['decisions'])} decisions" in cards.nth(0).inner_text() and "design-map.html" in cards.nth(0).inner_text()
+    assert "1 task in 1 wave" in cards.nth(1).inner_text() and "task-breakdown.html" in cards.nth(1).inner_text()
+    assert "/tmp/.design-companion/done-sample/" in page.inner_text("#kept")
+    a, b = cards.nth(0).bounding_box(), cards.nth(1).bounding_box()
+    assert a["y"] == b["y"] and a["width"] == b["width"] > 300 and a["height"] == b["height"]  # two doors, side by side
+    assert page.evaluate("document.documentElement.scrollHeight <= innerHeight && document.querySelector('#main').scrollHeight <= document.querySelector('#main').clientHeight")
     shot(page, "done")
+    # the times are the log's own lines; a plan of the real shape (tasks, and waves under plan) is counted too; a flat plan has no waves
+    plan = {"mode": "waves", "tasks": [{"id": f"T{i}"} for i in range(1, 8)], "plan": {"waves": [{"id": "1"}, {"id": "2"}, {"id": "3"}]}}
+    page.route("**/designs/done-sample/log*", lambda r: r.fulfill(json={"lines": ACCEPTED}))
+    page.route("**/designs/done-sample/steps/tasks/rounds/*", lambda r: r.fulfill(json={**r.fetch().json(), "content": plan}))
+    page.reload()
+    page.wait_for_selector(".done")
+    times = page.locator("#accepted li span").all_inner_texts()
+    assert len(times) == 3 and all(re.fullmatch(r"accepted .*\d.*\d\d:\d\d.*", t) for t in times) and "27" in times[0] and "28" in times[1] and "29" in times[2]
+    assert count("tasks") == ["7", "tasks"] and count("waves") == ["3", "waves"] and "7 tasks in 3 waves" in page.locator("#results a.result").nth(1).inner_text()
+    page.route("**/designs/done-sample/steps/tasks/rounds/*", lambda r: r.fulfill(json={**r.fetch().json(), "content": {**plan, "mode": "flat", "plan": None}}))
+    page.reload()
+    page.wait_for_selector(".done")
+    assert page.locator("#n-waves").count() == 0 and "7 tasks, each" in page.locator("#results a.result").nth(1).inner_text()
+
+
+PAGE = "<!doctype html><title>A result</title><h1>A result page</h1>"
+
+
+def test_a_result_opens_inside_the_site_under_the_bar_and_back_returns_to_done(page, server_url):
+    page.route("**/results/done-sample/*.html", lambda r: r.fulfill(content_type="text/html", body=PAGE))  # the sample server has no result pages
+    open_design(page, server_url, "done-sample")
+    page.wait_for_selector(".done")
+    start = page.url
     seen = []
     page.on("request", lambda r: seen.append(r.url) if "/result" in r.url and "/api/" in r.url else None)
     page.click("a.result[data-step=tasks]")
-    page.wait_for_url("**/results/done-sample/tasks.html")
-    assert any("/steps/tasks/result" in u for u in seen)
+    page.wait_for_selector("iframe#result")
+    assert page.url == start + "#result=tasks" and any("/steps/tasks/result" in u for u in seen)
+    assert page.get_attribute("iframe#result", "src") == "/results/done-sample/tasks.html"  # the result's own page, as the server names it
+    assert page.get_attribute("#result-alone", "href") == "/results/done-sample/tasks.html" and page.get_attribute("#result-alone", "target") == "_blank"
+    bar, head, frame = (page.locator(x).bounding_box() for x in ("#strip", "#result-view header", "iframe#result"))
+    assert bar["y"] == 0 and page.locator("#strip .row").is_visible() and page.inner_text(".step.now") == "Done"  # the bar stays
+    assert head["y"] >= bar["height"] - 1 and frame["y"] >= head["y"] + head["height"] - 1 and frame["width"] == 1600
+    assert abs(frame["y"] + frame["height"] - 1000) <= 1 and frame["height"] > 850  # the rest of the window is the result
+    assert page.inner_text("#result-view h2") == "Task breakdown result" and "Back to Done" in page.inner_text("#result-back")
+    shot(page, "done-result")
+    page.wait_for_timeout(1300)  # the polling draws nothing again: the page he reads is not loaded again
+    page.evaluate("document.querySelector('#result').dataset.same = '1'")
+    page.evaluate("render()")
+    page.wait_for_timeout(200)
+    assert page.get_attribute("iframe#result", "data-same") == "1"
+    assert page.frame_locator("#result").locator("h1").inner_text() == "A result page" and page.locator("#result-none").count() == 0
+    steps = page.evaluate("history.length")
+    page.click("#result-back")  # the way back on the page is one step back: the browser's Back does not open the result again
+    page.wait_for_selector(".done")
+    assert page.url == start and page.locator("iframe#result").count() == 0 and page.evaluate("history.length") == steps
+    page.go_forward()  # it is the step he came from: Forward opens the result, Back leaves it
+    page.wait_for_selector("iframe#result")
+    assert page.url.endswith("#result=tasks")
+    page.go_back()
+    page.wait_for_selector(".done")
+    assert page.url == start
+    page.goto("about:blank")  # Back from Done leaves the site's page as before the result was ever opened
+    page.goto(start)
+    page.wait_for_selector(".done")
+    page.click("a.result[data-step=map]")
+    page.wait_for_selector("iframe#result")
+    assert page.inner_text("#result-view h2") == "Design map result" and page.get_attribute("iframe#result", "src") == "/results/done-sample/map.html"
+    page.click("#result-back")
+    page.wait_for_selector(".done")
+    page.go_back()
+    page.wait_for_url("about:blank")
+    page.goto(start + "#result=map")  # the address is the result's: a bookmark, or a reload, opens it again
+    page.wait_for_selector("iframe#result[src='/results/done-sample/map.html']")
+    page.reload()
+    page.wait_for_selector("iframe#result[src='/results/done-sample/map.html']")
+    page.click("#strip button.step.now")  # the current step in the bar is a way back too; opened by its address, there is no step to go back
+    page.wait_for_selector(".done")
+    assert page.url == start
+    page.click("a.result[data-step=tasks]")
+    page.wait_for_selector("iframe#result[src='/results/done-sample/tasks.html']")
+    page.go_back()
+    page.wait_for_selector(".done")
+    assert page.url == start
+
+
+def test_a_result_that_cannot_be_shown_says_so_in_one_plain_line(page, server_url):
+    open_design(page, server_url, "done-sample")  # the sample server has no result page: it answers a line of JSON
+    page.wait_for_selector(".done")
+    page.click("a.result[data-step=tasks]")
+    page.wait_for_selector("#result-none")
+    assert page.inner_text("#result-none") == "This page could not be shown. The server says: Not Found." and page.locator("iframe#result").count() == 0
+    assert "Back to Done" in page.inner_text("#result-back") and page.get_attribute("#result-alone", "href") == "/results/done-sample/tasks.html"
+    page.click("#result-back")
+    page.wait_for_selector(".done")
+    page.route("**/results/done-sample/map.html", lambda r: r.fulfill(status=409, json={"error": "the plan cannot be shown: it has no 'tasks'"}))
+    page.click("a.result[data-step=map]")
+    page.wait_for_selector("#result-none")
+    assert page.inner_text("#result-none") == "This page could not be shown. The server says: the plan cannot be shown: it has no 'tasks'."
+    page.click("#result-back")
+    page.wait_for_selector(".done")
+    page.route("**/results/done-sample/map.html", lambda r: r.fulfill(status=500, content_type="text/plain", body="boom"))  # no reason given: the one line alone
+    page.click("a.result[data-step=map]")
+    page.wait_for_selector("#result-none")
+    assert page.inner_text("#result-none") == "This page could not be shown."
+
+
+WAVE = lambda i, n: {"id": str(i), "name": f"wave {i}", "parts": [{"id": f"{i}A", "tasks": [{"n": k} for k in range(1, n + 1)]}, {"id": f"{i}B", "tasks": [{"n": 1}]}]}
+PLANS = [  # the plan as stored, and what Done says of it: the tasks count, the waves count (None: no such number on the page)
+    ({"layout": "waves", "waves": [{"id": "1", "tasks": [{"n": 1}, {"n": 2}]}, {"id": "2", "tasks": [{"n": 1}]}]}, "3", "2"),  # the old shape: tasks in waves
+    ({"waves": [WAVE(1, 2), WAVE(2, 3), WAVE(3, 1)]}, "9", "3"),  # the wave system: waves hold parts, parts hold tasks
+    ({"mode": "waves", "plan": {"waves": [WAVE(1, 2), WAVE(2, 1)]}}, "5", "2"),  # the same, under "plan"
+    ({"mode": "waves", "tasks": [{"id": "T1"}, {"id": "T2"}], "plan": {"waves": [{"id": "1", "parts": [{"id": "1A", "tasks": []}]}]}}, "2", "1"),  # the tasks as one list beside the waves
+    ({"mode": "flat", "plan": None, "tasks": [{"id": "T1"}, {"id": "T2"}, {"id": "T3"}]}, "3", None),  # flat: no waves
+    ({"layout": "flat", "tasks": []}, "0", None),
+    ({"waves": "three", "tasks": 7}, None, None),  # garbage: no number, no crash
+    ({"waves": [None, 3, {"id": "1", "tasks": "many", "parts": [None, {"tasks": None}, {"tasks": [{"n": 1}, None]}]}]}, "1", "1"),
+    ({"plan": {"waves": {"a": 1}}, "tasks": {"T1": {}}}, None, None),
+    ({}, None, None),
+]
+
+
+def test_done_counts_tasks_and_waves_in_every_shape_of_plan_and_never_breaks_on_one_it_does_not_know(page, server_url):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    for plan, tasks, waves in PLANS:
+        page.route("**/designs/done-sample/steps/tasks/rounds/*", (lambda plan: lambda r: r.fulfill(json={**r.fetch().json(), "content": plan}))(plan))
+        open_design(page, server_url, "done-sample")
+        page.wait_for_selector("#results .result.tasks")
+        shown = [page.locator(f"#n-{k} b").inner_text() if page.locator(f"#n-{k}").count() else None for k in ("tasks", "waves")]
+        assert shown == [tasks, waves], plan
+        card = page.inner_text("#results .result.tasks")
+        assert "undefined" not in page.inner_text(".done") and "NaN" not in page.inner_text(".done"), plan
+        assert (f"{tasks} task" in card) if tasks else ("task with the decisions" in card and not re.search(r"\d", card.split("task-breakdown")[0])), (plan, card)
+        assert (f"in {waves} wave" in card) == bool(waves), (plan, card)
+        assert page.locator("#n-zones b").inner_text() == "5" and page.locator("#results a.result").count() == 2  # the rest of the screen stands
+        page.unroute("**/designs/done-sample/steps/tasks/rounds/*")
+    assert errors == []
+
+
+def test_the_whole_plan_opens_inside_the_site_from_the_task_breakdown_and_returns(page, server_url):
+    page.route("**/result-pages/tasks-sample/*", lambda r: r.fulfill(content_type="text/html", body=PAGE))  # the sample server has no plan page
+    open_design(page, server_url, "tasks-sample")
+    page.fill("#comments", "fewer tasks")
+    start = page.url
+    page.click("#plan-link")
+    page.wait_for_selector("iframe#result")
+    assert len(page.context.pages) == 1 and page.url == start + "#result=plan"  # no tab of its own any more
+    assert page.get_attribute("iframe#result", "src") == f"/result-pages/tasks-sample/tasks.html?project={quote(PROJECT, safe='')}&round=latest"
+    assert "Back to Task breakdown" in page.inner_text("#result-back") and page.locator("#strip .row").is_visible()
+    assert page.locator("#accept").is_visible()  # the bar still moves the design
+    page.click("#result-back")
+    page.wait_for_selector("#verdict")
+    assert page.url == start and page.input_value("#comments") == "fewer tasks"  # what he typed is still there
+    page.goto(start + "#result=tasks")  # a result that does not exist yet is not opened by its address: the step's own screen shows
+    page.wait_for_selector("#verdict")
+    assert page.locator("iframe#result").count() == 0
 
 
 def test_edit_sends_only_what_changed(page, server_url):
@@ -470,7 +635,7 @@ def test_the_running_row_stays_on_one_line_and_cuts_a_long_live_line(page, serve
     page.click("#run")
     page.wait_for_selector("#stop")
     page.wait_for_function("document.querySelector('#live').textContent.length > 100")
-    assert page.locator("#strip").bounding_box()["height"] < 40  # the running state is in the bar's one row
+    assert page.locator("#strip").bounding_box()["height"] < 52  # the running state is in the bar's one row
     assert page.locator("#live").evaluate("e => getComputedStyle(e).textOverflow") == "ellipsis"
     assert page.locator("#live").evaluate("e => e.scrollWidth > e.clientWidth") and page.get_attribute("#live", "title") == long_line  # whole on hover
     assert page.locator("#stop").bounding_box()["y"] < 60
@@ -577,10 +742,10 @@ def test_the_log_is_closed_newest_first_and_follows_the_polling(page, server_url
     assert rows.count() == 2 and "Map round 4 arrived" in rows.nth(0).inner_text() and "Map round 4 started" in rows.nth(1).inner_text()
     assert re.match(r"\d\d:\d\d:\d\d ", rows.nth(0).inner_text())
     shot(page, "5B-log-open")
-    # nothing of the map is covered: the point on the map's Send changes button belongs to the map
+    # it drops from its toggle over the page: the map is not pushed down, and the log is as tall as its two lines
     page.wait_for_timeout(300)
-    box = page.frame_locator("#map").locator("#save").bounding_box()
-    assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).tagName", [box["x"] + 20, box["y"] + 10]) == "IFRAME"
+    bar, m, log = (page.locator(x).bounding_box() for x in ("#strip", "iframe#map", "#log"))
+    assert m["y"] == bar["height"] and m["y"] + m["height"] == 1000 and log["y"] >= bar["height"] and log["height"] < 120
     api_post(server_url, "/designs/team-invitations/steps/map/run")  # no reload: the polling brings the new lines
     page.wait_for_function("document.querySelector('#status').textContent.startsWith('Round 5 running')")
     assert page.locator("#log").is_visible() and "Map round 5 started" in page.locator("#log div").nth(0).inner_text()
@@ -597,7 +762,7 @@ def test_a_long_newest_log_line_is_shortened_by_design_and_whole_on_hover(page, 
     open_design(page, server_url, "team-invitations")
     page.wait_for_selector("#status:not(:empty)")
     assert page.locator("#status").evaluate("e => getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth && e.title === e.textContent")
-    assert page.locator("#strip").bounding_box()["height"] < 40 and page.locator("#help").is_visible()
+    assert page.locator("#strip").bounding_box()["height"] < 52 and page.locator("#help").is_visible()
 
 
 TIME = r"\d\d:\d\d:\d\d\s+"
@@ -1078,8 +1243,9 @@ def test_the_agent_working_and_what_changed_open_together_leave_the_map_reachabl
     page.wait_for_selector("#glimpse div")
     page.wait_for_selector("#stop")
     assert page.locator("#changes").is_visible() and page.get_attribute("#glimpse-btn", "aria-expanded") == "true"
-    ch, gl, m = (page.locator(x).bounding_box() for x in ("#changes", "#glimpse", "iframe#map"))
-    assert ch["y"] + ch["height"] <= gl["y"] + 1 and gl["y"] + gl["height"] <= m["y"] + 1 and m["height"] > 300  # one under the other, the map last
+    bar, ch, gl, m = (page.locator(x).bounding_box() for x in ("#strip", "#changes", "#glimpse", "iframe#map"))
+    assert abs(gl["y"] - bar["height"]) <= 1 and gl["y"] + gl["height"] <= m["y"] + 1 and m["height"] > 300  # the terminal pushes the map down; the list pushes nothing
+    assert ch["y"] > m["y"] + 40 and ch["x"] < 40  # the list floats over the map, lower with it: still under the map's title
     if GLIMPSE_SHOTS.is_dir():
         page.screenshot(path=str(GLIMPSE_SHOTS / "both.png"))
     page.frame(url=re.compile("/map/")).click("[placeholder*=Search]", trial=True)  # the map's own controls still take a click
@@ -1359,7 +1525,7 @@ def test_each_toggle_shows_that_it_is_open_and_closes_again(page, server_url):
 def _one_row_and_nothing_cut(page):
     """The bar's row is one line inside the window, and no text in it is cut unless by design, with the whole text on hover."""
     width = page.viewport_size["width"]
-    assert page.locator("#strip .row").bounding_box()["height"] < 40
+    assert 44 <= page.locator("#strip .row").bounding_box()["height"] <= 50  # comfortable, and still one row
     assert page.locator("#strip .row > *").evaluate_all("els => new Set(els.filter(e => e.offsetWidth).map(e => Math.round((e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 2 / 6))).size") == 1
     box = page.locator(".views").bounding_box()
     assert box["x"] + box["width"] <= width and page.evaluate("document.documentElement.scrollWidth") <= width
@@ -1431,7 +1597,7 @@ def test_the_list_of_changes_reads_as_a_short_list_inside_a_measure(page, server
     assert page.locator("#changes").evaluate("e => parseFloat(getComputedStyle(e).maxHeight)") >= 8 * 22 + 60  # eight short lines and the heading without scrolling
     assert page.locator("#changes").evaluate("e => getComputedStyle(e).overflowY") == "auto"
     page.wait_for_timeout(300)
-    box = page.frame_locator("#map").locator("#save").bounding_box()  # it pushes the map down and covers none of its buttons
+    box = page.frame_locator("#map").locator("#save").bounding_box()  # it covers none of the map's buttons
     assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).tagName", [box["x"] + 20, box["y"] + 10]) == "IFRAME"
 
 
@@ -1471,3 +1637,132 @@ def test_a_double_click_sends_one_request_and_stop_stays_off_until_the_round_sto
     page.dblclick("#accept")
     page.wait_for_selector("#strip .step.now[data-step=done]")
     assert seen.count(("POST", "/designs/tasks-good/steps/tasks/accept")) == 1 and page.locator("#toast").count() == 0
+
+
+# ---------- the panels float, the logo goes home, the bar is comfortable, a round brought back says so ----------
+def _box(page, sel, frame=None):
+    return (page.frame_locator(frame).locator(sel) if frame else page.locator(sel)).bounding_box()
+
+
+def _apart(a, b):
+    return a["x"] + a["width"] <= b["x"] or b["x"] + b["width"] <= a["x"] or a["y"] + a["height"] <= b["y"] or b["y"] + b["height"] <= a["y"]
+
+
+def test_changes_log_and_sessions_float_over_the_map_and_move_nothing(browser, server_url):
+    def long_points(route):  # a list of real length under a summary an old round made long
+        body = route.fetch().json()
+        if (body.get("content") or {}).get("report"):
+            body["content"]["report"].update(points=LONG_POINTS * 3, summary="You rejected passwordless sign-in and asked for a shorter lifetime. " * 5)
+        route.fulfill(json=body)
+    for width, height in ((1600, 1000), (1280, 800)):
+        page = browser.new_page(viewport={"width": width, "height": height})
+        page.route("**/designs/team-invitations/steps/map/rounds/*", long_points)
+        open_design(page, server_url, "team-invitations")
+        page.wait_for_selector("iframe#map")
+        page.wait_for_timeout(600)
+        bar, before = _box(page, "#strip"), _box(page, "iframe#map")
+        assert before["y"] == bar["height"] and before["width"] == width and before["y"] + before["height"] == height
+        page.click("#changes-box")
+        page.wait_for_timeout(300)
+        assert _box(page, "iframe#map") == before and _box(page, "#strip") == bar, width  # nothing is pushed, nothing is made smaller
+        ch = _box(page, "#changes")
+        assert 340 <= ch["width"] <= 420 and ch["x"] < 30 and ch["y"] > bar["height"]  # a readable measure, not the window's width
+        assert page.locator("#changes").evaluate("e => e.scrollHeight > e.clientHeight && getComputedStyle(e).overflowY === 'auto'")  # a long list scrolls inside it
+        # it sits where the map has nothing of its own: clear of the title, the search, the three controls, the rounds and the key
+        for sel in ("#ttl", "#q", "#tr", "#undo", "#save", "#rounds", "#pad", "#key"):
+            box = _box(page, sel, "#map")
+            assert box and _apart(ch, box), (width, sel)
+        page.frame_locator("#map").locator("#ttl").click()  # working on the map leaves it open
+        assert page.locator("#changes").is_visible()
+        for toggle, panel in (("#log-box", "#log"), ("#sessions-box", "#sessions")):
+            page.click(toggle)
+            page.wait_for_timeout(250)
+            box = _box(page, panel)
+            assert _box(page, "iframe#map") == before, (width, panel)
+            assert 380 <= box["width"] <= 540 and box["x"] + box["width"] <= width and box["y"] >= bar["height"] and box["height"] < height * .7  # as tall as what it holds
+            assert _apart(box, ch), (width, panel)  # never over the list he keeps open
+            page.mouse.click(width / 2, 20)  # a click elsewhere shuts it; the list stays
+            assert page.locator(panel).is_hidden() and page.locator("#changes").is_visible()
+        page.click("#changes-x")  # its own x, its toggle, or Escape
+        assert page.locator("#changes").is_hidden() and page.get_attribute("#changes-box", "aria-expanded") == "false"
+        page.click("#changes-box")
+        page.keyboard.press("Escape")
+        assert page.locator("#changes").is_hidden()
+        # with the terminal open the map starts lower, and so does the list: still under the map's title
+        page.click("#glimpse-btn")
+        page.click("#changes-box")
+        page.wait_for_timeout(300)
+        m, ch, ttl = _box(page, "iframe#map"), _box(page, "#changes"), _box(page, "#ttl", "#map")
+        assert m["y"] > before["y"] + 100 and ch["y"] >= ttl["y"] + ttl["height"] > m["y"]
+        page.unroute_all(behavior="ignoreErrors")
+        page.close()
+
+
+def test_changes_on_the_zones_step_floats_over_the_map_side_and_never_over_the_table(browser, server_url):
+    for width, height in ((1600, 1000), (1280, 800)):
+        page = browser.new_page(viewport={"width": width, "height": height})
+        open_design(page, server_url, "zones-rounds")
+        page.wait_for_selector("#zmap")
+        before = [_box(page, x) for x in (".panel.table", ".zmap", ".zhead")]
+        page.click("#changes-box")
+        page.wait_for_timeout(300)
+        assert [_box(page, x) for x in (".panel.table", ".zmap", ".zhead")] == before  # the screen keeps its place
+        ch, table, zmap = _box(page, "#changes"), before[0], before[1]
+        assert _apart(ch, table) and _apart(ch, before[2]) and ch["x"] >= zmap["x"] and ch["x"] + ch["width"] <= zmap["x"] + zmap["width"] and ch["y"] >= zmap["y"]
+        assert page.locator("#changes").evaluate("e => e.scrollHeight <= e.clientHeight")  # three points: whole, no scroll
+        page.close()
+
+
+def test_the_logo_goes_to_the_opening_page_and_not_to_the_project(page, server_url):
+    open_design(page, server_url, "team-invitations")
+    assert page.get_attribute("#home", "href") == "/app/"
+    page.click("#home")
+    page.wait_for_selector(".first")
+    assert page.url == f"{server_url}/app/" and page.locator("#found").inner_text() == ""  # no project is opened
+    assert page.input_value("#folder") == ""
+    assert page.locator("#recent .recent").first.get_attribute("title") == PROJECT  # the project he came from is one click away
+
+
+def test_the_bar_is_taller_with_larger_type_and_controls_at_both_widths(browser, server_url):
+    for (width, height), font in (((1600, 1000), 14.5), ((1280, 800), 14)):
+        page = browser.new_page(viewport={"width": width, "height": height})
+        open_design(page, server_url, "tasks-sample")
+        row = _box(page, "#strip .row")
+        assert 44 <= row["height"] <= 50 and row["height"] == _box(page, "#strip")["height"] - 1  # the row and its hairline, nothing else
+        sizes = page.locator("#strip .step, #strip .act span, #strip .tog, #status").evaluate_all("els => els.filter(e => e.offsetWidth).map(e => parseFloat(getComputedStyle(e).fontSize))")
+        assert len(sizes) > 10 and min(sizes) >= font, sizes
+        assert page.locator("#home + b").evaluate("e => parseFloat(getComputedStyle(e).fontSize)") >= 17
+        hit = page.locator("#strip .act, #strip .tog, #strip button.step").evaluate_all("els => els.map(e => e.getBoundingClientRect().height)")
+        assert min(hit) >= 28, hit  # comfortable to hit
+        assert _box(page, "#home .logo")["height"] >= 26
+        page.close()
+
+
+def test_a_round_brought_back_says_whose_changes_its_list_holds(page, server_url):
+    # the zones step: round 2 brought back is round 4, and carries round 2's list
+    open_design(page, server_url, "zones-rounds")
+    page.wait_for_selector("#zmap")
+    page.click("#changes-box")
+    assert page.inner_text("#changes h3").split("\n")[0] == "Round 3: what changed" and page.locator("#brought").count() == 0
+    page.click("#zrounds .stop[data-round='2']")
+    page.click("#zrestore")
+    page.click("#ask-yes")
+    page.wait_for_selector("#zrounds .stop[data-round='4']")
+    page.wait_for_selector("#brought")
+    assert page.inner_text("#changes h3").split("\n")[0] == "Round 4 is round 2 brought back"
+    assert page.inner_text("#brought") == "These were round 2's changes."
+    assert page.locator("#changes > ul > li").first.locator("b").first.inner_text() == "Split 'Site' in two, as you asked"  # round 2's own first point
+    assert page.inner_text("#changes .lead").startswith("Five zones now")  # and its summary line, as before
+    shot(page, "brought-back-zones")
+
+    def restored(route):  # the map step: the same words, from the map file's restored_from
+        body = route.fetch().json()
+        if body.get("round") == 4:
+            body["content"]["restored_from"] = {"round": 2, "note": ""}
+        route.fulfill(json=body)
+    page.route("**/designs/team-invitations/steps/map/rounds/*", restored)
+    open_design(page, server_url, "team-invitations")
+    page.wait_for_selector("iframe#map")
+    page.click("#changes-box")
+    assert page.inner_text("#changes h3").split("\n")[0] == "Round 4 is round 2 brought back" and "6 points" in page.inner_text("#changes h3").lower()
+    assert page.inner_text("#brought") == "These were round 2's changes." and page.locator("#changes .lead").is_visible()

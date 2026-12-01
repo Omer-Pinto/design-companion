@@ -546,3 +546,40 @@ def test_undo_in_a_walk_shows_the_card_of_the_decision_it_took_back(page, server
     assert page.inner_text("#cnt") == "nothing marked yet" and "1 of" in page.inner_text("#card .fin")
     page.click("#walk [data-act=next]")  # the walk goes on from the card the undo opened
     assert page.inner_text("#card .st") == second
+
+
+LONG_SUMMARY = ("The routes the site calls to create, list, resend and revoke an invitation and to accept one: what each takes and returns, "
+                "who may call it, how errors are told apart, and what is rate limited so a script cannot spam a workspace.")
+
+
+def test_a_long_zone_description_is_two_lines_under_the_planet_and_whole_in_the_opened_planet(browser, server_url):
+    assert len(LONG_SUMMARY) >= 210
+
+    def long_zone(route):
+        body = route.fetch().json()
+        for z in (body.get("content") or {}).get("zones", []):
+            if z["id"] == "api":
+                z["summary"] = LONG_SUMMARY
+        route.fulfill(json=body)
+    for width, height in ((1600, 1000), (1280, 800)):
+        page = browser.new_page(viewport={"width": width, "height": height})
+        page.route(f"**{API}/steps/map/rounds/*", long_zone)
+        open_page(page, live_url(server_url, "focus=api&key=0"))  # the design-phase map, flown to a planet
+        page.wait_for_function("document.querySelector('#scene').dataset.label")
+        label = json.loads(page.get_attribute("#scene", "data-label"))  # canvas text: the page says what it drew and where
+        assert label["zone"] == "api" and 0 <= label["left"] < label["right"] <= width, label
+        assert label["lines"][0] == "API" and "approved" in label["lines"][-1]
+        summary = label["lines"][1:-1]
+        assert len(summary) == 2 and summary[1].endswith("…") and LONG_SUMMARY.startswith(" ".join(summary)[:-1]), summary  # two lines, then cut
+        open_page(page, live_url(server_url, "focus=db&key=0"))  # a short one is one whole line, as before
+        page.wait_for_function("(document.querySelector('#scene').dataset.label || '').includes('\"db\"')")
+        assert json.loads(page.get_attribute("#scene", "data-label"))["lines"][1] == "What is stored for an invitation."
+        # the opened planet has the description whole, inside the planet's disc, and its other parts are all there
+        open_page(page, live_url(server_url, "focus=api&core=1&key=0"))
+        page.wait_for_timeout(1500)  # the flight into the planet ends
+        assert page.inner_text("#zstats .zsum") == LONG_SUMMARY
+        assert page.locator("#zstats .zsum").evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+        sheet, lines = page.locator("#zstats .ss").bounding_box(), page.locator("#zstats .zsum").evaluate("e => e.getClientRects().length && Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight) / (e.getBoundingClientRect().width / e.offsetWidth))")
+        assert 3 <= lines <= 6 and sheet["y"] > 60 and sheet["y"] + sheet["height"] < height - 60, (lines, sheet)  # between the map's top row and its bottom row
+        assert all(page.locator(f"#zstats {x}").is_visible() for x in ("#zname", ".nums", "#znote", ".zpair"))
+        page.close()
