@@ -1,0 +1,25 @@
+{
+  "_about": "The most an agent may write, per kind of text. This file is the only place these numbers live. It is read again at every check of a hand-in, so a change takes effect on the next check, with no restart. Every number is a positive whole number. See LIMITS.md beside this file.",
+  "points": {
+    "most_points": 12,
+    "most_sub_points": 6,
+    "most_characters": 100
+  },
+  "map": {
+    "statement": 140,
+    "details": 320,
+    "option": 140,
+    "link_reason": 80,
+    "change_note": 120,
+    "reply": 200,
+    "summary": 300,
+    "progress": 160,
+    "zone_sentence": 200,
+    "removed_why": 200
+  },
+  "zones": {
+    "title": 24,
+    "summary": 90
+  },
+  "tasks": {}
+}

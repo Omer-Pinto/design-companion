@@ -3,7 +3,8 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from design_companion.model.check import MAX_CHARS, MAX_POINTS, MAX_SUB, TEXT, main
+from design_companion.model import limits
+from design_companion.model.check import main
 from design_companion.model.compare import compare_rounds
 from design_companion.model.map import Map
 from design_companion.model.reply import Reply
@@ -190,9 +191,10 @@ def test_check_program_exit_codes(tmp_path, capsys):
 
 def test_a_list_of_changes_that_reads_like_a_wall_is_a_fault_and_one_at_the_limits_is_not(tmp_path, capsys):
     hand_in = lambda points: write(tmp_path, "m.json", make(report={"summary": "s", "points": points}))
-    full = [{"text": "x" * MAX_CHARS, "sub": ["y" * MAX_CHARS] * MAX_SUB}] * MAX_POINTS
+    most_points, most_sub, most_chars = limits.read()["points"].values()
+    full = [{"text": "x" * most_chars, "sub": ["y" * most_chars] * most_sub}] * most_points
     assert main([hand_in(full)]) == 0
-    wall = [{"text": "p", "sub": ["s"] * (MAX_SUB + 1)}, {"text": "p", "sub": ["y" * 229]}, {"text": "x" * 317}] + [{"text": "p"}] * 10
+    wall = [{"text": "p", "sub": ["s"] * (most_sub + 1)}, {"text": "p", "sub": ["y" * 229]}, {"text": "x" * 317}] + [{"text": "p"}] * 10
     assert main([hand_in(wall)]) == 1
     assert capsys.readouterr().out.splitlines() == [
         "report.points: 13 points; the list is at most 12",
@@ -213,11 +215,11 @@ def test_the_list_of_changes_has_one_shape_and_an_old_round_loads_without_it():
 
 def texts(n=0):
     """A design-phase map with every text the human reads at its most, plus n characters."""
-    t = {k: "x" * (most + n) for k, (most, _) in TEXT.items()}
-    fork = dec("y", depends_on=["x"], depends_why={"x": t["depends_why"]}, status="fork", recommended="o1",
+    t = {k: "x" * (most + n) for k, most in limits.read()["map"].items()}
+    fork = dec("y", depends_on=["x"], depends_why={"x": t["link_reason"]}, status="fork", recommended="o1",
                options=[{"id": "o1", "text": t["option"]}, {"id": "o2", "text": "b"}])
     one = dec("x", statement=t["statement"], details=t["details"], from_agents={"change": "new", "change_note": t["change_note"], "reply": t["reply"]})
-    zone = {"zone": "a", "summary": t["zone_summary"], "added": ["x", "y"], "changed": [], "back_for_approval": [],
+    zone = {"zone": "a", "summary": t["zone_sentence"], "added": ["x", "y"], "changed": [], "back_for_approval": [],
             "removed": [{"id": "gone", "statement": "s", "why": t["removed_why"]}]}
     return make([one, fork], report={"summary": t["summary"], "progress": t["progress"], "points": [{"text": "p"}], "zones": [zone]})
 

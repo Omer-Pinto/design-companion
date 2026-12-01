@@ -2,7 +2,8 @@
 import json
 
 from design_companion.merge.merge import merge
-from design_companion.model.check import TEXT, ZONE_SUMMARY, ZONE_TITLE, hand_in_faults, main
+from design_companion.model import limits
+from design_companion.model.check import hand_in_faults, main
 from design_companion.model.map import Map
 from design_companion.model.reply import Reply
 
@@ -42,7 +43,7 @@ def test_the_list_of_a_zones_round_is_held_short_like_the_maps():
 
 def test_the_summary_of_a_zones_round_is_held_as_short_as_the_maps_with_the_same_line():
     line = "report.summary: 301 characters; the round's summary is two or three short sentences, at most 300"
-    assert TEXT["summary"][0] == 300
+    assert limits.read()["map"]["summary"] == 300
     assert faults(zmap(1, [zone("a")], summary="x" * 301)) == [line]  # the first round too
     assert faults(zmap(2, [zone("a")], summary="x" * 301, points=POINTS), zmap(1, [zone("a")])) == [line]
     assert faults(zmap(1, [zone("a")], summary="x" * 300)) == []
@@ -51,7 +52,7 @@ def test_the_summary_of_a_zones_round_is_held_as_short_as_the_maps_with_the_same
 
 
 def test_the_workers_own_long_name_and_description_go_back():
-    assert (len(LONG_TITLE), ZONE_TITLE, ZONE_SUMMARY) == (34, 24, 90)
+    assert (len(LONG_TITLE), limits.read()["zones"]) == (34, {"title": 24, "summary": 90})
     assert faults(zmap(1, [zone("a"), zone("b", LONG_TITLE, LONG_SUMMARY)])) == [
         "zones.1.title: 34 characters; a zone's name sits under its planet, two or three words, at most 24",
         f"zones.1.summary: {len(LONG_SUMMARY)} characters; a zone's description is one short line under its name, at most 90"]

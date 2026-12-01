@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from design_companion import runner as r
-from design_companion.model.check import MAX_CHARS, MAX_POINTS, MAX_SUB, TEXT, ZONE_SUMMARY, ZONE_TITLE
+from design_companion.model import limits
 from design_companion.model.map import Map
 from design_companion.rounds import build_instruction
 from design_companion.store import Design
@@ -22,6 +22,11 @@ DESIGN = "notes-import"
 MARK = ("Marker text the human wrote, longer than the worker may write: rows are read once, in order, and a row that cannot "
         "be read is counted and skipped.")
 ASK = "Why is there no zone for the tests? I am only asking: do not add one unless you think the design needs it."
+
+
+LIMITS = limits.read()
+MAX_POINTS, MAX_SUB, MAX_CHARS = LIMITS["points"].values()
+ZONE_TITLE, ZONE_SUMMARY, SUMMARY = LIMITS["zones"]["title"], LIMITS["zones"]["summary"], LIMITS["map"]["summary"]
 
 
 def show(m: Map) -> None:
@@ -57,7 +62,7 @@ def test_first_round_then_review(tmp_path):
     show(m1)
     # its own names sit under a planet and its descriptions are one short line; the first round has no list
     assert all(len(z.title) <= ZONE_TITLE and len(z.summary) <= ZONE_SUMMARY for z in m1.zones), [(z.title, z.summary) for z in m1.zones]
-    assert m1.report.points == [] and 0 < len(m1.report.summary) <= TEXT["summary"][0]
+    assert m1.report.points == [] and 0 < len(m1.report.summary) <= SUMMARY
     d.write_round("zones", json.loads(hand_in.read_text()))  # the engine's job: store the hand-in as round 1
     hand_in.unlink()
     round1 = zones / "round-001.json"
@@ -82,7 +87,7 @@ def test_first_round_then_review(tmp_path):
     assert 1 <= len(points) <= MAX_POINTS and all(len(p.text) <= MAX_CHARS and len(p.sub) <= MAX_SUB and all(len(s) <= MAX_CHARS for s in p.sub) for p in points), points
     said = " ".join(" ".join([p.text, *p.sub]) for p in points).lower()
     assert "test" in said, said  # his question has its answer in the list, whatever the answer is
-    assert len(m2.report.summary) <= TEXT["summary"][0]
+    assert len(m2.report.summary) <= SUMMARY
     mine = {edited.id, "audit-trail"}
     assert all(len(z.title) <= ZONE_TITLE and len(z.summary) <= ZONE_SUMMARY for z in m2.zones if z.id not in mine)
     by_id = {z.id: z for z in m2.zones}

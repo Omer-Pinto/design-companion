@@ -342,3 +342,14 @@ def test_a_zones_round_brought_back_is_what_the_next_round_is_built_on(project):
     # a round is not brought back while one runs
     d.update_step("zones", status="running")
     assert client.post(base + "/rounds/1/restore", params=q(project), json={"note": ""}).status_code == 409
+
+
+def test_run_is_refused_with_the_reason_when_the_limits_file_cannot_be_used(client, project, tmp_path, monkeypatch):
+    from design_companion.model import limits
+    design = on_zones(client, project)
+    broken = tmp_path / "limits.json"
+    broken.write_text("{}")
+    monkeypatch.setattr(limits, "FILE", broken)
+    r = client.post(f"/api/designs/{design}/steps/zones/run", params=q(project))
+    assert r.status_code == 409 and r.json()["error"] == f'the limits file {broken} cannot be read: "points.most_points" is missing'
+    assert Design(project, design).state()["steps"]["zones"]["status"] != "running"
