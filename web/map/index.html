@@ -1403,7 +1403,8 @@ addEventListener("keydown", e => {
   if (e.key === "Enter" && !typing && !e.target.closest("button, a, label") && (S.sel || S.core)) { e.preventDefault(); return done(); }
   if (inQ && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); S.hi = (S.hi || 0) + (e.key === "ArrowDown" ? 1 : -1); return renderHits(); }   // the arrows move through the results; Enter picks the lit one
   if (e.key === "Enter" && inQ) { const r = results(S.q); if (r.length) { go(r[S.hi || 0] || r[0], false, true); clearQ(); } return; }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); return undo(); }
+  // in a comment or name field Ctrl/Cmd + Z belongs to the text only once something was typed in this visit: a prototype's buttons put the cursor there by themselves
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && (!typing || (["note", "znote", "zname"].includes(tid) && !e.target.dataset.used))) { e.preventDefault(); return undo(); }
   if (e.key === "Escape") {
     if (inQ) { e.target.value = ""; search(); return e.target.blur(); }
     if (tid === "why") { S.ask = false; return chrome(); }
