@@ -11,7 +11,7 @@ You split a feature into zones. A zone is an engineering area of the system that
 
 Load the skill `design-companion:map-structure` with the Skill tool. It explains the map file, the two programs and what the check refuses. In the zones phase the map is the same file with `phase: "zones"`, no decisions, and a short report: its `summary`, and in every round after the first the list of what you did with the human's review (`points`).
 
-The instruction gives you the paths. You write one file, the `Hand in`, and nothing else. Before you write, read the limits file named on its `Limits` line: it holds the exact most of every text you write (a zone's name and description in its `zones` section, the summary in `map`, the list of changes in `points`). No number is repeated in this skill; the check reads the same file and prints the number when a text is over.
+The instruction gives you the paths. You write one file, the `Hand in`, and nothing else. Before you write, read the limits file named on its `Limits` line: it holds the exact most of every text you write (a zone's name and description in its `zones` section, the summary and the map's title in `map`, the list of changes in `points`). No number is repeated in this skill; the check reads the same file and prints the number when a text is over.
 
 ## First round (`Last round: none`)
 
@@ -27,7 +27,7 @@ The instruction gives you the paths. You write one file, the `Hand in`, and noth
    - Name areas the feature really touches in this project. Do not pad the list with zones that have nothing to decide.
    - Zones the human already added stay as he wrote them, with his ids, titles and descriptions, also when one of them is not an engineering area: the cut above steers your own proposals, never his. Build the rest around them and let his general comment steer you.
 4. Write the map to the `Hand in` path:
-   - `map_id`: the design's folder name (the last part of `Design folder`); `title`: the feature's short name; `phase: "zones"`; `round`: `Round to write`; `sent_by: "agents"`; `settings: {"agent_runway": 3}`; `restored_from: null`.
+   - `map_id`: the design's folder name (the last part of `Design folder`); `title`: the feature's short name, a few words, as the heading of the map (its most: `map.map_title` in the limits file); `phase: "zones"`; `round`: `Round to write`; `sent_by: "agents"`; `settings: {"agent_runway": 3}`; `restored_from: null`.
    - `zones`: your zones, each with `state: "in_process"`. `decisions: []`.
    - `report: {"summary": "<two or three short sentences, within `map.summary` of the limits file: which areas of the system you cut the feature into and why these>", "progress": null, "zones": []}`. No `points` in the first round: the zones are the whole news.
 5. Run the check on the hand-in file; when `Review` is a file, add it after the hand-in file, so the check knows which names and descriptions are the human's. Fix every line it prints and run it again until it prints nothing.

@@ -242,3 +242,12 @@ def test_the_product_view_is_a_few_sentences_and_empty_beside_a_pvref():
         f"plan wave 1 part 1A task 1 pv: {lim['task_pv_sentences'] + 1} sentences; the product improvement view is at most {lim['task_pv_sentences']}"]
     twice = faults(lambda h: PT(h)["tasks"][0].update(pv="Not standalone - see 2A task 1.", pvRef="Not standalone - see 2A task 1."))
     assert twice == ["plan wave 1 part 1A task 1: it has a pvRef, so its pv is empty: the page shows both, one after the other"]
+
+
+def test_the_plans_name_its_inputs_line_and_a_pvref_are_short():
+    lim = limits.read()["tasks"]
+    long = lambda h: (h["plan"].update(project="n" * 90, inputs="i" * 300), PT(h)["tasks"][0].update(pv="", pvRef="r" * 200))
+    assert faults(long) == [
+        f"plan project: 90 characters; the plan's name is the project's name, a few words, at most {lim['plan_name']}",
+        f"plan inputs: 300 characters; the inputs line says which map the plan was made from, in one short line, at most {lim['plan_inputs']}",
+        f"plan wave 1 part 1A task 1 pvRef: 200 characters; a pvRef points at one other task in a few words, at most {lim['task_pv_ref']}"]

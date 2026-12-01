@@ -226,7 +226,8 @@ def _faults_of(d: Design, step: str, path: Path) -> tuple[dict, list[str]]:
     good = last_good(d, step)
     last = load(str(_round_path(d, step, good)))[0] if new and good else None
     if new:
-        faults += hand_in_faults(new, last, _answered(d, step, good))
+        zones = last_good(d, "zones") if step == "map" and not good else None  # a first map round: the accepted zones are the human's
+        faults += hand_in_faults(new, last, _answered(d, step, good), start=load(str(_round_path(d, "zones", zones)))[0] if zones else None)
     n = max(d.rounds(step), default=0) + 1
     if new and new.round != n:
         faults.append(f"round: is {new.round}, but the round to write is {n}")

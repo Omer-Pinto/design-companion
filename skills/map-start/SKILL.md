@@ -14,8 +14,8 @@ Load the skill `design-companion:map-structure` with the Skill tool before you w
 1. **Read the instruction.** Its lines give the paths: `Feature`, `Start from` (the accepted zones, as a map file in its zones phase), `Hand in`, `Design folder`, `Check`, `Limits`. **Read the limits file** named on the instruction's `Limits` line before you write: it holds the exact most of every text you write and of the list of changes, each number under a key that says what it limits. No number is repeated in this skill; the check reads the same file and prints the number when a text is over. The zones are the human's: keep their ids, titles and summaries, including zones he added or reworded. The settings (agent runway, most new decisions per round, zones you may work on) are in the `Start from` file.
 2. **Analyse the code** (next section).
 3. **Save the analysis that matters** in `<design folder>/analysis/` as plain files.
-4. **Lay the first ring** (the section "How the worker moves"), and write the whole map to the `Hand in` path. There is no program for a first round; you write the map yourself. Every decision is new and none is approved. Every zone is `in_process`. Copy the zones file, then set `phase` to `design`, `round` to `Round to write`, and copy `map_id` and the settings from the zones file. Do not add, delete or rename zones; if one is needed, say so in the report (zones are the human's).
-5. **Run the `Check` command** on the hand-in file (no last round exists) and fix every fault it names until it prints nothing.
+4. **Lay the first ring** (the section "How the worker moves"), and write the whole map to the `Hand in` path. There is no program for a first round; you write the map yourself. Every decision is new and none is approved. Every zone is `in_process`. Copy the zones file, then set `phase` to `design`, `round` to `Round to write`, and keep its `map_id`, its `title` and its settings. Do not add, delete or rename zones; if one is needed, say so in the report (zones are the human's).
+5. **Run the `Check` command** on the hand-in file, followed by the `Start from` file (no last round exists; the zones file tells the check that the zones' names are the human's), and fix every fault it names until it prints nothing.
 6. **End with a short last message**: what you did, in a few lines. The human reads the map's report, not this message. The `report.progress` line of a first round says that this is a first sketch and what is still unknown.
 
 Write only inside the design folder, helper scripts included.
@@ -75,7 +75,7 @@ Leaving things undone is part of the design. The report's progress line can say 
 
 The human reads little, so each decision must be quick to read and exact:
 
-- a short title;
+- a title of a few words that names the decision, as a label and not a sentence: it is written beside a small moon, and every list names the decision by it (its most: `map.title` in the limits file);
 - one statement: a short sentence, precise enough that two people could not build it two different ways (its most: `map.statement` in the limits file);
 - the Why in `details`: the two or three short sentences he needs to say yes or no, then the code line (below) on its own last line, all of it within `map.details` of the limits file;
 - plain words, no jargon you would have to explain.

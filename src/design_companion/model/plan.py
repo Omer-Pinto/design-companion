@@ -33,6 +33,8 @@ EXTENTS = ("full", "part", "none")
 # Every text of the tasks step that is held to a length, by its key in the limits file's "tasks" section: what the text is.
 # The numbers are in skills/limits.json only (about a third above the longest in the owner's own plans).
 WHAT = {
+    "plan_name": "the plan's name is the project's name, a few words",
+    "plan_inputs": "the inputs line says which map the plan was made from, in one short line",
     "guiding_principle": "the guiding principle is one paragraph",
     "wave_name": "a wave's name is a few words",
     "wave_gives": "what a wave gives is one line",
@@ -43,6 +45,7 @@ WHAT = {
     "part_scope": "a part's scope is its folders and files",
     "legend_line": "a legend line is one line",
     "task_pv": "the product improvement view is a few short sentences",
+    "task_pv_ref": "a pvRef points at one other task in a few words",
     "task_cell": "the task cell is short",
     "task_target": "the target is readable prose, not the whole design",
     "task_notes": "the notes are a reference or a gotcha in one line",
@@ -304,7 +307,8 @@ def rule_faults(plan: dict, mode: str, lim: dict[str, int]) -> list[str]:
 
 
 def text_faults(plan: dict, ledger: list, coverage: list, lim: dict[str, int]) -> list[str]:
-    E = over("plan guidingPrinciple", plan.get("guidingPrinciple"), lim, "guiding_principle")
+    E = over("plan project", plan.get("project"), lim, "plan_name") + over("plan inputs", plan.get("inputs"), lim, "plan_inputs")
+    E += over("plan guidingPrinciple", plan.get("guidingPrinciple"), lim, "guiding_principle")
     for w in _dicts(plan.get("waves")):
         wtag = f"plan wave {w.get('id')}"
         for k, key in (("name", "wave_name"), ("gives", "wave_gives"), ("decides", "wave_decides"), ("leavesOpen", "wave_leaves_open"), ("afterWave", "wave_after")):
@@ -316,7 +320,7 @@ def text_faults(plan: dict, ledger: list, coverage: list, lim: dict[str, int]) -
             for a in _dicts(p.get("adrLegend")):
                 E += over(f"{ptag} legend {a.get('ref')}", a.get("line"), lim, "legend_line")
             for t in _dicts(p.get("tasks")):
-                for k, key in (("pv", "task_pv"), ("task", "task_cell"), ("target", "task_target"), ("notes", "task_notes")):
+                for k, key in (("pv", "task_pv"), ("pvRef", "task_pv_ref"), ("task", "task_cell"), ("target", "task_target"), ("notes", "task_notes")):
                     E += over(f"{ptag} task {t.get('n')} {k}", t.get(k), lim, key)
     for i, r in enumerate(_dicts(ledger), 1):
         E += over(f"ledger line {i}", r.get("text"), lim, "ledger_text")

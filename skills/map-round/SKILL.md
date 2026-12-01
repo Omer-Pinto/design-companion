@@ -16,7 +16,7 @@ Load the skill `design-companion:map-structure` with the Skill tool before you b
 3. **Read the open-work list**, then the review itself and the last round. The list is the program's checklist of what is left for you; the review holds his exact words, and the list does not. Read the analysis in `<design folder>/analysis/` again.
 4. **Look at the whole picture** (below).
 5. **Do the thinking part** (below), editing the hand-in file.
-6. **Run the `Check` command** on the hand-in file, followed by the last round's file. Fix every fault it names and run it again, until it prints nothing. A fault from the comparison means a change the report does not say, or a report line that did not happen.
+6. **Run the `Check` command** on the hand-in file, followed by the last round's file and the `Review` file (the review tells the check which zone names the human changed). Fix every fault it names and run it again, until it prints nothing. A fault from the comparison means a change the report does not say, or a report line that did not happen.
 7. **End with a short last message**: what you did, in a few lines. The human reads the map's report, not this message.
 
 Write only inside the design folder, helper scripts included.
@@ -94,7 +94,7 @@ If the map is nearly all approved, this is the closing stretch: add nothing that
 
 The human reads little, so each decision must be quick to read and exact:
 
-- a short title;
+- a title of a few words that names the decision, as a label and not a sentence: it is written beside a small moon, and every list names the decision by it (its most: `map.title` in the limits file);
 - one statement: a short sentence, precise enough that two people could not build it two different ways (its most: `map.statement` in the limits file);
 - the Why in `details`: the two or three short sentences he needs to say yes or no, then the code line (below) on its own last line, all of it within `map.details` of the limits file;
 - plain words, no jargon you would have to explain.

@@ -1,4 +1,6 @@
-"""python -m design_companion.model.check <map.json> [<previous-round.json>] [<review.json>]: one fault per line, or nothing."""
+"""python -m design_companion.model.check <map.json> [<previous-round.json>] [<review.json>]: one fault per line, or nothing.
+
+For a first map round the previous file is the accepted zones round (`Start from`): it says which zone names are the human's."""
 import json
 import sys
 from pathlib import Path
@@ -12,6 +14,8 @@ from design_companion.model.map import Map
 
 # every text the human reads on the map, by its key in the limits file's "map" section: what the text is. A card is glanced at, not read.
 WHAT = {
+    "title": "a decision's title is a few words that name it, not a sentence",
+    "map_title": "the map's title is the feature's short name, a few words",
     "statement": "the statement is one short sentence",
     "details": "the Why is two or three short sentences and the code line",
     "option": "an option is one short sentence",
@@ -49,8 +53,9 @@ def text_faults(m: Map, last: Map | None, most_of: dict[str, int]) -> list[str]:
     for i, d in enumerate(m.decisions):
         o, at = before.get(d.id), f"decisions.{i}"
         # a chosen option becomes the statement, so the last round's option texts count as text it already had
-        had = {o.statement, o.details, o.from_agents.change_note, o.from_agents.reply, *o.depends_why.values(),
+        had = {o.title, o.statement, o.details, o.from_agents.change_note, o.from_agents.reply, *o.depends_why.values(),
                *(x.text for x in o.options)} if o else set()
+        held("title", f"{at}.title", d.title, had)
         held("statement", f"{at}.statement", d.statement, had)
         held("details", f"{at}.details", d.details, had)
         for j, x in enumerate(d.options):
@@ -64,19 +69,37 @@ def text_faults(m: Map, last: Map | None, most_of: dict[str, int]) -> list[str]:
     for i, z in enumerate(m.report.zones):
         held("zone_sentence", f"report.zones.{i}.summary", z.summary)
         for j, x in enumerate(z.removed):
+            # a removed decision is shown with its statement: the one it had stands, a new wording is as short as any statement
+            held("statement", f"report.zones.{i}.removed.{j}.statement", x.statement, {o.statement for o in before.values()})
             held("removed_why", f"report.zones.{i}.removed.{j}.why", x.why)
     return lines
 
 
-def hand_in_faults(m: Map, last: Map | None = None, review: dict | None = None, limits: Path | None = None) -> list[str]:
+def hand_in_faults(m: Map, last: Map | None = None, review: dict | None = None, limits: Path | None = None,
+                   start: Map | None = None) -> list[str]:
     """What only a hand-in is held to, outside the class: a stored round must still load. `last` is the last good round, if any;
-    `review` (the reply the hand-in answers) is read in the zones phase only. The limits file (`limits`, or the one in the
-    skills folder) is read at every call; one that cannot be used is the one fault, never "no limit"."""
+    `review` is the reply the hand-in answers (it says which zone names and descriptions are the human's); `start` is the
+    accepted zones round a first map round starts from. The limits file (`limits`, or the one in the skills folder) is read
+    at every call; one that cannot be used is the one fault, never "no limit"."""
     try:
         lim = read_limits(limits, NEEDS)
     except LimitsError as e:
         return [LimitsFault(e)]
-    return _design_faults(m, last, lim) if m.phase == "design" else _zones_faults(m, last, review, lim)
+    title = _map_title_fault(m, last or start, lim)
+    if m.phase == "zones":
+        return title + _zones_faults(m, last, review, lim)
+    # the zones of a map are the human's. They are judged only when the check can tell his words from the agent's:
+    # with the round before and the review it answers, or in a first map round with the accepted zones
+    zones = _zone_text_faults(m, last or start, review, lim) if (last and review is not None) or (not last and start) else []
+    return title + _design_faults(m, last, lim) + zones
+
+
+def _map_title_fault(m: Map, before: Map | None, lim: dict) -> list[str]:
+    """The map's own title, the heading of the map page. One that stands as the round before had it is never judged again."""
+    most = lim["map"]["map_title"]
+    if len(m.title) <= most or (before and before.title == m.title):
+        return []
+    return [f"title: {len(m.title)} characters; {WHAT['map_title']}, at most {most}"]
 
 
 def _design_faults(m: Map, last: Map | None, lim: dict) -> list[str]:
@@ -107,8 +130,15 @@ def _zones_faults(m: Map, last: Map | None, review: dict | None, lim: dict) -> l
     the last good round."""
     # the same list, the same limits and the same line for a long summary; the first round has no list to carry
     lines = _design_faults(m, None, lim) if last else text_faults(m, None, lim["map"])
+    return lines + _zone_text_faults(m, last, review, lim)
+
+
+def _zone_text_faults(m: Map, last: Map | None, review: dict | None, lim: dict) -> list[str]:
+    """The agent's own zone names and descriptions over their length, in either phase. Never the human's: what the review holds,
+    and what a zone already said in the round before (`last`: the last good round, or the accepted zones of a first map round)."""
+    lines = []
     title, summary = lim["zones"]["title"], lim["zones"]["summary"]
-    review = review if isinstance(review, dict) else {}  # saved as it came: a broken one is not the worker's fault
+    review = review if isinstance(review, dict) else {}  # saved as it came: a broken one is not the agent's fault
     his: dict[str, set] = {}
     # only lists of objects with a text id and text values count: anything else in a broken review is passed over, never raised
     for z in [x for k in ("zones", "new_zones") if isinstance(review.get(k), list) for x in review[k]]:
@@ -141,8 +171,11 @@ def main(argv: list[str]) -> int:
         return 2
     new, lines = load(argv[0])
     previous, more = load(maps[0]) if maps else (None, [])
+    start = None
+    if new and previous and new.phase == "design" and previous.phase == "zones":  # the accepted zones, not a round to compare with
+        start, previous = previous, None
     if new:
-        lines += hand_in_faults(new, previous, review)
+        lines += hand_in_faults(new, previous, review, start=start)
     lines += [f"previous round: {x}" for x in more]
     if new and previous:
         lines += map(str, compare_rounds(previous, new))
