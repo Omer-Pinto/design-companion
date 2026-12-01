@@ -829,6 +829,8 @@ def test_the_page_follows_even_when_its_first_look_fails(page, server_url):
 
 # ---------- the agent terminal ----------
 LINES = "document.querySelectorAll('#glimpse div').length"
+TEXT = "[...document.querySelectorAll('#glimpse .blk > div')].map(e => e.textContent).join('\\n')"  # what the panel shows, line by line
+FIRST = "#glimpse .blk:nth-child(2)"  # the panel's head is its first child
 GLIMPSE_SHOTS = SHOTS.parent.parent / "c87028e2-c838-4067-9ee8-8df4a565caec" / "scratchpad" / "glimpse"
 
 
@@ -841,7 +843,7 @@ def test_the_agent_working_opens_grows_stays_open_and_keeps_the_last_round(page,
     page.click("#glimpse-btn")
     page.wait_for_selector("#glimpse div")
     assert page.get_attribute("#glimpse-btn", "aria-expanded") == "true"
-    assert page.inner_text("#glimpse div:first-child").startswith("Zones round 2, started ")
+    assert page.inner_text(FIRST).startswith("Zones round 2, started ")
     n = page.evaluate(LINES)
     page.wait_for_function(f"{LINES} > {n} + 20")  # it grows with the polling, and the polling leaves it open
     assert page.locator("#glimpse .tool").count() and page.locator("#glimpse .out").count() and page.locator("#glimpse .bad").count()
@@ -851,8 +853,11 @@ def test_the_agent_working_opens_grows_stays_open_and_keeps_the_last_round(page,
     shot(page, "glimpse-running")
     page.wait_for_selector("#strip:not([data-state=idle])", state="detached", timeout=8000)  # the round arrived: the bar was drawn again
     assert page.locator("#glimpse").is_visible() and page.locator("#strip .row #glimpse-btn").is_visible()
-    assert page.evaluate(LINES) == len(api(server_url, "/designs/zones-sample/stream")["lines"]) > 50  # the whole last round stays to read
-    assert page.locator("#glimpse div").nth(4).inner_text() == ">   file_path: /tmp/notes/service.py"
+    assert page.locator("#glimpse .tool .hd").first.inner_text() == "> Read: /tmp/notes/service.py"  # a tool call is one line until he clicks
+    page.click("#glimpse-all")  # the whole last round stays to read: unfolded, it is the file's text
+    lines = api(server_url, "/designs/zones-sample/stream")["lines"]
+    assert page.evaluate(TEXT) == "\n".join(lines) and len(lines) > 50
+    page.click("#glimpse-all")
     shot(page, "glimpse-after")
     page.click("#glimpse-btn")
     assert page.locator("#glimpse").is_hidden() and page.get_attribute("#glimpse-btn", "aria-expanded") == "false"
@@ -879,7 +884,7 @@ def test_a_reload_in_the_middle_of_a_round_shows_the_lines_so_far(page, server_u
     page.wait_for_function(f"{LINES} > 20")
     page.reload()
     page.wait_for_selector("#glimpse div")  # still open, and from the round's first line
-    assert page.inner_text("#glimpse div:first-child").startswith("Zones round 2, started ") and page.evaluate(LINES) > 20
+    assert page.inner_text(FIRST).startswith("Zones round 2, started ") and page.evaluate(LINES) > 20
     assert page.locator("#stop").is_visible() and page.get_attribute("#glimpse-btn", "aria-expanded") == "true"
 
 
@@ -891,7 +896,7 @@ def test_the_agent_working_names_the_two_agents_and_starts_over_with_the_next_ro
     assert page.locator("#glimpse div:has-text('Builder: ')").count() and page.locator("#glimpse .tool:has-text('Reviewer: > ')").count()
     page.wait_for_selector("#strip:not([data-state=idle])", state="detached", timeout=8000)
     page.click("#run")
-    page.wait_for_selector("#glimpse div:first-child:has-text('Task breakdown round 3')")
+    page.wait_for_selector(FIRST + ":has-text('Task breakdown round 3')")
     assert page.locator("#glimpse div:has-text('Task breakdown round 2')").count() == 0
 
 
@@ -1038,21 +1043,33 @@ def test_the_agent_working_and_what_changed_open_together_leave_the_map_reachabl
     page.frame(url=re.compile("/map/")).click("[placeholder*=Search]", trial=True)  # the map's own controls still take a click
 
 
-def test_the_agent_working_shows_a_huge_round_whole_and_stays_quick(page, server_url):
-    """A 5,000-line result and one line of 100,000 characters: nothing cut, the newest line in view, the page still answers at once."""
-    long, many = "y" * 100_000, [f"  | {i}\tline" for i in range(5000)]
-    answers = [{"start": "Zones round 9", "lines": ["Zones round 9", "> Read", *many, "  | " + long, "the last line"], "offset": 1, "skipped": False}]
+def feed(page, design, *answers):
+    """The stream link answers these line lists one after the other, then nothing new; more can be appended to the list it returns."""
+    todo, sent = list(answers), [0]
 
     def stream(route):
-        route.fulfill(json=answers.pop(0) if answers else {"start": "Zones round 9", "lines": [], "offset": 1, "skipped": False})
-    page.route("**/designs/zones-sample/stream*", stream)
+        lines = todo.pop(0) if todo else []
+        sent[0] += len(lines)
+        route.fulfill(json={"start": "Zones round 9", "lines": lines, "offset": sent[0], "skipped": False})
+    page.route(f"**/designs/{design}/stream*", stream)
+    return todo
+
+
+def test_the_agent_working_shows_a_huge_round_whole_and_stays_quick(page, server_url):
+    """A 5,000-line result and one line of 100,000 characters: folded they cost almost nothing, unfolded nothing is cut."""
+    long, many = "y" * 100_000, [f"  | {i}\tline" for i in range(5000)]
+    lines = ["Zones round 9", "> Read", ">   file_path: /p/a.py", *many, "  | " + long, "the last line"]
+    feed(page, "zones-sample", lines)
     open_design(page, server_url, "zones-sample")
     page.click("#glimpse-btn")
-    page.wait_for_function(f"{LINES} === 5004")
+    page.wait_for_selector("#glimpse .blk:has-text('the last line')")
     box = page.locator("#glimpse")
-    assert box.evaluate("b => b.children[5002].textContent.length") == 100_004 and box.evaluate("b => b.scrollWidth <= b.clientWidth")  # whole, and wrapped
-    assert box.evaluate("b => b.children[2501].textContent") == "  | 2499\tline" and box.evaluate("b => b.dataset.cut") is None
-    assert box.evaluate("b => b.scrollHeight - b.scrollTop - b.clientHeight < 2") and page.locator("#glimpse div:last-child").inner_text() == "the last line"
+    assert box.evaluate("b => b.querySelectorAll('*').length") < 30  # no DOM for what is folded
+    assert page.inner_text("#glimpse .out") == "\n".join(many[:3]) + "\n    … 4998 more lines" and page.inner_text("#glimpse-note") == ""
+    assert box.evaluate("b => b.scrollHeight - b.scrollTop - b.clientHeight < 2") and page.inner_text("#glimpse .blk:last-child") == "the last line"
+    page.click("#glimpse-all")
+    assert page.evaluate(TEXT) == "\n".join(lines) and box.evaluate("b => b.scrollWidth <= b.clientWidth")  # whole, and the long line wrapped
+    assert box.evaluate("b => b.scrollHeight - b.scrollTop - b.clientHeight < 2")  # he was at the newest line: he still is
     took = page.evaluate("new Promise(done => { const t = performance.now(); document.querySelector('#glimpse').scrollTop = 0; requestAnimationFrame(() => requestAnimationFrame(() => done(performance.now() - t))); })")
     assert took < 500, took  # a scroll to the top is drawn at once
     page.click("#add-zone")  # and the screen under it still takes a click
@@ -1061,20 +1078,158 @@ def test_the_agent_working_shows_a_huge_round_whole_and_stays_quick(page, server
 
 def test_the_agent_working_says_so_when_earlier_lines_are_not_on_the_page(page, server_url):
     said = "Earlier lines are not shown here; the whole round is in /tmp/.design-companion/zones-sample/stream.log"
-    answers = [{"start": "Zones round 9", "lines": [str(i) for i in range(20_050)], "offset": 1, "skipped": False}]
-
-    def stream(route):
-        route.fulfill(json=answers.pop(0) if answers else {"start": "Zones round 9", "lines": [], "offset": 1, "skipped": False})
-    page.route("**/designs/zones-sample/stream*", stream)
+    more = feed(page, "zones-sample", [str(i) for i in range(20_050)])
     open_design(page, server_url, "zones-sample")
     page.click("#glimpse-btn")
-    page.wait_for_function(f"{LINES} === 20000")
+    page.wait_for_selector("#glimpse .blk")
+    assert page.inner_text("#glimpse-note") == said and page.locator("#glimpse-note").is_visible()
+    text = page.evaluate(TEXT)
+    assert text.startswith("50\n51\n") and text.endswith("\n20049") and text.count("\n") == 19_999
+    page.unroute("**/designs/zones-sample/stream*")
+    page.route("**/designs/zones-sample/stream*", lambda r: r.fulfill(json={"start": "Zones round 9", "lines": more.pop(0) if more else [], "offset": 2, "skipped": True}))
+    more.append(["new"])  # the server skipped: said the same way
+    page.wait_for_function(TEXT + ".endsWith('\\nnew')")
+    assert page.inner_text("#glimpse-note") == said and page.evaluate(TEXT).startswith("51\n52\n")
+
+
+SKILL = ["<< Base directory for this skill: /repo/skills/map-round", "<< ", "<< # Map round", "<< ", "<< Do the round.", "<< Then stop."]
+KINDS = [
+    "Zones round 9",
+    ":: session started", "::   model: claude-fable-5-2", "::   claude_code_version: 2.1.332", "::   cwd: /p",
+    ":: hook_response", "::   hook_name: SessionStart", "::   output: Be short.", "::     Be kind.",
+    "I will load the skill first.", "", "Then read the notes.",
+    "> Skill", ">   skill: design-companion:map-round",
+    "  | Launching skill: design-companion:map-round",
+    *SKILL,
+    "  ~ First the list.", "  ~ Then the file.", "  ~ Then the rest.", "  ~ And the end.", "  ~ Really.",
+    "> Bash", ">   command: cat > scratch/a.py <<'EOF'", ">     import os", ">     print(os.getcwd())", ">     EOF", ">   description: Write a script",
+    *(f"  | out {i}" for i in range(10)),
+    "> Read", ">   file_path: /p/notes/missing.py",
+    *(f"  ! short error {i}" for i in range(5)),
+    "> Grep", ">   pattern: def save", ">   path: /p/notes",
+    *(f"  ! long error {i}" for i in range(20)),
+    "> Agent", ">   description: Check the store", ">   prompt: Find where a note is saved.", ">     Report the line.", ">   subagent_type: general-purpose",
+    "    > Bash", "    >   command: grep -n save notes/store.py",
+    *(f"      | {i}: save" for i in range(6)),
+    "    I found it.",
+    "<< one line for the agent",
+    "A word between.",
+    "<< two lines for the agent", "<< the second",
+    "Builder: > Write", "Builder: >   file_path: /p/plan.json", "Builder: >   content: {", "Builder: >     }",
+    "Reviewer:   | read 1", "Reviewer:   | read 2",
+    "> TodoWrite", ">   todos: [", ">     ]",
+    "Done: two zones.",
+    ":: the call ended", "::   Done: two zones.",
+]
+
+
+def test_the_agent_working_folds_each_kind_and_a_click_unfolds_it(page, server_url):
+    feed(page, "zones-sample", KINDS)
+    open_design(page, server_url, "zones-sample")
+    page.click("#glimpse-btn")
+    page.wait_for_selector("#glimpse .blk:has-text('the call ended')")
+    blocks = page.locator("#glimpse .blk")
+    shown = blocks.evaluate_all("els => els.map(e => [...e.children].map(c => c.textContent).join('\\n'))")
+    assert shown == [
+        "Zones round 9",
+        ":: session started: claude-fable-5-2  + 2 lines",
+        ":: hook_response  + 3 lines",
+        "I will load the skill first.\n\nThen read the notes.",  # the agent's own words: whole, always
+        "> Skill: design-companion:map-round",
+        "  | Launching skill: design-companion:map-round",
+        "<< Skill text: map-round  6 lines",
+        "  ~ First the list.\n  ~ Then the file.\n  ~ Then the rest.\n    … 2 more lines",
+        "> Bash: cat > scratch/a.py <<'EOF'  + 4 lines",
+        "  | out 0\n  | out 1\n  | out 2\n    … 7 more lines",
+        "> Read: /p/notes/missing.py",
+        "\n".join(f"  ! short error {i}" for i in range(5)),  # an error: whole up to 15 lines
+        "> Grep: def save  + 1 line",
+        "\n".join(f"  ! long error {i}" for i in range(15)) + "\n    … 5 more lines",
+        "> Agent: Check the store  + 3 lines",
+        "    > Bash: grep -n save notes/store.py",  # the helper's own lines keep their indent
+        "      | 0: save\n      | 1: save\n      | 2: save\n        … 3 more lines",
+        "    I found it.",
+        "<< one line for the agent",
+        "A word between.",
+        "<< Text given to the agent: two lines for the agent  2 lines",
+        "Builder: > Write: /p/plan.json  + 2 lines",
+        "Reviewer:   | read 1\nReviewer:   | read 2",
+        "> TodoWrite: todos: [  + 1 line",
+        "Done: two zones.",
+        ":: the call ended  + 1 line",
+    ]
+    kinds = blocks.evaluate_all("els => els.map(e => e.className.split(' ')[1])")
+    assert kinds[:10] == ["text", "notice", "notice", "text", "tool", "out", "given", "think", "tool", "out"] and kinds[13] == "bad"
+    # the agent's words stand out: the page's own ink, and nothing else in the panel has it
+    colour = lambda sel: page.locator(sel).first.evaluate("e => getComputedStyle(e).color")
+    ink = page.evaluate("(() => { const e = document.body.appendChild(document.createElement('i')); e.style.color = 'var(--ink)'; const c = getComputedStyle(e).color; e.remove(); return c; })()")
+    assert colour("#glimpse .text") == ink and all(colour(f"#glimpse .{k}") != ink for k in ("tool", "out", "given", "notice", "think", "bad"))
+    raw = lambda *marks: "\n".join(l for l in KINDS if l.startswith(marks))
+    for i, whole in ((1, raw(":: session", "::   model", "::   claude", "::   cwd")), (6, "\n".join(SKILL)), (7, raw("  ~ ")), (8, "\n".join(KINDS[26:32])),
+                     (9, raw("  | out")), (13, raw("  ! long")), (16, raw("      | ")), (21, raw("Builder: "))):
+        block = blocks.nth(i)
+        block.locator(".hd").click()
+        assert block.evaluate("e => [...e.children].map(c => c.textContent).join('\\n')") == whole, i  # unfolded: its own lines, as the file has them
+        block.locator(".hd").click()
+        assert block.evaluate("e => [...e.children].map(c => c.textContent).join('\\n')") == shown[i], i  # and folded again
+    assert page.locator("#glimpse .text .hd").count() == 0 and blocks.nth(11).locator(".hd").count() == 0  # nothing to fold there
+    shot_dir = GLIMPSE_SHOTS / "folded.png"
+    if GLIMPSE_SHOTS.is_dir():
+        page.screenshot(path=str(shot_dir))
+
+
+def test_unfold_all_shows_the_file_whole_and_is_remembered(page, server_url):
+    more = feed(page, "zones-sample", KINDS)
+    open_design(page, server_url, "zones-sample")
+    page.click("#glimpse-btn")
+    page.wait_for_selector("#glimpse .blk:has-text('the call ended')")
+    assert page.inner_text("#glimpse-all") == "Unfold all" and page.evaluate(TEXT) != "\n".join(KINDS)
+    page.click("#glimpse-all")
+    assert page.inner_text("#glimpse-all") == "Fold all" and page.evaluate(TEXT) == "\n".join(KINDS)  # nothing is missing
+    more.append(["  | a late result", "> Bash", ">   command: ls", ">   timeout: 5"])
+    page.wait_for_function(TEXT + ".endsWith('timeout: 5')")
+    assert page.evaluate(TEXT) == "\n".join(KINDS + ["  | a late result", "> Bash", ">   command: ls", ">   timeout: 5"])  # what arrives is unfolded too
+    page.unroute("**/designs/zones-sample/stream*")
+    feed(page, "zones-sample", KINDS)
+    page.reload()
+    page.wait_for_selector("#glimpse .blk:has-text('the call ended')")
+    assert page.inner_text("#glimpse-all") == "Fold all" and page.evaluate(TEXT) == "\n".join(KINDS)  # the browser remembers
+    page.locator("#glimpse .tool .hd").first.click()  # one block folded by hand, the rest stay open
+    assert page.locator("#glimpse .tool").first.inner_text() == "> Skill: design-companion:map-round" and "::   cwd: /p" in page.evaluate(TEXT)
+    page.click("#glimpse-all")
+    assert page.inner_text("#glimpse-all") == "Unfold all" and page.locator("#glimpse .blk").nth(8).evaluate("e => e.textContent") == "> Bash: cat > scratch/a.py <<'EOF'  + 4 lines"
+
+
+def test_an_unfolded_block_stays_unfolded_while_lines_arrive_and_nothing_jumps(page, server_url):
+    start = ["Zones round 9", "> Bash", ">   command: cat a.py", ">   description: Read it", *(f"  | line {i}" for i in range(40)), *(f"word {i}" for i in range(30))]
+    more = feed(page, "zones-sample", start)
+    open_design(page, server_url, "zones-sample")
+    page.click("#glimpse-btn")
+    page.wait_for_selector("#glimpse .blk:has-text('word 29')")
     box = page.locator("#glimpse")
-    assert box.evaluate("b => b.dataset.cut") == said and box.evaluate("b => getComputedStyle(b, '::before').content").strip('"') == said
-    assert page.inner_text("#glimpse div:first-child") == "50" and page.inner_text("#glimpse div:last-child") == "20049"
-    answers.append({"start": "Zones round 9", "lines": ["new"], "offset": 2, "skipped": True})  # the server skipped: said the same way
-    page.wait_for_function("document.querySelector('#glimpse div:last-child').textContent === 'new'")
-    assert box.evaluate("b => b.dataset.cut") == said and page.inner_text("#glimpse div:first-child") == "51"
+    gap = "b => b.scrollHeight - b.scrollTop - b.clientHeight"
+    assert box.evaluate(gap) < 2  # at the newest line
+    more.append(["word 30", "> Read", ">   file_path: /p/b.py", *(f"  | b {i}" for i in range(9))])
+    page.wait_for_selector("#glimpse .out:has-text('6 more lines')")
+    assert box.evaluate(gap) < 2  # folded blocks arrive and it still follows
+    page.locator("#glimpse .out").nth(1).locator(".hd").click()  # the last block, still growing, unfolded
+    box.evaluate("b => b.scrollTop = 0")
+    page.locator("#glimpse .tool .hd").first.click()
+    page.locator("#glimpse .out .hd").first.click()
+    assert box.evaluate("b => b.scrollTop") == 0  # the line he clicked stays under his hand
+    assert page.locator("#glimpse .out").first.inner_text() == "\n".join(f"  | line {i}" for i in range(40))
+    more.append(["  | b 9", "  | b 10", "the newest word"])  # the polling brings more: the open block grows, a new one comes
+    page.wait_for_selector("#glimpse .blk:has-text('the newest word')")
+    page.wait_for_timeout(1200)  # and a look with nothing new
+    assert page.locator("#glimpse .tool").first.inner_text() == "> Bash\n>   command: cat a.py\n>   description: Read it"
+    assert page.locator("#glimpse .out").first.inner_text() == "\n".join(f"  | line {i}" for i in range(40))
+    assert page.locator("#glimpse .out").nth(1).inner_text() == "\n".join(f"  | b {i}" for i in range(11))
+    assert page.locator("#glimpse .tool").nth(1).evaluate("e => e.textContent") == "> Read: /p/b.py"  # what he did not touch stays folded
+    assert box.evaluate("b => b.scrollTop") == 0 and box.evaluate(gap) > 100  # he is reading up there: it did not follow
+    box.evaluate("b => b.scrollTop = b.scrollHeight")  # back at the end: it follows again
+    more.append(["the very last"])
+    page.wait_for_selector("#glimpse .blk:has-text('the very last')")
+    page.wait_for_function(f"(() => {{ const b = document.querySelector('#glimpse'); return b.scrollHeight - b.scrollTop - b.clientHeight < 2; }})()")
 
 
 # ---------- the top bar: three kinds of controls, one row ----------

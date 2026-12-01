@@ -340,7 +340,7 @@ function drawNow() {
 // The session of the running round (or of the last one) as the server saw it, like a terminal to read.
 // The panel is under the bar, outside it, so a redraw of the bar leaves its lines and its scroll alone.
 const KEEP = 20000; // lines kept on the page: a long round must not freeze it
-let glOpen = false, gl = { start: null, n: 0 };
+let glOpen = false, gl = { start: null, n: 0, blocks: [], lines: 0, cut: false }; // blocks: { kind, pre, lines, el, open }; lines: how many the page holds
 try { glOpen = localStorage["dc-glimpse"] === "1"; } catch {}
 function glimpseBtn() {
   return h("button", { id: "glimpse-btn", class: "tog", "aria-expanded": String(glOpen), "aria-controls": "glimpse", text: "Terminal", title: "What the agent says and does, line by line, to read only", onclick: (e) => {
@@ -350,7 +350,67 @@ function glimpseBtn() {
     glimpse().catch(() => {});
   } });
 }
-const glKind = (l) => { const m = /^(?:\w+: )?(?: {4})?(?:(>|::|<<)|  ([|!~]))(?: |$)/.exec(l); return m ? { ">": "tool", "!": "bad" }[m[1] || m[2]] || "out" : null; }; // the marks of runner.stream_lines
+// Gradual exposure: the lines arrive whole and stay whole in the file; the page groups them into blocks by the marks of
+// runner.stream_lines and shows little of each until he clicks. The agent's own words are never folded.
+let glAll = false; // "Unfold all"
+try { glAll = localStorage["dc-glimpse-all"] === "1"; } catch {}
+const GL_KIND = { ">": "tool", "::": "notice", "<<": "given", "|": "out", "!": "bad", "~": "think" }, GL_SHOWN = { out: 3, think: 3, bad: 15 };
+const glParse = (l) => { const m = /^((?:Builder: |Reviewer: )?(?: {4})?)(?:(>|::|<<)|  ([|!~]))(?: |$)/.exec(l); return m ? { pre: m[1], kind: GL_KIND[m[2] || m[3]], rest: l.slice(m[0].length) } : { pre: "", kind: "text", rest: l }; };
+const glCount = (n) => `${n} line${n === 1 ? "" : "s"}`;
+const glAtEnd = (box) => box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+// The one line of a folded tool call, notice or given text: what it is, and quietly how much is folded.
+function glSum(b) {
+  const rest = b.lines.slice(0, 50).map((l) => glParse(l).rest), n = b.lines.length;
+  if (b.kind === "given") {
+    const skill = /^Base directory for this skill: .*\/([^/]+)\/?$/.exec(rest[0]);
+    return [`${b.pre}<< ${skill ? `Skill text: ${skill[1]}` : `Text given to the agent: ${(rest.find((x) => x.trim()) || "").slice(0, 80)}`}`, `  ${glCount(n)}`];
+  }
+  const field = (keys) => { for (const k of keys) { const f = rest.find((x) => x.startsWith(`  ${k}: `)); if (f) return f.slice(k.length + 4); } };
+  const id = b.kind === "tool" ? field(["command", "file_path", "pattern", "skill", "description", "path", "url", "query"]) ?? (rest[1] || "").trim() : rest[0] === "session started" ? field(["model"]) : "";
+  const hidden = n - 1 - (id ? 1 : 0);
+  return [`${b.pre}${b.kind === "tool" ? ">" : "::"} ${rest[0]}${id ? `: ${id}` : ""}`, hidden > 0 ? `  + ${glCount(hidden)}` : null];
+}
+// Folded content gets no DOM: a block is one or two text nodes until it is unfolded.
+function glDraw(b) {
+  const open = b.open ?? glAll, n = b.lines.length, shown = GL_SHOWN[b.kind];
+  const raw = (from, to) => h("div", { text: b.lines.slice(from, to).join("\n") });
+  const hd = (text, more, sum) => h("div", { class: `hd${sum ? " sum" : ""}`, title: open ? "Click to fold" : "Click to unfold", onclick: () => { b.open = !open; glDraw(b); } }, h("span", { text }), more ? h("span", { class: "more", text: more }) : null);
+  b.el.className = `blk ${b.kind}`;
+  b.el.replaceChildren(...(b.kind === "text" || n === 1 || (shown && n <= shown + 1) ? [raw(0)] // nothing worth folding
+    : open ? [hd(b.lines[0]), raw(1)]
+    : shown ? [raw(0, shown), hd("", `${b.pre}    … ${glCount(n - shown).replace(" ", " more ")}`)]
+    : [hd(...glSum(b), true)])); // one line, cut with three dots when the command is long: a click shows it whole
+}
+function glTake(box, lines) {
+  const dirty = new Set();
+  for (const l of lines) {
+    const p = glParse(l), last = gl.blocks.at(-1), head = (p.kind === "tool" || p.kind === "notice") && /^\S/.test(p.rest); // "> Bash", ":: session started": a new block
+    if (last && last.kind === p.kind && !head && (p.kind === "text" || last.pre === p.pre)) { last.lines.push(l); dirty.add(last); }
+    else { const b = { kind: p.kind, pre: p.pre, lines: [l], el: h("div") }; gl.blocks.push(b); dirty.add(b); box.append(b.el); }
+  }
+  gl.lines += lines.length;
+  while (gl.lines > KEEP) { // only the oldest leave the page; the head says so and where they all are
+    const b = gl.blocks[0], cut = Math.min(gl.lines - KEEP, b.lines.length);
+    b.lines.splice(0, cut);
+    gl.lines -= cut;
+    gl.cut = true;
+    if (b.lines.length) dirty.add(b); else { b.el.remove(); gl.blocks.shift(); dirty.delete(b); }
+  }
+  dirty.forEach(glDraw);
+}
+function glHead(box) {
+  if (!$("glimpse-head")) box.prepend(h("div", { id: "glimpse-head" }, h("span", { id: "glimpse-note" }), h("button", { id: "glimpse-all", onclick: () => {
+    glAll = !glAll;
+    try { localStorage["dc-glimpse-all"] = glAll ? "1" : ""; } catch {}
+    // the block he is reading stays where it is; at the end, he stays at the end
+    const follow = glAtEnd(box), top = gl.blocks.find((b) => b.el.offsetTop + b.el.offsetHeight > box.scrollTop), by = top ? top.el.offsetTop - box.scrollTop : 0;
+    gl.blocks.forEach((b) => { delete b.open; glDraw(b); });
+    box.scrollTop = follow ? box.scrollHeight : top ? top.el.offsetTop - by : 0;
+    glHead(box);
+  } })));
+  $("glimpse-all").textContent = glAll ? "Fold all" : "Unfold all";
+  $("glimpse-note").textContent = gl.cut ? `Earlier lines are not shown here; the whole round is in ${project}/.design-companion/${design}/stream.log` : gl.blocks.length ? "" : "No round has run yet.";
+}
 async function glimpse() {
   const box = $("glimpse"), at = gl.n, was = box.hidden;
   box.hidden = !glOpen || state?.step === "mode"; // no round can have run on the mode step, and no button there would close it
@@ -358,17 +418,15 @@ async function glimpse() {
   const r = await call("GET", `${D}/stream?after=${at}`);
   if (at !== gl.n || box.hidden) return; // another look answered first
   if (r.start !== gl.start) { // another round's lines: start over, from its first line
-    box.replaceChildren();
-    delete box.dataset.cut;
-    gl = { start: r.start, n: 0 };
+    gl.blocks.forEach((b) => b.el.remove());
+    gl = { start: r.start, n: 0, blocks: [], lines: 0, cut: false };
     if (at) return glimpse();
   }
-  const follow = was || box.scrollHeight - box.scrollTop - box.clientHeight < 30; // he scrolled up to read: stay there; just shown: the newest line
-  box.append(...r.lines.slice(-KEEP).map((l) => h("div", { class: glKind(l), text: l || "\u00a0" })));
+  const follow = was || glAtEnd(box); // he scrolled up to read: stay there; just shown: the newest line
   gl.n = r.offset;
-  // Lines are never cut; only the oldest leave the page, and it says so and where they all are.
-  if (r.skipped || r.lines.length > KEEP || box.childElementCount > KEEP) box.dataset.cut = `Earlier lines are not shown here; the whole round is in ${project}/.design-companion/${design}/stream.log`;
-  while (box.childElementCount > KEEP) box.firstChild.remove();
+  gl.cut ||= r.skipped || r.lines.length > KEEP;
+  glTake(box, r.lines.slice(-KEEP));
+  glHead(box);
   if (follow) box.scrollTop = box.scrollHeight;
 }
 
