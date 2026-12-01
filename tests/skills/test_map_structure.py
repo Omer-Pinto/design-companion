@@ -100,9 +100,23 @@ PHASE_SKILLS = ("zones-planner", "map-start", "map-round", "task-breakdown", "ta
 A_LIMIT = re.compile(r"at most \d+|up to \d+|\b\d+ (?:characters|sub-points|points|sentences)\b|\b\d+ \w+(?: \w+)? at most")  # one digit too: "up to 3 sentences"
 
 
+# The builder's skill is the wave system's own planner, so it carries the wave system's own rules in the wave system's own
+# words. They are not limits of this application: they are in no limits file and no check of ours enforces them.
+WAVE_SYSTEMS_OWN = {"up to 3 sentences": "devflow-visual-state-writer/DSL.md", "Max 6 agents per wave": "devflow-wave-planner/SKILL.md",
+                    "max 6 parts per wave": "devflow-test-plan/SKILL.md"}
+
+
 def test_no_skill_and_no_decision_line_writes_a_limits_number():
     for doc in [*SKILLS.glob("*/SKILL.md"), SKILLS / "CONTRACT.md"]:
-        assert A_LIMIT.findall(doc.read_text()) == [], doc
+        text = doc.read_text()
+        if doc.parent.name == "task-breakdown":
+            for rule in WAVE_SYSTEMS_OWN:
+                assert rule in text, rule
+                text = text.replace(rule, "")
+        assert A_LIMIT.findall(text) == [], doc
+    for rule, source in WAVE_SYSTEMS_OWN.items():  # each is the wave system's wording, checked against it where it is installed
+        if (theirs := Path.home() / ".claude" / "skills" / source).exists():
+            assert rule in " ".join(theirs.read_text().split()), (rule, source)
     for doc, rows in (("docs/design-brief.md", ("| C8 |", "| C9 |")), ("docs/application-brief.md", ("| F30 |", "| F31 |"))):
         for row in rows:
             line = next(l for l in (SKILLS.parent / doc).read_text().splitlines() if l.startswith(row))
@@ -123,5 +137,9 @@ def test_the_skills_send_the_agent_to_the_limits_file_and_name_its_keys():
     for name, section in read.items():
         for key in section:
             assert f"| `{name}` | `{key}` |" in about, (name, key)
+    assert set(read["tasks"]) == {"coverage_why"} | {k for k in read["tasks"] if k.startswith("verdict_")}  # nothing of the plan's own
+    assert re.findall(r"\| `tasks` \| `(\w+)` \|", about) == list(read["tasks"])  # and no row of a key that is gone
+    builder = (SKILLS / "task-breakdown" / "SKILL.md").read_text()
+    assert set(re.findall(r"`tasks\.(\w+)`", builder)) == {"coverage_why"}  # the one number of ours the builder writes to
     contract = (SKILLS / "CONTRACT.md").read_text()
     assert contract.index("- `Merge`:") < contract.index("- `Limits`:") and "`skills/limits.json`" in contract

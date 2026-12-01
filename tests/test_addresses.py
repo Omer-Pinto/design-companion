@@ -27,7 +27,6 @@ NEEDS = {
     ("PUT", "/api/designs/{design}/steps/{step}/changes"): {"json": MAP_CHANGES},
     ("POST", "/api/designs/{design}/steps/{step}/stop"): {"first": "/steps/map/run"},
     ("POST", "/api/designs/{design}/steps/{step}/reopen"): {"step": "zones"},
-    ("POST", "/api/designs/{design}/handover"): {"design": "done-sample"},  # only a finished design has a plan to hand over
 }
 
 

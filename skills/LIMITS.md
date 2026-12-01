@@ -1,6 +1,8 @@
 # The limits file
 
-`limits.json`, beside this file, holds every limit on what an agent writes. A number lives there and nowhere else: not in the code, not in a skill's text.
+`limits.json`, beside this file, holds every limit this application puts on what its agents write: the map, the zones, and the reviewer's verdict on a task breakdown with the coverage of the map. A number lives there and nowhere else: not in the code, not in a skill's text.
+
+The task breakdown itself has no limit here. It is the wave system's plan, written by the wave system's own rules.
 
 - **Who reads it.** The agent, before it writes (the instruction's `Limits` line gives the full path). The check program and the engine, at every check of a hand-in.
 - **When a change takes effect.** At the next check. No restart. A text the last good round already held is never judged again, so a lower number does not fault old text.
@@ -26,26 +28,7 @@
 | `map` | `removed_why` | characters in a removed entry's `why` |
 | `zones` | `title` | characters in a zone's name, when the agent wrote it, in the zones step and on the map |
 | `zones` | `summary` | characters in a zone's description, when the agent wrote it, in the zones step and on the map |
-| `tasks` | `parts_per_wave` | parts in one wave of the plan |
-| `tasks` | `plan_name` | characters in the plan's `project`, its name |
-| `tasks` | `plan_inputs` | characters in the plan's `inputs` |
-| `tasks` | `guiding_principle` | characters in the plan's `guidingPrinciple` |
-| `tasks` | `wave_name` | characters in a wave's `name` |
-| `tasks` | `wave_gives` | characters in a wave's `gives` |
-| `tasks` | `wave_decides` | characters in a wave's `decides` |
-| `tasks` | `wave_leaves_open` | characters in a wave's `leavesOpen` |
-| `tasks` | `wave_after` | characters in a wave's `afterWave` |
-| `tasks` | `part_name` | characters in a part's `name` |
-| `tasks` | `part_scope` | characters in a part's `scope` |
-| `tasks` | `legend_line` | characters in the `line` of a part's legend entry |
-| `tasks` | `task_pv` | characters in a task's `pv`, the product improvement view |
-| `tasks` | `task_pv_sentences` | sentences in a task's `pv` |
-| `tasks` | `task_pv_ref` | characters in a task's `pvRef` |
-| `tasks` | `task_cell` | characters in a task's `task` cell |
-| `tasks` | `task_target` | characters in a task's `target` |
-| `tasks` | `task_notes` | characters in a task's `notes` |
 | `tasks` | `coverage_why` | characters in the `why` of a decision's coverage |
-| `tasks` | `ledger_text` | characters in a ledger line's `text` |
 | `tasks` | `verdict_summary` | characters in the reviewer's `summary` |
 | `tasks` | `verdict_sentences` | sentences in the reviewer's `summary` |
 | `tasks` | `verdict_note` | characters in the `note` of a decision in the verdict |

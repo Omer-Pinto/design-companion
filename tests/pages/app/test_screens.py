@@ -241,44 +241,19 @@ ACCEPTED = [{"at": f"2026-11-{day}T{at}:00+00:00", "step": step, "text": text} f
     ("29", "10:05", "tasks", "Task breakdown round 1 arrived"), ("29", "10:32", "tasks", "Task breakdown accepted"))]
 
 
-def test_the_done_screen_hands_the_plan_over_to_the_wave_system_only_on_the_owners_click(page, server_url):
+def test_done_has_no_hand_over_no_button_and_no_command_to_copy(page, server_url):
     open_design(page, server_url, "done-sample")
-    page.wait_for_selector("#handover[data-state=free]")
+    page.wait_for_selector(".done")
     seen = calls(page)
-    # one plain sentence says what the button does; nothing was copied by opening the screen
-    assert page.inner_text("#handover-said") == "Copies the plan into /tmp/.devflow-visual, where /devflow-visual-parallel-wave-executor runs it."
-    assert page.inner_text("#handover-btn") == "Hand over to the wave system" and api(server_url, "/designs/done-sample/handover")["state"] == "free"
-    assert page.evaluate("document.documentElement.scrollHeight <= innerHeight && document.querySelector('#main').scrollHeight <= document.querySelector('#main').clientHeight")
-    page.click("#handover-btn")
-    page.wait_for_selector("#handover[data-state=done]")
-    assert seen.count(("POST", "/designs/done-sample/handover")) == 1 and page.locator("#handover-btn").count() == 0
-    # afterwards the screen says where the plan lives now and what to type
-    assert re.fullmatch(r"Handed over on \d{4}-\d\d-\d\d \d\d:\d\d\. The plan is in /tmp/\.devflow-visual\.", page.inner_text("#handover-said"))
-    assert page.inner_text("#handover .cmd code") == "/devflow-visual-parallel-wave-executor" and page.locator("#toast").count() == 0
-    shot(page, "done-handed-over")
-    page.reload()  # it is the server's answer, not something the page remembered
-    page.wait_for_selector("#handover[data-state=done]")
-    page.click("#log-box")
-    page.wait_for_selector("#log", state="visible")
-    assert "The plan was handed over to the wave system" in page.locator("#log div").nth(0).inner_text()
-
-
-def test_a_place_that_is_not_free_shows_no_button_says_what_is_there_and_gives_the_copy_command(page, server_url):
-    open_design(page, server_url, "done-taken")
-    page.wait_for_selector("#handover[data-state=taken]")
-    assert page.locator("#handover-btn").count() == 0
-    assert page.inner_text("#handover-said") == "Not handed over: this project already holds a plan in .devflow-visual. Nothing was changed."
-    assert page.locator("#handover-said").evaluate("e => e.classList.contains('bad')")
-    assert page.inner_text("#handover .cmd code") == "cp -R /tmp/.design-companion/done-taken/.devflow-visual /tmp/"
-    shot(page, "done-not-free")
-    # a click from a tab that still showed the button is refused by the server, in the same words
-    r = urllib.request.Request(f"{server_url}/api/designs/done-taken/handover?project=%2Ftmp", method="POST")
-    with pytest.raises(urllib.error.HTTPError) as e:
-        urllib.request.urlopen(r)
-    assert e.value.code == 409 and "already holds a plan" in json.loads(e.value.read())["error"]
-    open_design(page, server_url, "tasks-good")  # before the plan is accepted there is nothing to hand over
-    page.wait_for_selector("#verdict")
-    assert page.locator("#handover").count() == 0 and api(server_url, "/designs/tasks-good/handover")["state"] == "none"
+    page.wait_for_timeout(1200)  # a turn of the polling
+    assert page.locator(".done button").count() == 0 and page.locator(".done .copy").count() == 0 and page.locator("#handover").count() == 0
+    text = page.inner_text(".done").lower()
+    assert not any(w in text for w in ("hand over", "handed", "devflow", "wave system", "cp -r", "copy"))
+    assert not any("handover" in path for _, path in seen)
+    for method in ("GET", "POST"):  # the address is gone from the server too
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(urllib.request.Request(f"{server_url}/api/designs/done-sample/handover?project=%2Ftmp", method=method))
+        assert e.value.code in (404, 405)
 
 
 def test_a_decision_found_more_covered_than_the_plan_says_is_not_shown_as_a_fault(page, server_url):
@@ -309,12 +284,16 @@ def test_done_says_what_was_made_with_counts_from_the_accepted_map_and_plan(page
     # the log has no "accepted" line in this sample: the steps are named, and no time is made up
     assert [t.replace("\n", " ") for t in page.locator("#accepted li").all_inner_texts()] == ["Zones accepted", "Design map accepted", "Task breakdown accepted"]
     cards = page.locator("#results a.result")
-    assert cards.count() == 2 and page.locator("a.result").count() == 2
+    assert cards.count() == 3 and page.locator("a.result").count() == 3
+    assert [c.split("\n")[0] for c in cards.all_inner_texts()] == ["Design map", "Task breakdown", "Progress"]
+    assert "three results" in page.inner_text(".done .hero")
     assert f"{len(m['zones'])} zones, {len(m['decisions'])} decisions" in cards.nth(0).inner_text() and "design-map.html" in cards.nth(0).inner_text()
     assert "14 tasks in 4 waves" in cards.nth(1).inner_text() and "task-breakdown.html" in cards.nth(1).inner_text()
-    assert "/tmp/.design-companion/done-sample/" in page.inner_text("#kept")
-    a, b = cards.nth(0).bounding_box(), cards.nth(1).bounding_box()
-    assert a["y"] == b["y"] and a["width"] == b["width"] > 300 and a["height"] == b["height"]  # two doors, side by side
+    assert "wave by wave" in cards.nth(2).inner_text() and "progress.html" in cards.nth(2).inner_text()
+    assert page.inner_text("#kept").replace("\n", " ") == "All three are files in /tmp/.design-companion/done-sample/ and open without this site too. The plan's own files are in plan/ there."
+    a, b, c = (cards.nth(i).bounding_box() for i in range(3))
+    assert a["y"] == b["y"] == c["y"] and a["width"] == b["width"] == c["width"] > 300 and a["height"] == b["height"] == c["height"]  # three doors, side by side
+    assert a["x"] + a["width"] < b["x"] and b["x"] + b["width"] < c["x"]
     assert page.evaluate("document.documentElement.scrollHeight <= innerHeight && document.querySelector('#main').scrollHeight <= document.querySelector('#main').clientHeight")
     shot(page, "done")
     # the times are the log's own lines; a plan of the real shape (tasks, and waves under plan) is counted too; a flat plan has no waves
@@ -330,6 +309,7 @@ def test_done_says_what_was_made_with_counts_from_the_accepted_map_and_plan(page
     page.reload()
     page.wait_for_selector(".done")
     assert page.locator("#n-waves").count() == 0 and "The plan to build it: 7 tasks." in page.locator("#results a.result").nth(1).inner_text()
+    assert "task by task" in page.locator("#results a.result").nth(2).inner_text()  # a flat list has no waves to go by
 
 
 PAGE = "<!doctype html><title>A result</title><h1>A result page</h1>"
@@ -393,6 +373,77 @@ def test_a_result_opens_inside_the_site_under_the_bar_and_back_returns_to_done(p
     assert page.url == start
 
 
+def test_done_opens_each_of_the_three_results_inside_the_site(page, server_url):
+    page.route("**/results/done-sample/*.html", lambda r: r.fulfill(content_type="text/html", body=PAGE))  # the sample server has no saved result pages
+    open_design(page, server_url, "done-sample")
+    page.wait_for_selector(".done")
+    start = page.url
+    heads = {"map": "Design map result", "tasks": "Task breakdown result", "progress": "Progress"}
+    for k, head in heads.items():
+        page.click(f"#results a.result[data-step={k}]")
+        page.wait_for_selector("iframe#result")
+        assert page.url == start + f"#result={k}" and page.inner_text("#result-view h2") == head
+        assert page.locator("#strip .row").is_visible() and "Back to Done" in page.inner_text("#result-back")  # the bar stays
+        page.click("#result-back")
+        page.wait_for_selector(".done")
+        assert page.url == start
+    # the progress is the plan's own second page, drawn as the wave system draws it, from the server
+    page.click("#results a.result[data-step=progress]")
+    page.wait_for_selector("iframe#result")
+    assert page.get_attribute("iframe#result", "src") == f"/result-pages/done-sample/progress.html?project={quote(PROJECT, safe='')}"
+    assert page.get_attribute("#result-alone", "href") == page.get_attribute("iframe#result", "src")
+    frame = page.frame_locator("#result")
+    assert frame.locator("#v-progress h1").inner_text() == "Team invitations by email — Progress" and frame.locator(".wrow").count() == 4
+    shot(page, "done-progress")
+    page.reload()  # its address is its own: a reload, or a bookmark, opens it again
+    page.wait_for_selector("iframe#result")
+    assert page.inner_text("#result-view h2") == "Progress"
+
+
+def test_the_plans_two_pages_lead_to_each_other_inside_the_site_and_leaving_is_one_step(page, server_url):
+    open_design(page, server_url, "tasks-sample")
+    page.wait_for_selector("#plan-link")
+    start, steps = page.url, page.evaluate("history.length")
+    page.click("#plan-link")
+    page.wait_for_selector("iframe#result")
+    frame = page.frame_locator("#result")
+    frame.locator("#v-plan h1").wait_for()
+    assert frame.locator("#views a").all_inner_texts() == ["Task breakdown", "Coverage of the map", "Progress"]
+    frame.locator("#views a[data-page=progress]").click()  # the other page opens here, in place of this one
+    page.wait_for_function("location.hash === '#result=plan-progress' && document.querySelector('#result-view h2').textContent === \"The plan's progress, as it stands\"")
+    frame.locator("#v-progress h1").wait_for()
+    assert page.inner_text("#result-view h2") == "The plan's progress, as it stands" and len(page.context.pages) == 1
+    assert page.get_attribute("iframe#result", "src") == f"/result-pages/tasks-sample/progress.html?project={quote(PROJECT, safe='')}&round=latest"
+    assert page.get_attribute("#result-alone", "href") == page.get_attribute("iframe#result", "src")
+    assert frame.locator(".wrow").count() == 4 and page.locator("#accept").is_visible()
+    frame.locator("#views a[data-view=coverage]").click()  # the coverage is a view of the task breakdown: one click from the progress too
+    page.wait_for_function("location.hash === '#result=plan&view=coverage' && document.querySelector('#result-view h2').textContent === \"The whole plan, as it stands\"")
+    frame.locator("#v-coverage tr[data-decision]").first.wait_for()
+    assert page.inner_text("#result-view h2") == "The whole plan, as it stands" and frame.locator("#v-coverage").is_visible() and not frame.locator("#v-plan").is_visible()
+    assert page.get_attribute("iframe#result", "src").endswith("&round=latest#coverage")
+    frame.locator("#views a[data-view=plan]").click()  # a view of the same page: nothing is loaded
+    assert frame.locator("#v-plan").is_visible()
+    assert page.evaluate("history.length") == steps + 1  # however many pages he read, it was one step in
+    page.click("#result-back")
+    page.wait_for_selector("#verdict")
+    assert page.url == start
+    page.goto(start + "#result=progress")  # a result that does not exist yet is not opened by its address
+    page.wait_for_selector("#verdict")
+    assert page.locator("iframe#result").count() == 0
+    # after Accept the same two pages, by their own addresses
+    open_design(page, server_url, "done-sample")
+    page.wait_for_selector(".done")
+    done = page.url
+    page.click("#results a.result[data-step=progress]")
+    page.wait_for_selector("iframe#result")
+    frame = page.frame_locator("#result")
+    frame.locator("#views a[data-page=tasks]:not([data-view])").click()
+    page.wait_for_function("location.hash === '#result=tasks' && document.querySelector('#result-view h2').textContent === 'Task breakdown result'")
+    page.click("#result-back")
+    page.wait_for_selector(".done")
+    assert page.url == done
+
+
 def test_a_result_that_cannot_be_shown_says_so_in_one_plain_line(page, server_url):
     open_design(page, server_url, "done-sample")  # the sample server has no result page: it answers a line of JSON
     page.wait_for_selector(".done")
@@ -442,7 +493,7 @@ def test_done_counts_tasks_and_waves_in_every_shape_of_plan_and_never_breaks_on_
         assert "undefined" not in page.inner_text(".done") and "NaN" not in page.inner_text(".done"), plan
         assert (f"{tasks} task" in card) if tasks else ("The plan to build it." in card and not re.search(r"\d", card.split("task-breakdown")[0])), (plan, card)
         assert (f"in {waves} wave" in card) == bool(waves), (plan, card)
-        assert page.locator("#n-zones b").inner_text() == "5" and page.locator("#results a.result").count() == 2  # the rest of the screen stands
+        assert page.locator("#n-zones b").inner_text() == "5" and page.locator("#results a.result").count() == 3  # the rest of the screen stands
         page.unroute("**/designs/done-sample/steps/tasks/rounds/*")
     assert errors == []
 

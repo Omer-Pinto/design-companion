@@ -159,7 +159,7 @@ def test_running_view_stop_strip_back_and_nothing_outside_the_design_folder(site
     page.wait_for_selector("a.result[data-step=tasks]")
     assert state(ddir)["step"] == "done"
     only_inside_design_folder(project, "Done (the result pages)")
-    # the plan reaches the project's own .devflow-visual only by the owner's click on the Done screen, which this run never makes
-    page.wait_for_selector("#handover[data-state=free]")
-    assert (ddir / ".devflow-visual" / "plan" / "plan.json").is_file() and not (project / ".devflow-visual").exists()
+    # the plan's files are the design's own; nothing of the wave system's is made anywhere in the project
+    page.wait_for_selector("a.result[data-step=progress]")
+    assert (ddir / "plan" / "plan.json").is_file() and (ddir / "progress.html").is_file() and not list(project.rglob(".devflow-visual"))
     assert not soft, soft

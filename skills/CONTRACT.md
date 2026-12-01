@@ -36,7 +36,7 @@ One instruction text. It opens with the lines that say the worker runs with all 
 - `Open work`: full path where the merge program's list goes: `<design folder>/<step>/open-work.json`.
 - `Check`: the command that checks a map file. The worker adds the file, and after it the last round's file when there is one, then the review file when there is one: it tells the check which zone names and descriptions are the human's. In the first map round the file after the hand-in is the `Start from` file, the accepted zones. In the tasks step it is the command that checks a plan (`python -m design_companion.model.plan`): the builder adds the hand-in file and the accepted map.
 - `Merge`: the command of the merge program. The worker adds: last round, review, hand-in file, open-work file.
-- `Limits`: full path of the limits file, `skills/limits.json` of this repository. It holds every limit on what a worker writes (`skills/LIMITS.md` says what each key is). The worker reads it before it writes; the engine and the check program read it again at every check, so a changed number holds from the next check on.
+- `Limits`: full path of the limits file, `skills/limits.json` of this repository. It holds every limit this application puts on what a worker writes (`skills/LIMITS.md` says what each key is); the plan of the tasks step is the wave system's and has none there. The worker reads it before it writes; the engine and the check program read it again at every check, so a changed number holds from the next check on.
 
 After these lines the engine may add free text: the fault lines of a round that was sent back, or the note that the worker was cut off and must do the round again.
 
@@ -44,14 +44,14 @@ After these lines the engine may add free text: the fault lines of a round that 
 
 - The hand-in file, complete, and nothing else that counts. The engine takes it, checks it, gives it its round number and stores it. The worker never writes a `round-*` file.
 - For zones and map the hand-in file is a map as `docs/design-brief.md` describes it, with `round` equal to `Round to write`.
-- For tasks the hand-in file is one JSON object, `{"mode", "plan", "ledger", "coverage"}`. `plan` is exactly the wave system's `plan/plan.json` (the devflow DSL: waves, parts, tasks), with nothing added to it. `ledger` is the lines its `progress/ledger.jsonl` starts with (where each flow that crosses parts is tested), without their time. `coverage` is the one thing the map adds: one entry per decision of the map that is not rejected, `{"decision", "extent": "full" | "part" | "none", "tasks": [{"wave", "part", "n", "extent"}], "why"}`. `mode` is `"waves"` or `"flat"`; a flat list is one wave with one part that holds every task in order. `progress/status.json` is not handed in: a fresh one follows from the plan.
+- For tasks the hand-in file is one JSON object, `{"mode", "plan", "ledger", "coverage"}`. `plan` is exactly the wave system's `plan.json` (the devflow DSL: waves, parts, tasks), with nothing added to it. `ledger` is the lines its `ledger.jsonl` starts with (where each flow that crosses parts is tested), without their time. `coverage` is the one thing the map adds: one entry per decision of the map that is not rejected, `{"decision", "extent": "full" | "part" | "none", "tasks": [{"wave", "part", "n", "extent"}], "why"}`. `mode` is `"waves"` or `"flat"`; a flat list is one wave with one part that holds every task in order. `status.json` is not handed in: a fresh one follows from the plan.
 - The code analysis of map start goes in `<design folder>/analysis/`, as plain files.
 - The worker's last message is short: what it did in the round, in a few lines. The human does not read it; the map's report is where he reads, and on the site that is the list of changes (`report.points`).
 
 ## What the engine does with the hand-in file
 
 - Zones and map: the map class checks it (types and the eleven rules), then it is compared with the last round, and held to the two limits in the settings of the review it answers (the most new decisions, the zones open for new decisions). A map-step hand-in must also carry its list of changes (`report.points`, at least one point, and short: the three numbers of the limits file's `points` section); what the list says is the worker's to get right, the engine does not check it. Every text of a map-step hand-in that the human reads and that was written in this round is held to its length (the table in the map-structure skill): a decision's title too, the map's own title, and a zone's name or description that the worker changed on the map. A zones-step hand-in carries the same list, held the same way, in every round after the first (the first has no last round to answer). Its texts are short: `report.summary` as the map's, and the worker's own zone names and zone descriptions within the two numbers of the limits file's `zones` section. No limit's number is written in the code or in a skill's text. A limits file that cannot be used (missing, not JSON, a missing key, a value that is not a positive whole number) is never "no limit": no round starts, and a check that meets it prints the one line `the limits file <path> cannot be read: <what is wrong>`. A name or a description that the human wrote (it is in the review, or in his notes before the first round) is never held to that, and neither is one that did not change since the last good round. Faults go back to the same worker, up to two times, then the round is published as failed with its faults.
-- Tasks: it is checked in code like any other round (`src/design_companion/model/plan.py`). The plan is held to the rules of the wave system's own validator (`devflow-visual-state-writer/validate.js`, ported to Python line for line, so the application needs no node), to the wave rules a program can see (the most parts in a wave, one part in wave 0, a test task marked both ways, one wave and one part in a flat list), and to the lengths of the limits file's `tasks` section. The coverage is held to the accepted map: every decision that is not rejected is listed once, every task it names is a task of the plan, and a decision not fully covered says why. Faults go back to the builder, up to two times, then the round is published as failed with its faults. Whether a claim of coverage is true is the reviewer's to judge, not the check's.
+- Tasks: it is checked in code like any other round (`src/design_companion/model/plan.py`). The plan is the wave system's, so it is held to the rules of the wave system's own validator (`devflow-visual-state-writer/validate.js`, ported to Python line for line, so the application needs no node) and to nothing of this application's: no length of a text and no count of waves, parts or tasks. How a plan is cut and worded is the wave planner's own rules, which the builder's skill carries. What this application adds is held to its own rules: a flat list is one wave with one part; the coverage is held to the accepted map (every decision that is not rejected is listed once, every task it names is a task of the plan, and a decision not fully covered says why, in a line within `tasks.coverage_why` of the limits file). Faults go back to the builder, up to two times, then the round is published as failed with its faults. Whether a claim of coverage is true is the reviewer's to judge, not the check's.
 - No hand-in file when the call ends: the round is stopped, the review stays, the next Run Round runs it again on the same session.
 
 ## The task breakdown: two agents
@@ -97,21 +97,21 @@ The engine checks the verdict file as it checks a map: its shape with the `Verdi
 
 The round the engine stores for the tasks step is the builder's hand-in object with one more field, `review`: the verdict object plus `passes` (how many times fixes went back: 0, 1 or 2). A round stored by an earlier version (`tasks`, `uncovered`, and a verdict that lists every decision) is still shown, with a line that says so.
 
-## The accepted plan goes to the wave system
+## The accepted plan's files and pages
 
-When the human accepts the tasks step, the server writes the plan as the wave system's own files, in its own layout, inside the design's folder and nowhere else:
+When the human accepts the tasks step, the server writes the result inside the design's folder and nowhere else:
 
 ```
-<design folder>/.devflow-visual/
+<design folder>/
+    task-breakdown.html     the plan as a page, drawn as the wave system draws a task breakdown, with the coverage of the map as one more view
+    progress.html           its progress as a page, drawn as the wave system draws it: everything pending
     plan/plan.json          the plan, as the builder handed it in
-    progress/status.json    everything pending, written by "wave-planner"
-    progress/ledger.jsonl   the hand-in's ledger lines, each with its time
-    pipeline.json           stage "done": planning is over, as after the wave system's own planning
-    coverage.json           the coverage of the map's decisions (this application's; the wave system does not read it)
-    design-companion.json   which design the files came from, and when
+    plan/status.json        everything pending, written by "wave-planner"
+    plan/ledger.jsonl       the hand-in's ledger lines, each with its time
+    plan/coverage.json      the coverage of the map's decisions (this application's own)
 ```
 
-Handing the plan over is the owner's own act, a button on the Done screen (`POST /api/designs/{design}/handover`; `GET` on the same address says where it stands: `none`, `free`, `taken` or `done`, with one plain sentence and the two commands). It copies these files into `<project>/.devflow-visual/`, where the wave executors look. Only when that place is free: the folder is absent or holds none of these six files. Anything else there is a refusal that changes nothing and says what is there; a second hand-over of the same design is refused the same way. A file that exists is never replaced. The mark and the plan are written last, and a failure midway removes the files and folders the call made. The log gets one line: `The plan was handed over to the wave system: <folder>`.
+`plan.json`, `status.json` and `ledger.jsonl` are the wave system's own files in content and format, and pass its validator. Each page opens from disk with no server and links to the other. The server serves the same two pages (`/result-pages/{design}/tasks.html` and `/result-pages/{design}/progress.html`); served, they show the status and the ledger as `plan/status.json` and `plan/ledger.jsonl` hold them at that load, and with `?round=latest` the plan of the latest round, before Accept. Nothing is written into the project's own folders, and no folder or file of the wave system's own tooling is made or read. The plan's files are written first (`plan.json` last of them), then the two pages; if a write fails, what that Accept wrote is removed and the step stays open.
 
 ## The design's log
 
