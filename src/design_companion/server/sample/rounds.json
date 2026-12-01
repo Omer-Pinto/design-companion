@@ -1424,7 +1424,7 @@
     "recommended": null,
     "from_agents": {
      "change": "back_for_approval",
-     "change_note": "Not reworded. The lifetime it follows went from 7 days to 72 hours, so the stored value differs.",
+     "change_note": "The sentence did not change. The lifetime above it did, from 7 days to 72 hours, so the stored value is different. We believe the decision still holds as written.",
      "reply": ""
     },
     "from_human": {
@@ -1632,7 +1632,7 @@
     "recommended": null,
     "from_agents": {
      "change": "back_for_approval",
-     "change_note": "Not reworded. The page now sends the token in the body of a POST, not in a GET link.",
+     "change_note": "The sentence did not change. The page now sends the token in the body of a POST instead of following a GET link. We believe the decision still holds.",
      "reply": ""
     },
     "from_human": {

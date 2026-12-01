@@ -144,11 +144,23 @@ td input:not([type=checkbox], [type=radio]) { padding: 5px 9px; }
 #faults li::marker { color: var(--bad); }
 /* the agent terminal: it belongs here, between the bar and the screen */
 #under { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
-#glimpse { flex: none; height: 20vh; overflow: auto; padding: 8px 14px; background: rgba(2, 3, 9, .94); border-bottom: 1px solid var(--line); box-shadow: inset 0 10px 18px -12px #000; font: 12px/1.55 var(--mono); color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
-#glimpse .tool { color: var(--gold); }
-#glimpse .out { color: var(--muted); }
-#glimpse[data-cut]::before { content: attr(data-cut); display: block; color: var(--gold); }
-#glimpse:empty::before { content: "No round has run yet."; color: var(--muted); }
+#glimpse { flex: none; height: 20vh; overflow: auto; overflow-anchor: none; position: relative; padding: 8px 14px; background: rgba(2, 3, 9, .94); border-bottom: 1px solid var(--line); box-shadow: inset 0 10px 18px -12px #000; font: 12px/1.55 var(--mono); color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+#glimpse .blk > * { min-height: 1.55em; }
+#glimpse .text { color: var(--ink); } /* the agent's own words are the story: the rest is quieter */
+#glimpse .tool { color: color-mix(in srgb, var(--gold) 72%, transparent); }
+#glimpse .out, #glimpse .given, #glimpse .notice, #glimpse .think { color: color-mix(in srgb, var(--muted) 75%, transparent); }
+#glimpse .think { font-style: italic; }
+#glimpse .bad { color: color-mix(in srgb, var(--bad) 85%, transparent); }
+#glimpse .hd { all: unset; box-sizing: border-box; display: flex; width: 100%; min-height: 1.55em; cursor: pointer; } /* a button, with none of a button's look */
+#glimpse .hd:focus-visible { outline: 1px solid var(--gold); outline-offset: -1px; }
+#glimpse .hd > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#glimpse .hd > .more { flex: none; }
+#glimpse .hd.sum { white-space: pre; }
+#glimpse .hd:hover { color: var(--ink); background: rgba(255, 255, 255, .05); }
+#glimpse .more { color: color-mix(in srgb, var(--muted) 60%, transparent); font-style: italic; }
+#glimpse-head { position: sticky; top: -8px; z-index: 1; display: flex; align-items: baseline; gap: 12px; margin: -8px -14px 2px; padding: 4px 14px; background: rgb(4, 5, 12); }
+#glimpse-note { flex: 1; color: var(--gold); }
+#glimpse-all { font-size: 11px; padding: 1px 9px; }
 /* help: a sheet over the page, under the bar, so its toggle stays in reach */
 #help-box { position: absolute; inset: 0; z-index: 10; display: flex; padding: 14px max(14px, 7vw) 20px; background: rgba(2, 3, 10, .66); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .sheet { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: rgba(9, 12, 28, .98); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 30px 90px rgba(0, 0, 0, .7); animation: rise .2s both; }
