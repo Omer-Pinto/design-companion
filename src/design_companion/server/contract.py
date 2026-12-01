@@ -135,6 +135,7 @@ ROUTES: list[tuple[str, str, type | None, type, str]] = [
     ("GET", "/api/browse", None, Folder, "the folders inside a folder: ?path= (none: the home folder)"),
     ("GET", "/api/designs", None, DesignList, "list the designs of a project"),
     ("POST", "/api/designs", NewDesign, DesignState, "create a design"),
+    ("DELETE", D, None, DesignList, "delete a design (409 while a round runs on it): its folder is removed, its sessions are not; answers the list that is left"),
     ("GET", D + "/state", None, DesignState, "where the design stands"),
     ("PUT", D + "/mode", ModeChoice, DesignState, "pick the running mode"),
     ("GET", D + "/status", None, LiveStatus, "live status, polled"),
