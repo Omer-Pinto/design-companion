@@ -231,6 +231,7 @@ def create_app(**run_kw) -> FastAPI:
         with lock:  # check and claim in one hold: two clicks cannot both start a round
             not_running(d)
             at_step(d, step)
+            rounds.limits_ready()  # said to the human now, not lost in the thread
             live[d.dir] = None
 
         def work() -> None:

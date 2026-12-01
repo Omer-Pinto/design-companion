@@ -13,7 +13,7 @@ The engine's instruction gave you named lines (`Project`, `Start from`, `Review`
 
 Read the file in `Start from`. Each decision has an `id`, a `zone`, a `title`, a `statement` (what was decided), `details`, `depends_on` (decisions it rests on) and a `status`. `statement` and `details` are what you build from. `depends_on` tells you the order: a task that carries out a decision usually comes after the tasks for the decisions it depends on.
 
-The instruction's `Check` and `Merge` lines are for maps: ignore them.
+The instruction's `Check` and `Merge` lines are for maps: ignore them. Its `Limits` line is the path of the limits file: read it before you write, and keep every text of yours that its `tasks` section names within the number given there.
 
 Statuses:
 

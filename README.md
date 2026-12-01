@@ -47,6 +47,10 @@ Everything is in the project, under `.design-companion/<design name>/`:
 | `design-map.html` | the accepted map as one page, with its full JSON inside. Opens from disk, no server needed |
 | `task-breakdown.html` | the accepted task breakdown as one page |
 
+## The limits on what agents write
+
+How long an agent's texts may be (a decision's statement, its Why, a zone's name, the list of a round's changes and the rest) is set in one file of this repository, `skills/limits.json`; `skills/LIMITS.md` says what each number is. Change a number and save: it holds from the next check of a round, with no restart. There is no settings page for it.
+
 ## Reattach to a session
 
 Each agent is one Claude Code session (zones, map, and two for the task breakdown), and the command that opens it, with its id, stays under **Sessions** in the top bar. To talk to that session yourself, run the command in the project's folder:
