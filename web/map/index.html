@@ -1114,7 +1114,8 @@ function chrome() {
   const fr = S.rounds[Math.min(S.view, S.cur - 1)].round;   // the frozen round the "New in round" switch speaks of
   $("#cnt").textContent = S.sent ? `waiting for round ${now().round + 1}` : tally(); $("#savet").textContent = S.sent ? "✎ Changes sent ✓" : "✎ Send changes →"; $("#trl").textContent = `New in round ${fr}`;
   $("#hv").textContent = `Rounds 1 to ${now().round} are frozen, as they arrived. Your current changes sit on round ${now().round}; nothing reaches the agents until you send. Round ${now().round + 1} is what comes back.`;
-  while (S.undo.length && S.undo[S.undo.length - 1].at === JSON.stringify(replyObj())) S.undo.pop();   // a click that changed nothing (the runway already picked, "All" when all are on) is not a step to undo
+  // a click that changed nothing (the runway already picked) is not a step to undo; the step of a field being typed in stays, whatever it holds so far
+  while (S.undo.length && !document.activeElement.dataset.used && S.undo[S.undo.length - 1].at === JSON.stringify(replyObj())) S.undo.pop();
   $("#undo").disabled = !S.undo.length || S.sent || !!S.off; $("#save").disabled = past() || closed(); $("#tr").checked = S.tr; if (LV.on) liveNote(); else $("#draft").hidden = !S.drafted || S.sent;
   $("#faults").hidden = !S.faults.length; $("#faults").style.cssText = "flex-direction:column;align-items:flex-start;border-radius:14px"; $("#faults").innerHTML = `<span><b>The last round failed.</b> Nothing was lost; your changes are still here.</span>${S.faults.map(f => `<span>${esc(f)}</span>`).join("")}`;
   $(".seg").hidden = LV.on;
@@ -1264,7 +1265,7 @@ function setting(k, v) { if (readOnly()) return; const m = now(), was = clone(m.
 function undo() { if (LV.on && (S.sent || S.sending || S.off)) return; const u = S.undo.pop(); if (!u) return;
   if (past()) showRound(S.cur);   // an undo is seen: from a frozen round it goes back to current changes,
   u.back(); if (document.activeElement) document.activeElement.blur();
-  if (u.id && S.sel && S.sel !== u.id) select(u.id); else chrome();   // and with another card open (a walk moved on) the card of the decision it took back opens
+  if (u.id && S.sel && S.sel !== u.id) { const w = walking(), i = w ? walkIds().indexOf(u.id) : -1; if (i >= 0) w.i = i; select(u.id); } else chrome();   // and with another card open (a walk moved on) the card of the decision it took back opens
 }
 function select(id, snap, tab) {
   const q = id && SC.dec[id]; S.sel = q ? id : null; S.tab = tab || null; S.more = false;

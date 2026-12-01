@@ -538,7 +538,11 @@ def test_undo_in_a_walk_shows_the_card_of_the_decision_it_took_back(page, server
     first = page.inner_text("#card .st")
     page.click("[data-mark=approve]")
     page.click("#card [data-act=done]")  # Done, next: the next card is on screen
-    assert page.inner_text("#card .st") != first
+    second = page.inner_text("#card .st")
+    assert second != first
+    page.click("#walk [data-act=next]")
     page.click("#undo")
     assert page.inner_text("#card .st") == first and page.locator("#card [data-mark].on").count() == 0
     assert page.inner_text("#cnt") == "nothing marked yet" and "1 of" in page.inner_text("#card .fin")
+    page.click("#walk [data-act=next]")  # the walk goes on from the card the undo opened
+    assert page.inner_text("#card .st") == second
