@@ -10,6 +10,10 @@ class LimitsError(Exception):
     """The file cannot be used. The text is one plain line that names the file and what is wrong in it."""
 
 
+class LimitsFault(str):
+    """The fault line of a check that met a limits file it cannot use: not the agent's to fix, so it is never sent back."""
+
+
 def read(path: Path | None = None, needs: dict[str, tuple[str, ...]] | None = None) -> dict[str, dict[str, int]]:
     """The file's sections, each `{key: number}`. A key that starts with `_` is a note for the reader and is passed over.
     `needs` names the keys the caller will ask for (`{section: keys}`): one that is missing is refused here, not found later."""

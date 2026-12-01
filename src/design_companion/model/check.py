@@ -6,7 +6,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from design_companion.model.compare import compare_rounds
-from design_companion.model.limits import LimitsError
+from design_companion.model.limits import LimitsError, LimitsFault
 from design_companion.model.limits import read as read_limits
 from design_companion.model.map import Map
 
@@ -75,7 +75,7 @@ def hand_in_faults(m: Map, last: Map | None = None, review: dict | None = None, 
     try:
         lim = read_limits(limits, NEEDS)
     except LimitsError as e:
-        return [str(e)]
+        return [LimitsFault(e)]
     return _design_faults(m, last, lim) if m.phase == "design" else _zones_faults(m, last, review, lim)
 
 

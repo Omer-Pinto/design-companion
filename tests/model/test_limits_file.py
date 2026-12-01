@@ -1,4 +1,5 @@
 """skills/limits.json is the only place a limit's number lives: the check reads it at every call, and a broken one is one plain line."""
+import ast
 import json
 import re
 from pathlib import Path
@@ -43,6 +44,10 @@ def test_no_limit_number_is_written_in_the_python_source():
     for name in ("check.py", "limits.py"):
         source = (REPO / "src" / "design_companion" / "model" / name).read_text()
         assert re.findall(r"\b\d{2,}\b", source) == [], name  # what is left are places in argv and exit codes
+        bare = lambda v: (isinstance(v, ast.Constant) and type(v.value) is int) or (isinstance(v, ast.Tuple) and any(map(bare, v.elts)))
+        named = [ast.unparse(t) for n in ast.walk(ast.parse(source)) if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value and bare(n.value)
+                 for t in (n.targets if isinstance(n, ast.Assign) else [n.target])]
+        assert [x for x in named if x.isupper()] == [], name  # no constant holds a whole number, however small
     assert not hasattr(check, "MAX_CHARS") and not hasattr(check, "TEXT") and not hasattr(check, "ZONE_TITLE")
 
 

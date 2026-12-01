@@ -63,6 +63,8 @@ def test_a_limits_file_that_breaks_while_the_round_runs_is_the_rounds_one_fault(
     assert go(design, call) == 1
     faults = design.read_faults("zones", 1)
     assert len(faults) == 1 and faults[0].startswith(f"the limits file {path} cannot be read: it is not JSON")
+    assert len(inner.calls) == 1  # shown as failed at once: the worker cannot fix the file, so nothing goes back to it
+    assert not any("went back by itself" in l["text"] for l in design.read_log())
     assert design.state()["steps"]["zones"]["status"] == "failed"
 
 

@@ -290,7 +290,8 @@ def _run(d: Design, step: str, *, plugin: Path, model: str, extra: str, notes: t
         content, faults = _faults_of(d, step, hand_in)
         if tasks and not faults:
             return _review(d, content, ask, stopped, base, _review_file(d, step, review))
-        if not faults or attempt == RETURNS:
+        not_the_agents = any(isinstance(f, limits.LimitsFault) for f in faults)  # the limits file broke: nothing the worker can fix
+        if not faults or attempt == RETURNS or not_the_agents:
             return _publish(d, step, content, faults, _get(d, step, "session_id"))
         if _get(d, step, "stop_requested"):
             stopped()
