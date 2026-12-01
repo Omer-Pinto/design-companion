@@ -278,6 +278,9 @@ def rule_faults(plan: dict, mode: str, lim: dict[str, int]) -> list[str]:
             E.append("plan wave 0: wave 0 is the orchestrator's own setup, done in order: one part")
         for p in parts:
             for t in _dicts(p.get("tasks")):
+                if not str(t.get("pv") or "").strip() and not str(t.get("pvRef") or "").strip():
+                    E.append(f'plan wave {w.get("id")} part {p.get("id")} task {t.get("n")}: the product improvement view is empty; say what the owner can see or prove '
+                             'once the task is done (a test task: "Proved by test: ..."), or set pvRef for a task that shows nothing by itself')
                 tagged = isinstance(t.get("task"), str) and t["task"].startswith("[TEST]")
                 if bool(t.get("test")) != tagged:
                     E.append(f'plan wave {w.get("id")} part {p.get("id")} task {t.get("n")}: a test task has "test": true and a task cell that starts with [TEST]; it has only one of the two')

@@ -83,6 +83,9 @@ def test_the_wave_rules_a_program_can_see():
     both = 'a test task has "test": true and a task cell that starts with [TEST]; it has only one of the two'
     assert f"plan wave 1 part 1A task 2: {both}" in faults(lambda h: PT(h)["tasks"][1].update(test=False))
     assert f"plan wave 1 part 1A task 1: {both}" in faults(lambda h: PT(h)["tasks"][0].update(test=True))
+    empty = faults(lambda h: PT(h)["tasks"][1].update(pv=" "))  # the column that tells the product story has no holes
+    assert len(empty) == 1 and empty[0].startswith("plan wave 1 part 1A task 2: the product improvement view is empty")
+    assert faults(lambda h: PT(h)["tasks"][0].update(pv="", pvRef="Not standalone - see 2A task 1.")) == []
 
 
 def test_a_flat_list_is_one_wave_with_one_part_and_runs_as_a_plain_ordered_list():

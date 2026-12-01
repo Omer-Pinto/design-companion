@@ -99,7 +99,7 @@ Shape: a wave `id` is a string, unique ("0", "1", "5.5" are all legal). A part `
 
 Content rules (owner-approved format, not suggestions):
 
-- **pv**: up to 3 sentences, the OWNER's vocabulary only, each provable false later. Reading the column top to bottom must tell the product story. A task that shows nothing by itself sets `pvRef` (its `pv` may then be short or empty).
+- **pv**: up to 3 sentences, the OWNER's vocabulary only, each provable false later. Reading the column top to bottom must tell the product story. A task that shows nothing by itself sets `pvRef` (its `pv` may then be short or empty). No other task has an empty `pv`, in a flat list either: the check refuses it. A [TEST] task's `pv` says what is proved: "Proved by test: a bad row never stops the import."
 - **target / notes**: readable prose, never code dictated as English. Identifiers are allowed. Enough context that a reader holding only this part follows.
 - **adrLegend**: one entry per decision of the map the part leans on, so the part stays readable alone. `ref` is the decision's `id`, `line` its statement in one line.
 - **notes**: the ids of the decisions the task builds, then any gotcha. `-` when there is nothing to say.
