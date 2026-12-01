@@ -358,7 +358,7 @@ def test_a_failed_round_allows_only_run_round_on_every_screen(page, server_url):
     for design in ("zones-failed", "tasks-failed", "failed-sample"):
         open_design(page, server_url, design)
         page.wait_for_selector("#why-off")
-        word = page.inner_text("#run") if page.locator("#run").count() else "Run Round"  # the sentence names the button by its real label
+        word = page.get_attribute("#run", "aria-label") if page.locator("#run").count() else "Run Round"  # the sentence names the button by its real label
         assert f"Only {word} works." in page.inner_text("#why-off") and page.locator("#why-off").is_visible()
         assert page.locator("#back:not([disabled]), #accept:not([disabled])").count() == 0
         if design != "failed-sample":  # the map step has its own Run Round, inside the map page
@@ -499,7 +499,7 @@ def test_the_tasks_screen_shows_the_reviewers_verdict_in_plain_lines(page, serve
     href = page.get_attribute("#plan-link", "href")
     assert page.inner_text("#plan-link") == "Read the whole plan"
     assert href.startswith("/result-pages/tasks-sample/tasks.html?project=") and href.endswith("&round=latest")
-    assert page.inner_text("#run") == "Send back for fixes" and page.inner_text("#accept") == "Accept"
+    assert page.get_attribute("#run", "aria-label") == "Send back for fixes" and page.inner_text("#accept") == "Accept"
     assert page.locator("input[value=waves]").is_visible() and page.locator("#comments").is_visible()
     shot(page, "5B-tasks-verdict")
     seen = calls(page)
@@ -526,7 +526,7 @@ def test_a_good_verdict_and_a_missing_review_and_no_round_yet(page, server_url):
     page.wait_for_selector("iframe#map")
     page.click("#accept")
     page.wait_for_selector("input[value=waves]")
-    assert page.locator("#verdict").count() == 0 and page.inner_text("#run") == "Run Round"
+    assert page.locator("#verdict").count() == 0 and page.get_attribute("#run", "aria-label") == "Run Round"
 
 
 def test_the_log_is_closed_newest_first_and_follows_the_polling(page, server_url):
@@ -1200,7 +1200,7 @@ def test_the_list_of_changes_reads_as_a_short_list_inside_a_measure(page, server
 
 def test_a_failed_round_looked_at_from_a_passed_step_says_where_to_run_it_again(page, server_url):
     open_design(page, server_url, "tasks-failed")
-    word = page.inner_text("#run")
+    word = page.get_attribute("#run", "aria-label")
     page.click("#strip button[data-step=zones]")
     page.wait_for_selector("#looking")
     assert page.locator("#run").count() == 0 and page.inner_text("#why-off").endswith(f"Return to Task breakdown and press {word}.")

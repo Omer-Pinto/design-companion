@@ -228,6 +228,15 @@ document.addEventListener("keydown", (e) => {
   for (const k in open) if (open[k]) show(k, false);
 });
 
+// An action of the bar: one family of compact buttons, an icon and at most a short word; its full name is its label and its tooltip.
+const ICONS = { back: '<path d="M9 4.5 3.5 10 9 15.5M4 10h12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>', run: '<path d="M6.5 4.2v11.6a.7.7 0 0 0 1.1.6l8.7-5.8a.7.7 0 0 0 0-1.2L7.6 3.6a.7.7 0 0 0-1.1.6z" fill="currentColor"/>',
+  accept: '<path d="M4 10.5 8.2 14.5 16 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>', stop: '<rect x="5" y="5" width="10" height="10" rx="2" fill="currentColor"/>' };
+function actBtn(id, icon, name, word, props) {
+  const b = h("button", { id, class: "act", "aria-label": name, title: name, ...props });
+  b.innerHTML = `<svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true">${ICONS[icon]}</svg>`;
+  b.append(h("span", { text: word }));
+  return b;
+}
 function strip() {
   shown = status.session_id;
   const el = $("strip"), cur = state.step, i = ORDER.indexOf(cur), s = status.state;
@@ -241,14 +250,14 @@ function strip() {
   const again = cur === "map" && (s === "stopped" || s === "failed"); // the map page runs the round only after "Send changes"
   const word = cur === "tasks" && state.steps.tasks.rounds.length ? "Send back for fixes" : "Run Round";
   if (!busy) stopping = false;
-  if (busy) acts.append(h("button", { id: "stop", text: "Stop", title: "Stop the round", disabled: stopping ? "" : null, onclick: async (e) => { // a redraw while it still runs must not hand back a Stop that works
+  if (busy) acts.append(actBtn("stop", "stop", "Stop the round", "Stop", { disabled: stopping ? "" : null, onclick: async (e) => { // a redraw while it still runs must not hand back a Stop that works
       e.currentTarget.disabled = stopping = true;
       await call("POST", `${D}/steps/${status.step}/stop`).catch(() => (stopping = false));
       await refresh(true).catch(() => {}); } }));
   else if (!look) {
-    if (i > 1) acts.append(h("button", { id: "back", disabled: blocked ? "" : null, text: "Back", title: "Reopen the step before", onclick: askBack }));
-    if (cur === "zones" || cur === "tasks" || !goodMap || again) acts.append(h("button", { id: "run", text: word, onclick: async (e) => { e.currentTarget.disabled = true; await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
-    if (working && goodMap) acts.append(h("button", { id: "accept", class: "go", disabled: blocked ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async (e) => { e.currentTarget.disabled = true; await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
+    if (i > 1) acts.append(actBtn("back", "back", `Back: reopen ${label(ORDER[i - 1])}`, "Back", { disabled: blocked ? "" : null, onclick: askBack }));
+    if (cur === "zones" || cur === "tasks" || !goodMap || again) acts.append(actBtn("run", "run", word, word === "Run Round" ? "Run" : "Send back", { onclick: async (e) => { e.currentTarget.disabled = true; await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
+    if (working && goodMap) acts.append(actBtn("accept", "accept", ...Array(2).fill({ zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur]), { class: "act go", disabled: blocked ? "" : null, onclick: async (e) => { e.currentTarget.disabled = true; await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
   }
   // The round's list of changes shows with the map only; a round from before the list has no toggle.
   const points = (look || cur) === "map" ? mapRound?.report?.points || [] : [], n = mapRound?.round;
