@@ -99,19 +99,19 @@ The round the engine stores for the tasks step is the builder's hand-in object w
 
 ## The accepted plan goes to the wave system
 
-When the human accepts the tasks step, the server writes the plan as the wave system's own files, in its own layout:
+When the human accepts the tasks step, the server writes the plan as the wave system's own files, in its own layout, inside the design's folder and nowhere else:
 
 ```
-.devflow-visual/
+<design folder>/.devflow-visual/
     plan/plan.json          the plan, as the builder handed it in
     progress/status.json    everything pending, written by "wave-planner"
     progress/ledger.jsonl   the hand-in's ledger lines, each with its time
     pipeline.json           stage "done": planning is over, as after the wave system's own planning
     coverage.json           the coverage of the map's decisions (this application's; the wave system does not read it)
-    design-companion.json   which design the files came from
+    design-companion.json   which design the files came from, and when
 ```
 
-Twice: always inside the design's folder, and also in the project's own `.devflow-visual/`, where the wave executors look, when that place is free (no plan there, or this design's own plan with no task started). A plan of something else is never replaced. One log line says where the files are.
+Handing the plan over is the owner's own act, a button on the Done screen (`POST /api/designs/{design}/handover`; `GET` on the same address says where it stands: `none`, `free`, `taken` or `done`, with one plain sentence and the two commands). It copies these files into `<project>/.devflow-visual/`, where the wave executors look. Only when that place is free: the folder is absent or holds none of these six files. Anything else there is a refusal that changes nothing and says what is there; a second hand-over of the same design is refused the same way. A file that exists is never replaced. The mark and the plan are written last, and a failure midway removes the files and folders the call made. The log gets one line: `The plan was handed over to the wave system: <folder>`.
 
 ## The design's log
 

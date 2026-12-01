@@ -301,8 +301,9 @@ function strip() {
 // The log: newest line first with its time. Its toggle says, in a few whole words, what the design is doing now.
 const clock = (at) => (isNaN(Date.parse(at)) ? "" : new Date(at).toTimeString().slice(0, 8));
 const STEP_WORDS = { zones: "Zones", map: "Map", tasks: "Task breakdown" };
-// A line says its step when its own words do not ("The reviewer started" belongs to the task breakdown).
-const said = (l) => (!STEP_WORDS[l.step] || l.text.startsWith(STEP_WORDS[l.step]) ? l.text : `${STEP_WORDS[l.step]}: ${l.text}`);
+// A line says its step when its own words do not. The task breakdown's lines do: only that step has a builder and a reviewer,
+// and "Task breakdown: " before every one of them made the list hard to read.
+const said = (l) => (!STEP_WORDS[l.step] || l.step === "tasks" || l.text.startsWith(STEP_WORDS[l.step]) ? l.text : `${STEP_WORDS[l.step]}: ${l.text}`);
 function drawStatus() {
   const el = $("status"), s = status.state, mine = logLines.filter((l) => l.step === status.step), last = mine.at(-1);
   if (!el) return;
@@ -659,11 +660,12 @@ function verdict(n, v, names = {}, round = {}) {
   // only what is not whole: found less than full, or less than the plan claims (an earlier version listed every decision)
   const open = (v.decisions || []).filter((x) => x.found !== "full" || x.claimed !== x.found);
   const decRow = (x) => {
-    const d = names[x.decision], short = x.claimed !== x.found;
+    const RANK = { none: 0, part: 1, full: 2 }, d = names[x.decision];
+    const short = RANK[x.found] < RANK[x.claimed], more = RANK[x.found] > RANK[x.claimed]; // found more than claimed: said plainly, never in red
     return h("tr", { "data-decision": x.decision, "data-found": x.found, ...(short ? { "data-short": "" } : {}) },
       h("td", { class: "v-name" }, d ? d.title : x.decision, d?.zone ? h("small", { text: d.zone }) : null),
       h("td", {}, h("span", { class: `chip ${x.found}`, text: x.found === "none" ? "Not covered" : x.found === "part" ? "In part" : "In full" })),
-      h("td", { class: short ? "bad" : "muted", text: short ? `The plan says ${WORD[x.claimed] || x.claimed}` : "As the plan says" }),
+      h("td", { class: short ? "bad" : "muted", text: short ? `The plan says ${WORD[x.claimed] || x.claimed}` : more ? `More than the plan says (${WORD[x.claimed] || x.claimed})` : "As the plan says" }),
       h("td", { text: x.note || "" }));
   };
   box.append(...[
@@ -721,7 +723,19 @@ async function latestOf(step) {
   return null;
 }
 // The end of the process. Every number is counted from the accepted map and plan, every time is the log's own line: nothing is made up.
+// The hand-over of the accepted plan to the wave system: the owner's own act, never done for him. One sentence says what
+// the button does; a place that is not free is named and left alone, with the command to copy by hand.
+function handoverBox(ho) {
+  if (!ho || ho.state === "none") return null;
+  const cmd = (label, text) => h("span", { class: "cmd" }, label, h("code", { text }), copyBtn(text));
+  const go = async () => { await call("POST", `${D}/handover`).catch(() => {}); await refresh(true).catch(() => {}); if (!look && !asked()) await render(); };
+  return h("div", { id: "handover", "data-state": ho.state },
+    h("b", { text: "The wave system" }), h("span", { id: "handover-said", class: ho.state === "taken" ? "bad" : null, text: ho.said }),
+    ho.state === "free" ? h("button", { id: "handover-btn", class: "primary", text: "Hand over to the wave system", onclick: go })
+      : ho.state === "done" ? cmd("To run it, type in the project: ", ho.run) : cmd("To copy it by hand once the folder is free: ", ho.by_hand));
+}
 async function done() {
+  const ho = await call("GET", `${D}/handover`).catch(() => null);
   const m = mapRound || {}, plan = (await latestOf("tasks")) || {}, many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const arr = (x) => (Array.isArray(x) ? x : []), zs = arr(m.zones), ds = arr(m.decisions), ok = ds.filter((d) => d?.status === "approved").length;
   const { tasks: nt, waves: nw } = planCounts(plan);
@@ -741,6 +755,7 @@ async function done() {
     h("div", { id: "results" },
       card("map", "Design map", `The map as it was accepted, to fly through and read: ${many(zs.length, "zone")}, ${many(ds.length, "decision")}.`, "design-map.html"),
       card("tasks", "Task breakdown", nt == null ? "The plan to build it, each task with the decisions it covers." : `The plan to build it: ${many(nt, "task")}${nw ? ` in ${many(nw, "wave")}` : ""}, each with the decisions it covers.`, "task-breakdown.html")),
+    handoverBox(ho),
     h("p", { id: "kept", class: "muted" }, "Both are files in ", h("code", { text: `${project}/.design-companion/${design}/` }), ": they open from the folder too, without this site."));
 }
 

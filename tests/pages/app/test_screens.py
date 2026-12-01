@@ -2,9 +2,12 @@
 import json
 import re
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import quote
+
+import pytest
 
 from design_companion.server.skeleton import ROUND_SECONDS
 
@@ -236,6 +239,60 @@ def test_tasks_screen(page, server_url):
 ACCEPTED = [{"at": f"2026-11-{day}T{at}:00+00:00", "step": step, "text": text} for day, at, step, text in (
     ("27", "09:20", "zones", "Zones accepted"), ("28", "14:03", "map", "Map round 4 arrived"), ("28", "16:41", "map", "Map accepted"),
     ("29", "10:05", "tasks", "Task breakdown round 1 arrived"), ("29", "10:32", "tasks", "Task breakdown accepted"))]
+
+
+def test_the_done_screen_hands_the_plan_over_to_the_wave_system_only_on_the_owners_click(page, server_url):
+    open_design(page, server_url, "done-sample")
+    page.wait_for_selector("#handover[data-state=free]")
+    seen = calls(page)
+    # one plain sentence says what the button does; nothing was copied by opening the screen
+    assert page.inner_text("#handover-said") == "Copies the plan, its progress and its ledger into /tmp/.devflow-visual, so that /devflow-visual-parallel-wave-executor can run it."
+    assert page.inner_text("#handover-btn") == "Hand over to the wave system" and api(server_url, "/designs/done-sample/handover")["state"] == "free"
+    assert page.evaluate("document.documentElement.scrollHeight <= innerHeight && document.querySelector('#main').scrollHeight <= document.querySelector('#main').clientHeight")
+    page.click("#handover-btn")
+    page.wait_for_selector("#handover[data-state=done]")
+    assert seen.count(("POST", "/designs/done-sample/handover")) == 1 and page.locator("#handover-btn").count() == 0
+    # afterwards the screen says where the plan lives now and what to type
+    assert re.fullmatch(r"This plan was already handed over on \d{4}-\d\d-\d\d \d\d:\d\d\. It lives in /tmp/\.devflow-visual\.", page.inner_text("#handover-said"))
+    assert page.inner_text("#handover .cmd code") == "/devflow-visual-parallel-wave-executor" and page.locator("#toast").count() == 0
+    shot(page, "done-handed-over")
+    page.reload()  # it is the server's answer, not something the page remembered
+    page.wait_for_selector("#handover[data-state=done]")
+    page.click("#log-box")
+    page.wait_for_selector("#log", state="visible")
+    assert "The plan was handed over to the wave system: /tmp/.devflow-visual" in page.locator("#log div").nth(0).inner_text()
+
+
+def test_a_place_that_is_not_free_shows_no_button_says_what_is_there_and_gives_the_copy_command(page, server_url):
+    open_design(page, server_url, "done-taken")
+    page.wait_for_selector("#handover[data-state=taken]")
+    assert page.locator("#handover-btn").count() == 0
+    assert page.inner_text("#handover-said") == "This project already holds a plan in .devflow-visual (plan/plan.json, progress/status.json). Nothing was changed."
+    assert page.locator("#handover-said").evaluate("e => e.classList.contains('bad')")
+    assert page.inner_text("#handover .cmd code") == "cp -R /tmp/.design-companion/done-taken/.devflow-visual /tmp/"
+    shot(page, "done-not-free")
+    # a click from a tab that still showed the button is refused by the server, in the same words
+    r = urllib.request.Request(f"{server_url}/api/designs/done-taken/handover?project=%2Ftmp", method="POST")
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(r)
+    assert e.value.code == 409 and "already holds a plan" in json.loads(e.value.read())["error"]
+    open_design(page, server_url, "tasks-good")  # before the plan is accepted there is nothing to hand over
+    page.wait_for_selector("#verdict")
+    assert page.locator("#handover").count() == 0 and api(server_url, "/designs/tasks-good/handover")["state"] == "none"
+
+
+def test_a_decision_found_more_covered_than_the_plan_says_is_not_shown_as_a_fault(page, server_url):
+    def more(route):
+        body = route.fetch().json()
+        body["content"]["review"] = {"verdict": "good", "summary": "All is covered.", "passes": 0, "plan_faults": [], "fixed": [],
+                                     "decisions": [{"decision": "site-pending-list", "claimed": "part", "found": "full", "note": "2B task 1 builds all of it."}]}
+        route.fulfill(json=body)
+    page.route("**/designs/tasks-good/steps/tasks/rounds/1*", more)
+    open_design(page, server_url, "tasks-good")
+    page.wait_for_selector("#v-decisions tr[data-decision]")
+    row = page.locator("#v-decisions tr[data-decision]")
+    assert row.locator("td").nth(1).inner_text() == "In full" and row.locator("td").nth(2).inner_text() == "More than the plan says (in part)"
+    assert row.get_attribute("data-short") is None and not row.locator("td").nth(2).evaluate("e => e.classList.contains('bad')")
 
 
 def test_done_says_what_was_made_with_counts_from_the_accepted_map_and_plan(page, server_url):
@@ -824,7 +881,7 @@ def test_the_log_shows_time_on_every_line_and_the_lines_of_all_steps(page, serve
     text = "\n".join(rows)
     assert "Zones round 1 arrived" in text and "Map accepted" in text and "round 1 arrived" in text  # every step, not only the tasks
     assert "Zones: Zones" not in text and "Map: Map" not in text  # the step is not said twice
-    assert any(re.match(TIME + "Task breakdown: The reviewer started$", r) for r in rows)  # said when the text does not
+    assert any(re.match(TIME + "The reviewer started$", r) for r in rows) and not any("Task breakdown: " in r for r in rows)  # the two agents name themselves
 
 
 # ---------- issue #3: the round shows by itself, the new session, Copy, looking at an earlier step ----------
