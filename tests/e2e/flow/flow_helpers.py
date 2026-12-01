@@ -42,7 +42,7 @@ def run_round(page, site, project, design, step, minutes=15) -> dict:
     """Click Run Round, wait until nothing runs, and say it did not fail. Returns the status."""
     before = api(site, project, design, "/status")["latest_round"][step]
     page.click("#run")
-    page.wait_for_selector("#running")
+    page.wait_for_selector("#stop")  # while a round runs, Stop is the bar's only action
     s = wait_not_running(site, project, design, minutes)
     assert s["state"] not in ("failed", "stopped"), f"{step} round did not arrive: {s}"
     assert s["latest_round"][step] == before + 1, f"{step}: expected round {before + 1}, status says {s}"

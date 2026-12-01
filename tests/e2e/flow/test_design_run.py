@@ -154,7 +154,7 @@ def test_map_rounds(run):
 
         # sending: marking is off while the round runs
         send_changes(mp)
-        page.wait_for_selector("#running #stop", timeout=30000)
+        page.wait_for_selector("#stop", timeout=30000)
         open_card(mp, site, project, design, approve["id"])
         assert mp.locator("[data-mark]:not([disabled])").count() == 0, "marks are still on while a round runs"
         with pytest.raises(urllib.error.HTTPError) as e:
@@ -182,7 +182,7 @@ def test_map_rounds(run):
         mp.click(f"[data-choice={f['options'][0]['id']}]")
         poll(lambda: on_disk(project, design, "decisions", f["id"]).get("choice") == f["options"][0]["id"], "choice on disk", 5)
         send_changes(mp)
-        page.wait_for_selector("#running #stop", timeout=30000)
+        page.wait_for_selector("#stop", timeout=30000)
         s = wait_not_running(site, project, design, 15)
         assert s["state"] not in ("failed", "stopped") and s["latest_round"]["map"] == 3, s
         d3 = {d["id"]: d for d in jf(project, design, "map/round-003.json")["decisions"]}
@@ -207,14 +207,26 @@ def test_tasks_accept_done(run):
     page.wait_for_selector("#comments")
     page.check("input[name=layout][value=waves]")
     page.click("#run")
-    page.wait_for_selector("#running")
+    page.wait_for_selector("#stop")
     s = wait_not_running(site, project, design, 25)  # the builder, then the reviewer (and up to two fix passes)
     assert s["state"] not in ("failed", "stopped") and s["latest_round"]["tasks"] >= 1, s
     tn = s["latest_round"]["tasks"]
     stored = jf(project, design, f"tasks/round-{tn:03d}.json")
-    assert "plan" in stored and "review" in stored, f"the stored round is {list(stored)}"
+    assert {"mode", "plan", "ledger", "coverage", "review"} <= set(stored), f"the stored round is {list(stored)}"
+    # the wave system's own plan: waves -> parts -> tasks, and every decision of the map accounted for
+    tasks = [t for w in stored["plan"]["waves"] for p in w["parts"] for t in p["tasks"]]
+    assert stored["mode"] == "waves" and tasks and all({"n", "pv", "task", "target"} <= set(t) for t in tasks), stored["plan"]
+    open_ids = {d["id"] for d in m["decisions"] if d["status"] != "rejected"}
+    assert {c["decision"] for c in stored["coverage"]} == open_ids and all(c["extent"] in ("full", "part", "none") for c in stored["coverage"])
     page.wait_for_selector("#verdict", timeout=30000)
     assert page.locator("#v-summary").count() == 1, "the screen shows no verdict"
+    # the whole plan, before Accept, opens inside the site: the wave system's page under the bar
+    page.click("#plan-link")
+    page.wait_for_selector("#result-view iframe#result")
+    assert page.url.endswith("#result=plan") and "/tasks.html" in page.get_attribute("iframe#result", "src")
+    page.frame_locator("#result").locator("#v-plan tr[id]").first.wait_for(state="attached", timeout=15000)
+    page.click("#result-back")
+    page.wait_for_selector("#verdict")
     lines = api(site, project, design, "/log")["lines"]
     said = [l["text"] for l in lines if l["step"] == "tasks"]
     assert "The builder started" in said, said
@@ -224,21 +236,39 @@ def test_tasks_accept_done(run):
     page.click("#accept")
     page.wait_for_selector("a.result[data-step=tasks]", timeout=30000)
     page.wait_for_selector("a.result[data-step=map]")
-    base = f"{site.url}/app/?project={q(project)}&design={design}"
+    # a result opens inside the site (#result=<step>): the bar stays, the result's own page shows under it
     pages = {}
     for step in ("tasks", "map"):
         page.click(f"a.result[data-step={step}]")
-        page.wait_for_url("**/result-pages/**")
-        pages[step] = page.url
-        assert page.inner_text("body").strip(), f"the {step} page is empty"
-        page.goto(base)
-        page.wait_for_selector("a.result")
-    assert "/tasks.html" in pages["tasks"] and "/map.html" in pages["map"]
+        page.wait_for_selector("#result-view iframe#result")
+        assert page.url.endswith(f"#result={step}") and page.locator("#strip .row").is_visible()
+        src = page.get_attribute("iframe#result", "src")
+        assert src == page.get_attribute("#result-alone", "href") and f"/result-pages/{design}/{step}.html" in src, src
+        inside = "#v-plan tr[id]" if step == "tasks" else "#ttl"  # the wave system's plan page; the map's own page
+        page.frame_locator("#result").locator(inside).first.wait_for(state="attached", timeout=15000)
+        assert page.locator("#result-none").count() == 0, f"the {step} page was not given"
+        pages[step] = site.url + src
+        page.click("#result-back")
+        page.wait_for_selector("a.result[data-step=tasks]")
+        assert "#result" not in page.url
+
+    # the plan as the wave system's own files: inside the design's folder at Accept, in the project only by the owner's click
+    mine, theirs = ddir(project, design) / ".devflow-visual", project / ".devflow-visual"
+    assert json.loads((mine / "plan" / "plan.json").read_text()) == stored["plan"] and not theirs.exists()
+    page.wait_for_selector("#handover[data-state=free]")
+    assert api(site, project, design, "/handover")["state"] == "free"
+    page.click("#handover-btn")
+    page.wait_for_selector("#handover[data-state=done]")
+    assert page.locator("#handover-btn").count() == 0 and api(site, project, design, "/handover")["state"] == "done"
+    assert json.loads((theirs / "plan" / "plan.json").read_text()) == stored["plan"]
+    assert (theirs / "progress" / "status.json").is_file() and (theirs / "progress" / "ledger.jsonl").is_file()
 
     html = (ddir(project, design) / "design-map.html").read_text()
     raw = re.search(r'<script type="application/json" id="map-json">(.*?)</script>', html, re.S).group(1)
     assert json.loads(raw) == jf(project, design, f"map/round-{max(api(site, project, design, '/state')['steps']['map']['rounds']):03d}.json")
-    page.goto(pages["map"])
+    page.goto(pages["map"])  # the same page alone, without the site around it ("Open in its own tab")
     served = page.evaluate("JSON.parse(document.getElementById('map-json').textContent)")
     assert served == json.loads(raw)
+    page.goto(pages["tasks"])
+    assert page.evaluate("JSON.parse(document.getElementById('plan-json').textContent).plan") == stored["plan"]
     assert (ddir(project, design) / "task-breakdown.html").is_file()

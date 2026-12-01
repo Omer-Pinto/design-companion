@@ -44,8 +44,8 @@ def test_create_close_and_find_again(site, project, page, browser):
         second = other.evaluate("new URLSearchParams(location.search).get('design')")
         assert second != design
         other.goto(f"{site.url}/app/?project={q(project)}")
-        other.wait_for_selector("#found li")
-        listed = other.locator("#found li a").evaluate_all("els => els.map(e => new URL(e.href).searchParams.get('design'))")
+        other.wait_for_selector("#found a.design")
+        listed = other.locator("#found a.design").evaluate_all("els => els.map(e => new URL(e.href).searchParams.get('design'))")
         assert {design, second} <= set(listed)
         assert {d["id"] for d in api_designs(site, project)} == {design, second}
     finally:
