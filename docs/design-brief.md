@@ -22,7 +22,7 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 ## Words
 
 - **Map**: the whole design of one feature, as one JSON file.
-- **Zone**: one area of the design (database, API, site). The agents pick the zones.
+- **Zone**: one engineering area of the system that the feature touches (database, server, API, site, a script, a file format), never a step of the feature's flow or a part the user sees. The list is not fixed: the agents pick the zones, and the human can add any zone he wants.
 - **Decision**: one exact sentence saying what was decided. It belongs to one zone. It has a short **title** and a full **statement**.
 - **Pivotal / ordinary**: how wide a decision reaches. It does not say who decides.
 - **Prototype**: a third kind of decision, next to pivotal and ordinary. It says: this cannot be decided on paper; something must be built and looked at first.
