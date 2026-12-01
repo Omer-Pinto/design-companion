@@ -10,6 +10,7 @@
         round-001.json    the round as it arrived (a failed round too: state says it failed)
         review-001.json   the review sent on round 1 (kept, never shown)
         changes.json      the human's unsent marks (absent = empty)
+        before-reopen-1/  the step's files of a session that Back ended (F11), as they were; never read again
 
 Every write is all-or-nothing: temp file in the same folder, then an atomic rename.
 Task breakdown rounds are plain JSON, never the Map class. One writer at a time is assumed (the server).
@@ -18,6 +19,7 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -82,6 +84,12 @@ class Design:
                           "faults": [], "pid": None, "started_at": None} for s in STEPS},
         })  # state.json goes last: it is what makes the folder a design
         return cls(project, design_id)
+
+    def delete(self) -> None:
+        """Remove the design's folder and nothing else: it must be a real folder right inside the project's designs folder, never a link."""
+        if self.dir.resolve() != self.dir.parent.resolve() / self.dir.name:
+            raise StoreError(f"no design {self.dir.name!r} in {self.dir.parents[1]}")
+        shutil.rmtree(self.dir)
 
     @property
     def idea(self) -> str:

@@ -162,6 +162,14 @@ def create_app(**run_kw) -> FastAPI:
         except StoreError as e:
             raise HTTPException(422, str(e)) from None
 
+    @app.delete("/api/designs/{design}")
+    def delete_design(d: Design = Depends(design_of), project: Path = Depends(folder)) -> DesignList:
+        with lock:  # with Run Round's claim: a round cannot start on a folder that is being removed
+            if is_running(d):
+                raise HTTPException(409, "a round is running: stop it first")
+            d.delete()
+        return list_all(project)
+
     @app.get("/api/designs/{design}/state")
     def get_state(d: Design = Depends(design_of)) -> DesignState:
         return state_of(d)

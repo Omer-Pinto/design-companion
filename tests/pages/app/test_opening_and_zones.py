@@ -105,6 +105,55 @@ def test_a_design_row_says_its_step_and_opens_the_design(page, server_url):
     assert "design=zones-sample" in page.url
 
 
+def designs(server_url):
+    return [d["id"] for d in json.load(urllib.request.urlopen(f"{server_url}/api/designs?project=%2Ftmp"))["designs"]]
+
+
+def test_the_trash_asks_and_keep_or_escape_or_a_click_beside_change_nothing(page, server_url):
+    page.goto(f"{server_url}/app/?project=%2Ftmp")
+    page.wait_for_selector("#found a.design")
+    rows, before = page.locator("a.design").count(), designs(server_url)
+    trash = page.get_by_role("button", name="Delete Zones sample")
+    trash.click()
+    assert page.inner_text("#ask h2") == "Delete Zones sample?"
+    assert page.inner_text("#ask p") == "Its zones, map, task breakdown and log are removed from this project's folder. This cannot be undone."
+    assert page.locator("#ask button").all_inner_texts() == ["Keep", "Delete"]
+    assert "design=" not in page.url and page.locator("#strip").is_hidden()  # the trash does not open the design
+    page.click("#ask-no")
+    page.wait_for_selector("#ask", state="detached")
+    trash.click()
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#ask", state="detached")
+    trash.click()
+    page.mouse.click(20, 20)  # beside the question
+    page.wait_for_selector("#ask", state="detached")
+    assert page.locator("a.design").count() == rows and designs(server_url) == before and "design=" not in page.url
+
+
+def test_delete_removes_the_row_and_the_name_is_free_again(page, server_url):
+    page.goto(f"{server_url}/app/?project=%2Ftmp")
+    page.wait_for_selector("#found a.design")
+    rows = page.locator("a.design").count()
+    page.get_by_role("button", name="Delete Zones sample").click()
+    page.click("#ask-yes")
+    page.wait_for_function("n => document.querySelectorAll('a.design').length === n", arg=rows - 1)
+    assert page.locator("a.design:has-text('Zones sample')").count() == 0 and "zones-sample" not in designs(server_url)
+    assert "design=" not in page.url and page.locator("#toast").count() == 0
+    page.fill("#name", "Zones sample")  # start it anew, under the same name
+    page.click("#start")
+    page.wait_for_selector("#strip:not([hidden])")
+    assert "design=zones-sample" in page.url and "zones-sample" in designs(server_url)
+
+
+def test_the_trash_of_a_design_with_a_running_round_is_off_and_says_why(page, server_url):
+    urllib.request.urlopen(urllib.request.Request(f"{server_url}/api/designs/tasks-sample/steps/tasks/run?project=%2Ftmp", method="POST"))
+    page.goto(f"{server_url}/app/?project=%2Ftmp")
+    page.wait_for_selector("#found a.design")
+    trash = page.get_by_role("button", name="Delete Tasks sample")
+    assert trash.is_disabled() and "stop it first" in trash.get_attribute("title")
+    assert page.get_by_role("button", name="Delete Zones sample").is_enabled()
+
+
 def test_a_name_that_is_taken_is_said_beside_the_form(page, server_url):
     page.goto(f"{server_url}/app/?project=%2Ftmp")
     page.click("#start")

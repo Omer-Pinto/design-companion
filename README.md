@@ -18,7 +18,7 @@ It prints the address to open, for example `http://127.0.0.1:8765/app/`. It neve
 
 ## Run a design
 
-1. Open the printed address in a browser. Name the project's folder on this machine's disk (it does not have to be a git repository): press Pick and browse to it, or type its full path and press Open. Its designs are listed, each with the step it is on; click one to go on with it. The folders opened lately are offered on this page the next time, in this browser, so coming back is one click.
+1. Open the printed address in a browser. Name the project's folder on this machine's disk (it does not have to be a git repository): press Pick and browse to it, or type its full path and press Open. Its designs are listed, each with the step it is on; click one to go on with it. The trash button at the end of a design's row deletes that design after a question (its folder is removed from the project, its Claude Code sessions are not; not while a round runs on it), and its name is then free for a new one. The folders opened lately are offered on this page the next time, in this browser, so coming back is one click.
 2. Under "Start a new design" give a name and the feature in a few lines. Press Start, then Use Basic.
 3. **Zones:** press Run Round. The zones come back as a table, and beside it as planets on the map (to look at only). In the table delete or edit zones, press "Add zone" to add your own, write a comment, run again if you want; what you changed shows on the map after the next round. Press Accept Zones.
 4. **Design map:** press Run Round for the first map (it reads the code first, so it is the longest). Then mark on the map and press "Send changes" for each next round. Press Accept map when it is good enough; open decisions may stay.
@@ -39,7 +39,7 @@ Everything is in the project, under `.design-companion/<design name>/`:
 |---|---|
 | `idea.txt` | the feature, as typed |
 | `state.json` | the step the design is on, and each step's session |
-| `zones/`, `map/`, `tasks/` | one folder per step: `round-001.json` (a round as it arrived), `review-001.json` (what you sent back on it), `changes.json` (marks not sent yet) |
+| `zones/`, `map/`, `tasks/` | one folder per step: `round-001.json` (a round as it arrived), `review-001.json` (what you sent back on it), `changes.json` (marks not sent yet), `before-reopen-1/` (the step's files from before a Back made it start again; kept, not used) |
 | `log.jsonl` | the log the top bar shows |
 | `stream.log` | what the agent of the running round said and did (the last round's, until the next starts) |
 | `analysis/` | what the map's agent learned about the code, as short text files |

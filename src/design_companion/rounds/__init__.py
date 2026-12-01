@@ -4,7 +4,7 @@ The agreement with the workers is skills/CONTRACT.md. The state of a step lives 
   status        idle | running | failed | stopped   (the page's run state)
   session_id, pid, started_at, faults               (as the store made them)
   accepted      the human closed the step
-  base_round    rounds with a number up to this belong to an older session of the step (a reset); never deleted
+  base_round    only in designs reopened before a reopen moved the old files aside: rounds numbered up to this belong to the older session
   stop_requested  the human stopped the call: survives a server restart
   recovered     recovery already ran this round again once
   reviewer_session_id  tasks only: the reviewer's own session (the builder's is session_id)
@@ -390,13 +390,21 @@ def reopen(project: Path, design_id: str, step: str) -> None:
     with _lock:
         if after != "done" and _get(d, after, "status") == "running":
             raise RoundError("a round is running")
+        if after != "done":
+            # the old session's files are moved aside, never deleted: the step counts its rounds from 1 again.
+            # Before any state is written: after a move that fails halfway the step is still the old session's
+            if old := [f for f in (d.dir / after).iterdir() if f.is_file()]:
+                n = 1
+                while (aside := d.dir / after / f"before-reopen-{n}").exists():
+                    n += 1
+                aside.mkdir()
+                for f in sorted(old, reverse=True):  # rounds before fault files: a failed round left behind alone would look good
+                    os.replace(f, aside / f.name)
         _set(d, step, accepted=False)
         if after != "done":
-            # its old rounds stay on disk; the new session's rounds are the ones numbered above this
-            _set(d, after, session_id=None, reviewer_session_id=None, base_round=max(d.rounds(after), default=0), status="idle", faults=[],
-                 pid=None, accepted=False, recovered=False, stop_requested=False, error=None)
-            (d.dir / after / "changes.json").unlink(missing_ok=True)
-            (d.dir / after / "first-notes.json").unlink(missing_ok=True)
+            # a design reopened before files were moved aside has a base_round: its old rounds moved too, so it must not hide the new ones
+            _set(d, after, session_id=None, reviewer_session_id=None, status="idle", faults=[], pid=None, accepted=False, recovered=False,
+                 stop_requested=False, error=None, **({"base_round": 0} if _get(d, after, "base_round") else {}))
         d.update_state(step=step)
         d.log(step, f"{NAMES[step]} reopened")
 
