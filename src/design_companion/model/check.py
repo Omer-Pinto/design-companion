@@ -101,9 +101,10 @@ def zones_hand_in_faults(m: Map, last: Map | None = None, review: dict | None = 
     lines = hand_in_faults(m.model_copy(update={"phase": "design"})) if last else text_faults(m, None)
     review = review if isinstance(review, dict) else {}  # saved as it came: a broken one is not the worker's fault
     his: dict[str, set] = {}
-    for z in [*(review.get("zones") or []), *(review.get("new_zones") or [])]:
-        if isinstance(z, dict):
-            his.setdefault(z.get("id"), set()).update(z.get(k) for k in ("rename", "title", "summary"))
+    # only lists of objects with a text id and text values count: anything else in a broken review is passed over, never raised
+    for z in [x for k in ("zones", "new_zones") if isinstance(review.get(k), list) for x in review[k]]:
+        if isinstance(z, dict) and isinstance(z.get("id"), str):
+            his.setdefault(z["id"], set()).update(v for k in ("rename", "title", "summary") if isinstance(v := z.get(k), str))
     before = {z.id: z for z in last.zones} if last else {}
     for i, z in enumerate(m.zones):
         kept = his.get(z.id, set()) | ({before[z.id].title, before[z.id].summary} if z.id in before else set())

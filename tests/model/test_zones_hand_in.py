@@ -71,7 +71,11 @@ def test_what_the_human_wrote_is_never_judged():
         f"zones.1.summary: {len(LONG_SUMMARY)} characters; a zone's description is one short line under its name, at most 90"]
     # before the first round: the zones of his first notes
     assert faults(zmap(1, [zone("c", LONG_TITLE, LONG_SUMMARY)]), None, {"new_zones": review["new_zones"]}) == []
-    assert faults(new, one, {"zones": "broken", "new_zones": [7]}) != []  # a review saved broken exempts nothing and breaks nothing
+    # a review saved broken exempts nothing and never raises, whatever stands where a list or a text should
+    for broken in ({"zones": "broken", "new_zones": [7]}, {"zones": 7, "new_zones": 3.5}, {"zones": {"a": 1}, "new_zones": None},
+                   {"zones": [{"id": "a", "rename": [LONG_TITLE], "summary": {"x": 1}}, {"id": ["a"], "summary": LONG_SUMMARY}, [], None],
+                    "new_zones": [{"id": {}, "title": LONG_TITLE}, {"id": "c", "title": 5, "summary": [LONG_SUMMARY]}]}, [], "text", 7):
+        assert len(faults(new, one, broken)) == 5, broken
 
 
 def test_a_zone_that_did_not_change_is_not_judged_for_the_text_it_had():

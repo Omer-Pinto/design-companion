@@ -499,7 +499,11 @@ function zSee(n) { zAt = n; strip(); render(); }
 function askRestore() {
   const old = zShown().round, last = zoneRounds.at(-1).round, next = Math.max(...state.steps.zones.rounds) + 1;
   question({ title: `Bring round ${old} back?`, text: `The zones of round ${old} become a new latest round, round ${next}, and the next Run Round starts from them. Edits and comments on round ${last} that were not sent are dropped. Round ${last} stays in the strip.`, no: `Stay on round ${last}`, yes: "Bring it back" },
-    async () => { zAt = null; typed = {}; await act("POST", `${D}/steps/zones/rounds/${old}/restore`, { note: "" }); });
+    async () => { // refused (a round started meanwhile): call says why on a toast, and he stays on the older round he was reading
+      const done = await call("POST", `${D}/steps/zones/rounds/${old}/restore`, { note: "" }).then(() => true, () => false);
+      if (done) { zAt = null; typed = {}; }
+      await refresh(true).catch(() => {});
+    });
 }
 
 async function zones() {
@@ -513,7 +517,7 @@ async function zones() {
     last ? h("nav", { id: "zrounds", "aria-label": "Rounds" }, h("span", { class: "cap", text: "Rounds" }), zoneRounds.map((r) =>
       h(r === on ? "span" : "button", { class: `stop${r === on ? " view" : ""}`, "data-round": r.round, "aria-current": r === on ? "true" : null, "aria-label": `Round ${r.round}, as it arrived${r === last ? ", the latest" : ""}`, // the round on the screen is not a button
         title: r === on ? null : r === last ? "Back to the latest round" : `Look at round ${r.round}, as it arrived`, onclick: r === on ? null : () => zSee(r === last ? null : r.round) }, h("b", { text: r.round }), r === last ? h("small", { text: "latest" }) : null))) : null,
-    old ? h("div", { id: "zold", role: "status" }, h("span", { text: `Round ${on.round} as it arrived` }), h("span", { class: "muted", text: "Nothing can be changed here." }),
+    old ? h("div", { id: "zold", role: "status" }, h("span", { text: `Round ${on.round} as it arrived` }), h("span", { class: "muted", text: look ? "To read only." : `To read only. Run and Accept act on the latest round, round ${n}.` }),
       h("button", { id: "zlatest", text: "Back to the latest", onclick: () => zSee(null) }),
       look ? null : h("button", { id: "zrestore", class: "go", text: "Bring it back", disabled: off ? "" : null, title: off ? `Not while a round ${status.state === "failed" ? "has failed: run it again first" : "runs"}` : `Make round ${on.round} the latest again`, onclick: askRestore })) : null);
   // A round with no list of changes (the first) says its few words here; a later one says them in Changes.

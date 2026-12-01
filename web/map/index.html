@@ -950,12 +950,15 @@ function draw() {
     // names. Far: the planet. Flown to: its summary, its counts, each moon's title. Nearer still: the full sentence.
     const wait = z.ds.filter(d => look(d) !== "approved" && look(d) !== "rejected" && !d.from_human.mark && !trim.has(d.id)).length, dim = (S.tr && !z.ds.some(d => d.from_agents.change)) || !s.lit;
     const tf = `600 ${ex > .5 ? 15 : 13.5}px ${SANS}`, tc = dim ? "#5d6377" : hotZone === z.id ? "#f2c877" : "#f4efe2";
-    const lines = fit(z.title.toUpperCase(), tf, Math.min(W - 48, ex > .5 ? 420 : 260), "3.5px").map(t => [t, tf, tc, "3.5px"]);   // a long name takes two lines
+    // a long name takes two lines; on a small map (the zones screen with a drawer open) the lines are narrower, so neighbours' names keep apart
+    const lines = fit(z.title.toUpperCase(), tf, Math.min(W - 48, ex > .5 ? 420 : Math.min(260, Math.max(130, Math.min(W, H * 1.4) * .32))), "3.5px").map(t => [t, tf, tc, "3.5px"]);
     const zn = stats(S.view, z.id).counts, going = [zn.rejected && `${zn.rejected} rejected`, zn.gone && `${zn.gone} may be removed`].filter(Boolean).join(" · ");
     if (ex < .5) zonesPhase() || lines.push(done ? ["done", `600 12px ${SANS}`, dim ? "#3d6b52" : "#5fe69c"] : going ? [going, `600 12px ${SANS}`, "#ff8f8f"] : [past() ? pl(z.ds.length, "decision") : wait ? `${wait} waiting for you` : "nothing waiting", `12px ${SANS}`, dim ? "#5d6377" : wait && !past() ? "#fff" : "#8f98b6"]);
     else {
-      // the description never runs off the map: two lines at the most, centred under the name
-      for (const t of fit(z.summary, `italic 15px ${SERIF}`, Math.min(W - 48, zonesPhase() ? 430 : 640))) lines.push([t, `italic 15px ${SERIF}`, "#dfe2f0"]);
+      // the description never runs off the map, centred under the name. Zones phase: two lines at the most, the table beside the map has it whole.
+      // Design phase: nothing else holds it, so it wraps whole, in as many lines as it needs.
+      const sf = `italic 15px ${SERIF}`;
+      for (const t of zonesPhase() ? fit(z.summary, sf, Math.min(W - 48, 430)) : wrap(z.summary, sf, Math.min(W - 48, 640))) lines.push([t, sf, "#dfe2f0"]);
       const c = stats(S.view, z.id).counts;
       const parts = []; if (done) parts.push(["done · ", "#5fe69c"]); [...ORDER, "gone"].filter(k => c[k]).forEach((k, i) => parts.push([(i ? " · " : "") + c[k] + " " + (k === "gone" ? "may be removed" : SHORT[k]), COL[k] || GONE]));
       if (parts.length) lines.push([parts, `600 13.5px ${SANS}`, "#fff"]);
@@ -1540,7 +1543,7 @@ addEventListener("hashchange", () => {
   S.faults = LV.on && boot.status.state === "failed" ? boot.status.faults : [];
   chrome(); requestAnimationFrame(frame);
   if (LV.on && !LV.frozen) follow();
-  if (ZONES_ONLY) addEventListener("message", e => { if (e.origin === location.origin && e.data && e.data.dc === "focus") { S.sel = null; fly(SC.zby[e.data.id] ? e.data.id : null); } });
+  if (ZONES_ONLY) addEventListener("message", e => { if (e.source === parent && e.origin === location.origin && e.data && e.data.dc === "focus") { S.sel = null; fly(SC.zby[e.data.id] ? e.data.id : null); } });
 })();
 
 // ---------- live: follow the design's status, about once a second ----------

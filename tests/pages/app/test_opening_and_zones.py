@@ -483,6 +483,16 @@ def test_bring_it_back_asks_first_and_makes_the_old_zones_the_latest_round(page,
     page.click("#ask-no")
     page.wait_for_selector("#ask", state="detached")
     assert json.load(urllib.request.urlopen(f"{at}/state?project=%2Ftmp"))["steps"]["zones"]["rounds"] == [1, 2, 3] and page.is_visible("#zold")
+    assert page.inner_text("#zold .muted") == "To read only. Run and Accept act on the latest round, round 3."
+    # the server refuses (a round started in another tab): he is told, and stays on the round he was reading
+    page.route("**/steps/zones/rounds/1/restore*", lambda route: route.fulfill(status=409, json={"error": "a round is running"}))
+    page.click("#zrestore")
+    page.click("#ask-yes")
+    page.wait_for_selector("#toast:has-text('a round is running')")
+    page.wait_for_timeout(1300)
+    assert page.is_visible("#zold") and zone_names(page) == ROUND_1 and page.locator("#zrounds .stop b").all_inner_texts() == ["1", "2", "3"]
+    page.unroute("**/steps/zones/rounds/1/restore*")
+    page.click("#toast .x")
     page.click("#zrestore")
     page.click("#ask-yes")
     page.wait_for_selector("#zrounds .stop[data-round='4']")
