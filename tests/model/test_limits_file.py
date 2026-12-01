@@ -52,11 +52,11 @@ def test_no_limit_number_is_written_in_the_python_source():
 
 
 def test_a_changed_number_changes_what_the_check_holds(tmp_path):
-    m = zmap(title="x" * 20, summary="y" * 250)
+    m = zmap(title="x" * 20, summary="y" * 150)
     assert hand_in_faults(m) == []
-    tight = changed(tmp_path, zones={"title": 10}, map={"summary": 200})
+    tight = changed(tmp_path, zones={"title": 10}, map={"summary": 100})
     assert hand_in_faults(m, limits=tight) == [
-        "report.summary: 250 characters; the round's summary is two or three short sentences, at most 200",
+        "report.summary: 150 characters; the round's summary is one or two short sentences, at most 100",
         "zones.0.title: 20 characters; a zone's name sits under its planet, two or three words, at most 10"]
     wide = changed(tmp_path, zones={"title": 60})
     assert hand_in_faults(zmap(title="x" * 60), limits=wide) == [] and len(hand_in_faults(zmap(title="x" * 60))) == 1

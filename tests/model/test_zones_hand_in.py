@@ -42,12 +42,12 @@ def test_the_list_of_a_zones_round_is_held_short_like_the_maps():
 
 
 def test_the_summary_of_a_zones_round_is_held_as_short_as_the_maps_with_the_same_line():
-    line = "report.summary: 301 characters; the round's summary is two or three short sentences, at most 300"
-    assert limits.read()["map"]["summary"] == 300
-    assert faults(zmap(1, [zone("a")], summary="x" * 301)) == [line]  # the first round too
-    assert faults(zmap(2, [zone("a")], summary="x" * 301, points=POINTS), zmap(1, [zone("a")])) == [line]
-    assert faults(zmap(1, [zone("a")], summary="x" * 300)) == []
-    design = zmap(2, [zone("a")], summary="x" * 301, points=POINTS) | {"phase": "design"}
+    most = limits.read()["map"]["summary"]
+    line = f"report.summary: {most + 1} characters; the round's summary is one or two short sentences, at most {most}"
+    assert faults(zmap(1, [zone("a")], summary="x" * (most + 1))) == [line]  # the first round too
+    assert faults(zmap(2, [zone("a")], summary="x" * (most + 1), points=POINTS), zmap(1, [zone("a")])) == [line]
+    assert faults(zmap(1, [zone("a")], summary="x" * most)) == []
+    design = zmap(2, [zone("a")], summary="x" * (most + 1), points=POINTS) | {"phase": "design"}
     assert faults(design) == [line]
 
 

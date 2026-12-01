@@ -35,7 +35,7 @@ EXTENTS = ("full", "part", "none")
 WHAT = {
     "plan_name": "the plan's name is the project's name, a few words",
     "plan_inputs": "the inputs line says which map the plan was made from, in one short line",
-    "guiding_principle": "the guiding principle is one paragraph",
+    "guiding_principle": "the guiding principle is one or two sentences",
     "wave_name": "a wave's name is a few words",
     "wave_gives": "what a wave gives is one line",
     "wave_decides": "what a wave decides is one or two plain sentences",

@@ -60,7 +60,7 @@ The plan is one JSON object in the wave system's own format. Do not add, rename 
 {
   "project": "<the project's name, a few words>", "branch": null, "created": "YYYY-MM-DD",
   "inputs": "design map <map_id>, round <n> (<how many> decisions in <how many> zones)",
-  "guidingPrinciple": "<one paragraph: the constraint no agent may break>",
+  "guidingPrinciple": "<one or two sentences: the constraint no agent may break>",
   "waves": [
     {
       "id": "1",

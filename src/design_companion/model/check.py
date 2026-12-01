@@ -22,7 +22,7 @@ WHAT = {
     "link_reason": "a link's reason is a few words",
     "change_note": "the note says what changed in one line",
     "reply": "the reply is one or two short sentences",
-    "summary": "the round's summary is two or three short sentences",
+    "summary": "the round's summary is one or two short sentences",
     "progress": "the progress line is one line",
     "zone_sentence": "a zone's sentence is one or two short sentences",
     "removed_why": "why it was removed is one or two short sentences",

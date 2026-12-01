@@ -87,7 +87,7 @@ The files after the hand-in tell the check whose words a zone's name and descrip
   - `decisions.1.details: <n> characters; the Why is two or three short sentences and the code line, at most <most>`
   - `decisions.1.statement: <n> characters; the statement is one short sentence, at most <most>`
   - `decisions.1.from_agents.reply: <n> characters; the reply is one or two short sentences, at most <most>`
-  - `report.summary: <n> characters; the round's summary is two or three short sentences, at most <most>`
+  - `report.summary: <n> characters; the round's summary is one or two short sentences, at most <most>`
   - `decisions.1.title: <n> characters; a decision's title is a few words that name it, not a sentence, at most <most>`
   - `title: <n> characters; the map's title is the feature's short name, a few words, at most <most>`
 
@@ -147,9 +147,9 @@ Top level of the map, every key required unless marked: `map_id`, `title`, `phas
 | a `depends_why` reason | the card's Links | a few words | `map.link_reason` |
 | `from_agents.change_note` | the card's What changed | one line | `map.change_note` |
 | `from_agents.reply` | the card's What changed | one or two short sentences | `map.reply` |
-| `report.summary` | the round's panel | two or three short sentences | `map.summary` |
+| `report.summary` | the list of changes, as the line above the points | one or two short sentences | `map.summary` |
 | `report.progress` | the line above the sun | one line | `map.progress` |
-| a zone entry's `summary` in the report | the zone's panel | one or two short sentences | `map.zone_sentence` |
+| a zone entry's `summary` in the report | the opened planet, in the round as it arrived | one or two short sentences | `map.zone_sentence` |
 | a removed entry's `why` | the list of what was removed | one or two short sentences | `map.removed_why` |
 
 A removed entry's `statement` is the statement the decision had, word for word; one you write anew is held to `map.statement`.
@@ -203,7 +203,7 @@ Which linked decisions to send back after a change is your judgement; the report
 
 `report` is written fresh each round and covers only the last round's work. Never copy the old one.
 
-- `summary`: the round in two or three short sentences. Answer the general comment here.
+- `summary`: the round in one or two short sentences: he reads it as the line above the points, in a narrow panel. Answer the general comment here.
 - `progress`: one short line saying how the design is progressing, with its reason, for example `Settling: Security and Email are closed, the open work is all in API.` Null in the zones phase.
 - `points`: the round's changes as a list, which the human scans on the site when the round arrives to know where on the map to look. Each point is `{text, sub}`: `text` is one short line that says what changed and names a decision by its title; `sub` is an optional list that names the items of that one point, each a few words (one level, no deeper). For example `{"text": "2 decisions back for approval: they lean on the lifetime you changed", "sub": ["Expiry on the row", "Accept page"]}`. The list only points at the map: reasoning lives in `details`, the answer to a comment in `reply`, where the design stands in `summary` and `progress`, and what did not change is not in the list. In the design phase at least one point must have words in it, and the list is short: the most points, the most sub-points under one point and the most characters in a point or a sub-point are the three numbers of the limits file's `points` section (the check, section 2). It is the same truth as the lists of ids in `zones`, said for a human; nothing compares the two, so keeping them equal is yours. In the zones phase the list is left out or `[]` in the first round only; every later round carries it under the same limits, and there a point says what was done with each comment and edit of the human (the zones-planner skill says how).
 - `zones`: one entry per zone that had anything happen, each `{zone, summary, added, changed, back_for_approval, removed}`; lists may be empty. In the zones phase this list is empty: the report is the summary and, after the first round, the points.
