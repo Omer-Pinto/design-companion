@@ -275,7 +275,11 @@ def test_done_says_what_was_made_with_counts_from_the_accepted_map_and_plan(page
     assert page.locator("#n-waves").count() == 0 and "7 tasks, each" in page.locator("#results a.result").nth(1).inner_text()
 
 
+PAGE = "<!doctype html><title>A result</title><h1>A result page</h1>"
+
+
 def test_a_result_opens_inside_the_site_under_the_bar_and_back_returns_to_done(page, server_url):
+    page.route("**/results/done-sample/*.html", lambda r: r.fulfill(content_type="text/html", body=PAGE))  # the sample server has no result pages
     open_design(page, server_url, "done-sample")
     page.wait_for_selector(".done")
     start = page.url
@@ -297,30 +301,97 @@ def test_a_result_opens_inside_the_site_under_the_bar_and_back_returns_to_done(p
     page.evaluate("render()")
     page.wait_for_timeout(200)
     assert page.get_attribute("iframe#result", "data-same") == "1"
-    page.click("#result-back")  # the way back on the page
+    assert page.frame_locator("#result").locator("h1").inner_text() == "A result page" and page.locator("#result-none").count() == 0
+    steps = page.evaluate("history.length")
+    page.click("#result-back")  # the way back on the page is one step back: the browser's Back does not open the result again
     page.wait_for_selector(".done")
-    assert page.url == start and page.locator("iframe#result").count() == 0
-    page.go_back()  # the browser's own Back and Forward walk the same path
+    assert page.url == start and page.locator("iframe#result").count() == 0 and page.evaluate("history.length") == steps
+    page.go_forward()  # it is the step he came from: Forward opens the result, Back leaves it
     page.wait_for_selector("iframe#result")
     assert page.url.endswith("#result=tasks")
     page.go_back()
     page.wait_for_selector(".done")
     assert page.url == start
+    page.goto("about:blank")  # Back from Done leaves the site's page as before the result was ever opened
+    page.goto(start)
+    page.wait_for_selector(".done")
     page.click("a.result[data-step=map]")
+    page.wait_for_selector("iframe#result")
+    assert page.inner_text("#result-view h2") == "Design map result" and page.get_attribute("iframe#result", "src") == "/results/done-sample/map.html"
+    page.click("#result-back")
+    page.wait_for_selector(".done")
+    page.go_back()
+    page.wait_for_url("about:blank")
+    page.goto(start + "#result=map")  # the address is the result's: a bookmark, or a reload, opens it again
     page.wait_for_selector("iframe#result[src='/results/done-sample/map.html']")
-    assert page.inner_text("#result-view h2") == "Design map result"
-    page.reload()  # the address is the result's: a bookmark, or a reload, opens it again
+    page.reload()
     page.wait_for_selector("iframe#result[src='/results/done-sample/map.html']")
-    page.click("#strip button.step.now")  # the current step in the bar is a way back too
+    page.click("#strip button.step.now")  # the current step in the bar is a way back too; opened by its address, there is no step to go back
     page.wait_for_selector(".done")
     assert page.url == start
-    page.goto(start + "#result=tasks")
+    page.click("a.result[data-step=tasks]")
     page.wait_for_selector("iframe#result[src='/results/done-sample/tasks.html']")
     page.go_back()
     page.wait_for_selector(".done")
+    assert page.url == start
+
+
+def test_a_result_that_cannot_be_shown_says_so_in_one_plain_line(page, server_url):
+    open_design(page, server_url, "done-sample")  # the sample server has no result page: it answers a line of JSON
+    page.wait_for_selector(".done")
+    page.click("a.result[data-step=tasks]")
+    page.wait_for_selector("#result-none")
+    assert page.inner_text("#result-none") == "This page could not be shown. The server says: Not Found." and page.locator("iframe#result").count() == 0
+    assert "Back to Done" in page.inner_text("#result-back") and page.get_attribute("#result-alone", "href") == "/results/done-sample/tasks.html"
+    page.click("#result-back")
+    page.wait_for_selector(".done")
+    page.route("**/results/done-sample/map.html", lambda r: r.fulfill(status=409, json={"error": "the plan cannot be shown: it has no 'tasks'"}))
+    page.click("a.result[data-step=map]")
+    page.wait_for_selector("#result-none")
+    assert page.inner_text("#result-none") == "This page could not be shown. The server says: the plan cannot be shown: it has no 'tasks'."
+    page.click("#result-back")
+    page.wait_for_selector(".done")
+    page.route("**/results/done-sample/map.html", lambda r: r.fulfill(status=500, content_type="text/plain", body="boom"))  # no reason given: the one line alone
+    page.click("a.result[data-step=map]")
+    page.wait_for_selector("#result-none")
+    assert page.inner_text("#result-none") == "This page could not be shown."
+
+
+WAVE = lambda i, n: {"id": str(i), "name": f"wave {i}", "parts": [{"id": f"{i}A", "tasks": [{"n": k} for k in range(1, n + 1)]}, {"id": f"{i}B", "tasks": [{"n": 1}]}]}
+PLANS = [  # the plan as stored, and what Done says of it: the tasks count, the waves count (None: no such number on the page)
+    ({"layout": "waves", "waves": [{"id": "1", "tasks": [{"n": 1}, {"n": 2}]}, {"id": "2", "tasks": [{"n": 1}]}]}, "3", "2"),  # the old shape: tasks in waves
+    ({"waves": [WAVE(1, 2), WAVE(2, 3), WAVE(3, 1)]}, "9", "3"),  # the wave system: waves hold parts, parts hold tasks
+    ({"mode": "waves", "plan": {"waves": [WAVE(1, 2), WAVE(2, 1)]}}, "5", "2"),  # the same, under "plan"
+    ({"mode": "waves", "tasks": [{"id": "T1"}, {"id": "T2"}], "plan": {"waves": [{"id": "1", "parts": [{"id": "1A", "tasks": []}]}]}}, "2", "1"),  # the tasks as one list beside the waves
+    ({"mode": "flat", "plan": None, "tasks": [{"id": "T1"}, {"id": "T2"}, {"id": "T3"}]}, "3", None),  # flat: no waves
+    ({"layout": "flat", "tasks": []}, "0", None),
+    ({"waves": "three", "tasks": 7}, None, None),  # garbage: no number, no crash
+    ({"waves": [None, 3, {"id": "1", "tasks": "many", "parts": [None, {"tasks": None}, {"tasks": [{"n": 1}, None]}]}]}, "1", "1"),
+    ({"plan": {"waves": {"a": 1}}, "tasks": {"T1": {}}}, None, None),
+    ({}, None, None),
+]
+
+
+def test_done_counts_tasks_and_waves_in_every_shape_of_plan_and_never_breaks_on_one_it_does_not_know(page, server_url):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    for plan, tasks, waves in PLANS:
+        page.route("**/designs/done-sample/steps/tasks/rounds/*", (lambda plan: lambda r: r.fulfill(json={**r.fetch().json(), "content": plan}))(plan))
+        open_design(page, server_url, "done-sample")
+        page.wait_for_selector("#results .result.tasks")
+        shown = [page.locator(f"#n-{k} b").inner_text() if page.locator(f"#n-{k}").count() else None for k in ("tasks", "waves")]
+        assert shown == [tasks, waves], plan
+        card = page.inner_text("#results .result.tasks")
+        assert "undefined" not in page.inner_text(".done") and "NaN" not in page.inner_text(".done"), plan
+        assert (f"{tasks} task" in card) if tasks else ("task with the decisions" in card and not re.search(r"\d", card.split("task-breakdown")[0])), (plan, card)
+        assert (f"in {waves} wave" in card) == bool(waves), (plan, card)
+        assert page.locator("#n-zones b").inner_text() == "5" and page.locator("#results a.result").count() == 2  # the rest of the screen stands
+        page.unroute("**/designs/done-sample/steps/tasks/rounds/*")
+    assert errors == []
 
 
 def test_the_whole_plan_opens_inside_the_site_from_the_task_breakdown_and_returns(page, server_url):
+    page.route("**/result-pages/tasks-sample/*", lambda r: r.fulfill(content_type="text/html", body=PAGE))  # the sample server has no plan page
     open_design(page, server_url, "tasks-sample")
     page.fill("#comments", "fewer tasks")
     start = page.url

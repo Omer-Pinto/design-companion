@@ -661,8 +661,19 @@ function asked() {
   if (!state || !Object.hasOwn(RESULTS, k || "")) return null;
   return (k === "plan" ? state.steps.tasks.rounds.length : state.steps[k].has_result) ? k : null;
 }
-const leave = () => { if (location.hash) history.pushState(null, "", location.pathname + location.search); };
-window.addEventListener("hashchange", () => { if (state) { strip(); render(); } });
+// Leaving a result goes back to where he came from: one step back when it was opened from the page, so the browser's Back
+// does not open it again; a result opened by its address (a bookmark, a reload) has no such step, and only the address is cleaned.
+let cameIn = false;
+const leave = () => { if (!location.hash) return; if (cameIn) { cameIn = false; history.back(); } else history.replaceState(null, "", location.pathname + location.search); };
+window.addEventListener("hashchange", () => { cameIn = !!new URLSearchParams(location.hash.slice(1)).get("result"); if (state) { strip(); render(); } });
+// A result the server could not give (it answers a line of JSON, not a page) is said in one plain line, never shown raw.
+function resultShown(e) {
+  const f = e.target; let doc = null, why = "";
+  try { doc = f.contentDocument; } catch {}
+  if (!doc || doc.contentType === "text/html" || f.getAttribute("src") === "about:blank") return;
+  try { why = String(JSON.parse((doc.querySelector("pre") || doc.body).textContent).error || ""); } catch {}
+  f.replaceWith(h("p", { id: "result-none", role: "alert" }, h("b", { text: "This page could not be shown." }), why ? h("span", { class: "muted", text: ` The server says: ${why}.` }) : null));
+}
 // "Read the whole plan" on the task breakdown screen opens here too; with Ctrl or Cmd it still opens in a tab of its own.
 document.addEventListener("click", (e) => { if (e.target.closest?.("#plan-link") && !(e.metaKey || e.ctrlKey || e.shiftKey || e.button)) { e.preventDefault(); location.hash = "result=plan"; } });
 async function resultView(k) {
@@ -672,9 +683,17 @@ async function resultView(k) {
   return h("div", { id: "result-view", "data-k": key },
     h("header", {}, h("button", { id: "result-back", text: `‹  Back to ${label(look || state.step)}`, onclick: () => { leave(); strip(); render(); } }), h("h2", { text: RESULTS[k] }),
       h("a", { id: "result-alone", href: url, target: "_blank", title: "The same page, without this site around it", text: "Open in its own tab" })),
-    h("iframe", { id: "result", src: url, title: RESULTS[k] }));
+    h("iframe", { id: "result", src: url, title: RESULTS[k], onload: resultShown }));
 }
 function resultLink(step, label) { return h("div", {}, h("a", { class: "result", "data-step": step, href: `#result=${step}`, text: label })); }
+// How many tasks and waves a plan holds, whatever shape it came in: the tasks as one list, or inside the waves (a wave's own
+// tasks, or its parts' tasks: the wave system). null: this plan does not say, and no number is shown. A flat plan has no waves.
+function planCounts(plan) {
+  const list = (x) => (Array.isArray(x) ? x.filter((y) => y && typeof y === "object") : null);
+  const waves = list(plan?.plan?.waves) || list(plan?.waves), own = list(plan?.tasks);
+  const inWaves = waves && waves.map((w) => [list(w.tasks), ...(list(w.parts) || []).map((p) => list(p.tasks))].filter(Boolean)).flat(2);
+  return { tasks: own?.length || (inWaves ? inWaves.length : own ? 0 : null), waves: waves?.length || null };
+}
 async function latestOf(step) {
   for (const i of [...state.steps[step].rounds].reverse()) { const r = await call("GET", `${D}/steps/${step}/rounds/${i}`); if (!r.failed) return r.content; }
   return null;
@@ -682,8 +701,8 @@ async function latestOf(step) {
 // The end of the process. Every number is counted from the accepted map and plan, every time is the log's own line: nothing is made up.
 async function done() {
   const m = mapRound || {}, plan = (await latestOf("tasks")) || {}, many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  const zs = m.zones || [], ds = m.decisions || [], ok = ds.filter((d) => d.status === "approved").length;
-  const ts = plan.tasks || (plan.waves || []).flatMap((w) => w.tasks || []), ws = plan.plan?.waves || plan.waves || [];
+  const arr = (x) => (Array.isArray(x) ? x : []), zs = arr(m.zones), ds = arr(m.decisions), ok = ds.filter((d) => d?.status === "approved").length;
+  const { tasks: nt, waves: nw } = planCounts(plan);
   const when = (k) => { const at = Date.parse(logLines.findLast((l) => l.step === k && / accepted$/.test(l.text))?.at); return isNaN(at) ? null : new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
   const count = (id, n, word, under) => h("div", { id }, h("b", { text: n }), h("span", { text: word }), under ? h("small", { text: under }) : null);
   const card = (k, name, says, file) => h(state.steps[k].has_result ? "a" : "div", { class: `result ${k}`, "data-step": k, href: state.steps[k].has_result ? `#result=${k}` : null },
@@ -694,12 +713,12 @@ async function done() {
       h("p", { class: "tag", text: "Every step was accepted. Here is what the design holds, and its two results." })),
     h("div", { id: "counts" }, count("n-zones", zs.length, zs.length === 1 ? "zone" : "zones"),
       count("n-decisions", ds.length, ds.length === 1 ? "decision" : "decisions", ds.length ? (ok === ds.length ? "all approved" : `${ok} approved`) : null),
-      count("n-tasks", ts.length, ts.length === 1 ? "task" : "tasks"), ws.length ? count("n-waves", ws.length, ws.length === 1 ? "wave" : "waves") : null),
+      nt == null ? null : count("n-tasks", nt, nt === 1 ? "task" : "tasks"), nw ? count("n-waves", nw, nw === 1 ? "wave" : "waves") : null),
     h("ol", { id: "accepted", "aria-label": "The steps, as they were accepted" }, [["zones", "Zones"], ["map", "Design map"], ["tasks", "Task breakdown"]].map(([k, name]) =>
       h("li", { "data-step": k }, h("b", { text: name }), h("span", { text: when(k) ? `accepted ${when(k)}` : "accepted" })))),
     h("div", { id: "results" },
       card("map", "Design map", `The map as it was accepted, to fly through and read: ${many(zs.length, "zone")}, ${many(ds.length, "decision")}.`, "design-map.html"),
-      card("tasks", "Task breakdown", `The plan to build it: ${many(ts.length, "task")}${ws.length ? ` in ${many(ws.length, "wave")}` : ""}, each with the decisions it covers.`, "task-breakdown.html")),
+      card("tasks", "Task breakdown", nt == null ? "The plan to build it, each task with the decisions it covers." : `The plan to build it: ${many(nt, "task")}${nw ? ` in ${many(nw, "wave")}` : ""}, each with the decisions it covers.`, "task-breakdown.html")),
     h("p", { id: "kept", class: "muted" }, "Both are files in ", h("code", { text: `${project}/.design-companion/${design}/` }), ": they open from the folder too, without this site."));
 }
 
