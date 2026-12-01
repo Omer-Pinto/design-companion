@@ -10,7 +10,7 @@ from design_companion import runner as r
 def test_live_lines():
     proj = Path("/p")
     assert r.live_line("Read", {"file_path": "/p/notes/service.py"}, proj) == "Reading notes/service.py"
-    assert r.live_line("Grep", {}, proj) == "Searching"
+    assert r.live_line("Grep", {}, proj) == "Searching the code"
     assert r.live_line("Write", {"file_path": "/p/.design-companion/map.json"}, proj) == "Writing the map"
     assert r.live_line("Whatever", {}) == "Working"
 

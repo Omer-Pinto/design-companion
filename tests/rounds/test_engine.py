@@ -64,7 +64,7 @@ def test_a_limits_file_that_breaks_while_the_round_runs_is_the_rounds_one_fault(
     faults = design.read_faults("zones", 1)
     assert len(faults) == 1 and faults[0].startswith(f"the limits file {path} cannot be read: it is not JSON")
     assert len(inner.calls) == 1  # shown as failed at once: the worker cannot fix the file, so nothing goes back to it
-    assert not any("went back by itself" in l["text"] for l in design.read_log())
+    assert not any("the agent fixes them" in l["text"] for l in design.read_log())
     assert design.state()["steps"]["zones"]["status"] == "failed"
 
 
@@ -204,8 +204,8 @@ def test_a_plan_with_faults_goes_back_to_the_builder_like_any_round(design):
     assert "must be a JSON object" in call.calls[1]["prompt"]
     assert '- plan wave 1 part 1A: missing "type"' in call.calls[2]["prompt"]  # the wave system's validator, in its own words
     assert design.read_round("tasks", 1)["plan"]["project"] == "p2"
-    assert texts(design)[2:4] == ["Task breakdown round 1 failed its checks and went back by itself (1 of 2)",
-                                  "Task breakdown round 1 failed its checks and went back by itself (2 of 2)"]
+    assert texts(design)[2:4] == ["Task breakdown round 1 has problems: the agent fixes them (try 1 of 2)",
+                                  "Task breakdown round 1 has problems: the agent fixes them (try 2 of 2)"]
 
 
 def test_a_plan_that_never_passes_is_shown_as_failed_with_its_faults(design):
@@ -289,7 +289,7 @@ def test_a_broken_verdict_stores_the_plan_without_review(design, bad):
     assert go(design, two_agents([plan(1)], [bad, bad]), "tasks") == 1
     assert design.read_round("tasks", 1) == plan(1) | {"review": None}
     assert design.state()["steps"]["tasks"]["status"] == "idle"
-    assert any("no usable verdict" in l["text"] for l in design.read_log())
+    assert any("no verdict that can be used" in l["text"] for l in design.read_log())
 
 
 def test_a_long_verdict_goes_back_to_the_reviewer_with_a_plain_line(design):
@@ -309,7 +309,7 @@ def test_every_item_that_goes_back_is_one_short_log_line_and_none_is_hidden(desi
     go(design, two_agents([plan(1), plan(2)], [fix, verdict("good")]), "tasks")
     fixes = [t for t in texts(design) if t.startswith("To fix")]
     assert len(fixes) == 8 and fixes[-1] == "To fix: 1A task 7: f" and not any("more" in t for t in texts(design))
-    assert "The reviewer found 8 faults" in texts(design)
+    assert "The reviewer found 8 problems" in texts(design)
 
 
 def test_a_decision_whose_claim_holds_is_never_a_line_to_fix():
@@ -320,10 +320,10 @@ def test_a_decision_whose_claim_holds_is_never_a_line_to_fix():
         plan_faults=[{"where": "2A task 3", "fault": "Runs before the task it needs.", "fix": "x"}])
     titles = {"decisions": [{"id": "c", "title": "Where a turn starts"}]}
     assert rounds._to_fix(v, titles) == [
-        "To fix: Where a turn starts: covered in part, the plan says in full",
-        "To fix: d: covered not at all, the plan says in part",
+        "To fix: Where a turn starts: in part (plan: in full)",
+        "To fix: d: not covered (plan: in part)",
         "To fix: 2A task 3: Runs before the task it needs."]
-    assert rounds._found(v) == "The reviewer found 3 faults" and rounds._found(verdict("good")) == "The reviewer found the plan good"
+    assert rounds._found(v) == "The reviewer found 3 problems" and rounds._found(verdict("good")) == "The reviewer found the plan good"
     lim = limits.read()["tasks"]  # a line is short whatever the reviewer wrote: the limits bound what it can hold
     assert max(lim["verdict_where"], 60) + lim["verdict_fault"] < 200
 
@@ -336,7 +336,7 @@ def test_one_bad_verdict_then_a_good_one_is_a_normal_review(design):
     assert call.calls[2]["session_id"] == "r1" and last.startswith("Your verdict file could not be used (the file: Invalid JSON")
     assert last.endswith("Write it again in the form of the skill.")
     assert design.read_round("tasks", 1)["review"] == verdict("good") | {"passes": 0}
-    assert "The reviewer's verdict could not be used: it is asked to write it again" in texts(design)
+    assert "The reviewer's verdict could not be used: it writes it again" in texts(design)
 
 
 def test_the_verdict_class_names_the_field_that_is_wrong(design):
@@ -361,7 +361,7 @@ def test_two_bad_verdicts_store_the_plan_without_review(design):
     assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "reviewer", "reviewer"]
     assert "the file is missing" in call.calls[2]["prompt"]
     assert design.read_round("tasks", 1) == plan(1) | {"review": None}
-    assert texts(design)[-2:] == ["The reviewer left no usable verdict: the plan is shown without a review", "Task breakdown round 1 arrived"]
+    assert texts(design)[-2:] == ["The reviewer left no verdict that can be used: the plan is shown without a review", "Task breakdown round 1 arrived"]
 
 
 def test_a_fix_that_fails_its_checks_goes_back_once_then_the_plan_the_reviewer_read_is_kept(design):
@@ -372,8 +372,8 @@ def test_a_fix_that_fails_its_checks_goes_back_once_then_the_plan_the_reviewer_r
     assert "Verdict: " in call.calls[3]["prompt"] and "- the hand-in file must be a JSON object" in call.calls[3]["prompt"]
     assert design.read_round("tasks", 1) == plan(1) | {"review": fix | {"passes": 1}}
     assert design.state()["steps"]["tasks"]["status"] == "idle" and not (design.dir / "tasks" / "incoming.json").exists()
-    assert texts(design)[-4:-1] == ["The fixes went back to the builder (1 of 2)", "The fixed plan failed its checks and went back to the builder",
-                                    "The fixed plan still fails its checks: the plan is shown as the reviewer last read it"]
+    assert texts(design)[-4:-1] == ["The builder fixes them (try 1 of 2)", "The fixed plan has problems: the builder fixes them",
+                                    "The fixed plan still has problems: the plan is shown as the reviewer last read it"]
     # a fix that passes on its second try is the plan that goes on to the reviewer
     d2 = Design.create(design.dir.parents[1], "e", "E", "idea")
     d2.update_state(mode="basic", step="tasks")
@@ -403,7 +403,7 @@ def test_a_limits_file_that_breaks_in_the_middle_of_the_two_agents_fails_the_rou
     assert [c["who"] for c in inner.calls] == (["builder", "reviewer"] if breaks_at == "the reviewer's verdict" else ["builder", "reviewer", "builder"])
     faults = design.read_faults("tasks", 1)
     assert len(faults) == 1 and faults[0].startswith(f"the limits file {path} cannot be read: it is not JSON")
-    assert design.state()["steps"]["tasks"]["status"] == "failed" and texts(design)[-1] == "Task breakdown round 1 is shown as failed"
+    assert design.state()["steps"]["tasks"]["status"] == "failed" and texts(design)[-1] == "Task breakdown round 1 failed"
 
 
 def test_stop_during_the_reviewer_leaves_the_step_stopped(design):
@@ -459,8 +459,8 @@ def test_the_log_of_a_round_a_failed_round_a_stop_an_accept_and_a_reopen(design)
     rounds.reopen(p, "d", "zones")
     assert texts(design) == [
         "Zones round 1 started", "Zones round 1 arrived",
-        "Zones round 2 started", "Zones round 2 failed its checks and went back by itself (1 of 2)",
-        "Zones round 2 failed its checks and went back by itself (2 of 2)", "Zones round 2 is shown as failed",
+        "Zones round 2 started", "Zones round 2 has problems: the agent fixes them (try 1 of 2)",
+        "Zones round 2 has problems: the agent fixes them (try 2 of 2)", "Zones round 2 failed",
         "Zones round 3 started", "Zones round 3 was stopped",
         "Zones round 3 run again", "Zones round 3 arrived",
         "Zones accepted", "Zones reopened"]
@@ -474,17 +474,17 @@ def test_the_log_of_the_tasks_step_and_of_a_restart(design):
                   plan_faults=[{"where": "1A task 1", "fault": "f", "fix": "x"}])
     go(design, two_agents([plan(1), plan(2, mode="flat")], [fix, verdict("good")]), "tasks")
     assert texts(design) == [
-        "Task breakdown round 1 started", "The builder started", "The builder handed in the plan: 1 wave, 1 part, 1 task",
-        "The reviewer started", "The reviewer found 2 faults",
-        "To fix: a: covered in part, the plan says in full", "To fix: 1A task 1: f",
-        "The fixes went back to the builder (1 of 2)", "The builder handed in the fixed plan: 1 task in one list",
-        "The reviewer started again (pass 2)", "The reviewer found the plan good",
+        "Task breakdown round 1 started", "The builder started", "The builder's plan: 1 wave, 1 part, 1 task",
+        "The reviewer started", "The reviewer found 2 problems",
+        "To fix: a: in part (plan: in full)", "To fix: 1A task 1: f",
+        "The builder fixes them (try 1 of 2)", "The fixed plan: 1 task in one list",
+        "The reviewer reads the fixed plan", "The reviewer found the plan good",
         "Task breakdown round 1 arrived"]
     assert max(map(len, texts(design))) < 80  # one event a line, each short: no summary, no paragraph
     rounds._set(design, "zones", status="running", pid=999999, stop_requested=True)
     design.update_state(step="zones")
     rounds.recover(p)
-    assert texts(design)[-1] == "The server picked Zones round 1 up after a restart: stopped"
+    assert texts(design)[-1] == "The server restarted during Zones round 1: the round is stopped"
 
 
 def test_a_round_brought_back_is_in_the_log(design):
@@ -782,7 +782,7 @@ def test_hand_in_not_utf8_is_a_fault_not_a_crash(design):
 
 def test_accept_needs_a_good_round(design):
     design.write_round("zones", zones_map(1, bogus=1), ["bad"])
-    with pytest.raises(RoundError, match="no good round"):
+    with pytest.raises(RoundError, match="no round has passed its checks"):
         rounds.accept(design.dir.parents[1], "d", "zones")
 
 
@@ -853,8 +853,8 @@ def test_after_a_restart_the_stream_keeps_its_lines_and_says_the_rest_is_not_sho
     alive = iter([True])  # the worker lives on at the first look, then ends with nothing handed in
     monkeypatch.setattr(runner, "is_alive", lambda pid: next(alive, False))
     assert rounds.recover(p, plugin=TEST_PLUGIN, call=talking(hand_in_caller(zones_map(1)), "again")) == {"d/zones": "reran"}
-    assert design.read_stream()["lines"] == ["Zones round 1, started t", "> Read: a.py", "The server was restarted: the rest of this round cannot be shown.",
-                                             "The server was restarted: the round runs again.", "again"]
+    assert design.read_stream()["lines"] == ["Zones round 1, started t", "> Read: a.py", "The server restarted: the rest of this round cannot be shown.",
+                                             "The server restarted: the round runs again.", "again"]
 
 
 LONG = "A description the length of a paragraph, " * 4

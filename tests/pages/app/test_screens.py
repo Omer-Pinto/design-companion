@@ -65,7 +65,7 @@ def test_mode_screen_basic_picks_advanced_is_off(page, server_url):
     page.click("#start")
     page.wait_for_selector("#basic")
     assert page.is_disabled("#advanced")
-    assert "not available yet" in page.inner_text("#main")
+    assert "Not available yet" in page.inner_text("#main")
     assert page.inner_text(".step.now") == "Running mode"
     shot(page, "mode")
     seen = calls(page)
@@ -173,7 +173,7 @@ def test_back_from_done_asks_and_says_nothing_is_lost(page, server_url):
     open_design(page, server_url, "done-sample")
     page.wait_for_selector("#back")
     page.click("#back")
-    assert page.inner_text("#back-box").startswith("Go back to Task breakdown? It will be open again; nothing is lost.")
+    assert page.inner_text("#back-box").startswith("Go back to Task breakdown? Nothing is lost: it opens again as you accepted it.")
     page.click("#back-yes")
     page.wait_for_function("document.querySelector('.step.now').dataset.step === 'tasks'")
     assert api(server_url, "/designs/done-sample/state")["step"] == "tasks"
@@ -184,7 +184,7 @@ def test_back_asks_first(page, server_url):
     page.wait_for_selector("#verdict")
     seen = calls(page)
     page.click("#back")
-    assert page.inner_text("#back-box").startswith("Go back to Design map? The task breakdown will start again from the beginning: its 1 round will no longer be used.")
+    assert page.inner_text("#back-box").startswith("Go back to Design map? The task breakdown then starts again from nothing: its 1 round is dropped.")
     assert seen == [] and page.locator("#back-yes").count() == 1
     page.click("#back-no")
     assert page.locator("#back-box").count() == 0 and seen == [] and page.locator("#verdict").count() == 1
@@ -216,7 +216,7 @@ def test_map_step_strip_and_iframe(page, server_url):
     text = page.inner_text("#sessions")
     assert "claude --resume 00000000-0000-4000-8000-000000000001" in text
     assert "claude --resume 00000000-0000-4000-8000-000000000002" in text
-    assert "no session yet" in text
+    assert "No session yet." in text
     shot(page, "map")
 
 
@@ -246,28 +246,28 @@ def test_the_done_screen_hands_the_plan_over_to_the_wave_system_only_on_the_owne
     page.wait_for_selector("#handover[data-state=free]")
     seen = calls(page)
     # one plain sentence says what the button does; nothing was copied by opening the screen
-    assert page.inner_text("#handover-said") == "Copies the plan, its progress and its ledger into /tmp/.devflow-visual, so that /devflow-visual-parallel-wave-executor can run it."
+    assert page.inner_text("#handover-said") == "Copies the plan into /tmp/.devflow-visual, where /devflow-visual-parallel-wave-executor runs it."
     assert page.inner_text("#handover-btn") == "Hand over to the wave system" and api(server_url, "/designs/done-sample/handover")["state"] == "free"
     assert page.evaluate("document.documentElement.scrollHeight <= innerHeight && document.querySelector('#main').scrollHeight <= document.querySelector('#main').clientHeight")
     page.click("#handover-btn")
     page.wait_for_selector("#handover[data-state=done]")
     assert seen.count(("POST", "/designs/done-sample/handover")) == 1 and page.locator("#handover-btn").count() == 0
     # afterwards the screen says where the plan lives now and what to type
-    assert re.fullmatch(r"This plan was already handed over on \d{4}-\d\d-\d\d \d\d:\d\d\. It lives in /tmp/\.devflow-visual\.", page.inner_text("#handover-said"))
+    assert re.fullmatch(r"Handed over on \d{4}-\d\d-\d\d \d\d:\d\d\. The plan is in /tmp/\.devflow-visual\.", page.inner_text("#handover-said"))
     assert page.inner_text("#handover .cmd code") == "/devflow-visual-parallel-wave-executor" and page.locator("#toast").count() == 0
     shot(page, "done-handed-over")
     page.reload()  # it is the server's answer, not something the page remembered
     page.wait_for_selector("#handover[data-state=done]")
     page.click("#log-box")
     page.wait_for_selector("#log", state="visible")
-    assert "The plan was handed over to the wave system: /tmp/.devflow-visual" in page.locator("#log div").nth(0).inner_text()
+    assert "The plan was handed over to the wave system" in page.locator("#log div").nth(0).inner_text()
 
 
 def test_a_place_that_is_not_free_shows_no_button_says_what_is_there_and_gives_the_copy_command(page, server_url):
     open_design(page, server_url, "done-taken")
     page.wait_for_selector("#handover[data-state=taken]")
     assert page.locator("#handover-btn").count() == 0
-    assert page.inner_text("#handover-said") == "This project already holds a plan in .devflow-visual (plan/plan.json, progress/status.json). Nothing was changed."
+    assert page.inner_text("#handover-said") == "Not handed over: this project already holds a plan in .devflow-visual. Nothing was changed."
     assert page.locator("#handover-said").evaluate("e => e.classList.contains('bad')")
     assert page.inner_text("#handover .cmd code") == "cp -R /tmp/.design-companion/done-taken/.devflow-visual /tmp/"
     shot(page, "done-not-free")
@@ -329,7 +329,7 @@ def test_done_says_what_was_made_with_counts_from_the_accepted_map_and_plan(page
     page.route("**/designs/done-sample/steps/tasks/rounds/*", lambda r: r.fulfill(json={**r.fetch().json(), "content": {**plan, "mode": "flat", "plan": None}}))
     page.reload()
     page.wait_for_selector(".done")
-    assert page.locator("#n-waves").count() == 0 and "7 tasks, each" in page.locator("#results a.result").nth(1).inner_text()
+    assert page.locator("#n-waves").count() == 0 and "The plan to build it: 7 tasks." in page.locator("#results a.result").nth(1).inner_text()
 
 
 PAGE = "<!doctype html><title>A result</title><h1>A result page</h1>"
@@ -398,14 +398,14 @@ def test_a_result_that_cannot_be_shown_says_so_in_one_plain_line(page, server_ur
     page.wait_for_selector(".done")
     page.click("a.result[data-step=tasks]")
     page.wait_for_selector("#result-none")
-    assert page.inner_text("#result-none") == "This page could not be shown. The server says: Not Found." and page.locator("iframe#result").count() == 0
+    assert page.inner_text("#result-none") == "This page could not be shown." and page.locator("iframe#result").count() == 0
     assert "Back to Done" in page.inner_text("#result-back") and page.get_attribute("#result-alone", "href") == "/results/done-sample/tasks.html"
     page.click("#result-back")
     page.wait_for_selector(".done")
-    page.route("**/results/done-sample/map.html", lambda r: r.fulfill(status=409, json={"error": "the plan cannot be shown: it has no 'tasks'"}))
+    page.route("**/results/done-sample/map.html", lambda r: r.fulfill(status=409, json={"error": "The plan cannot be shown: it has no 'tasks'."}))
     page.click("a.result[data-step=map]")
     page.wait_for_selector("#result-none")
-    assert page.inner_text("#result-none") == "This page could not be shown. The server says: the plan cannot be shown: it has no 'tasks'."
+    assert page.inner_text("#result-none") == "This page could not be shown. The plan cannot be shown: it has no 'tasks'."
     page.click("#result-back")
     page.wait_for_selector(".done")
     page.route("**/results/done-sample/map.html", lambda r: r.fulfill(status=500, content_type="text/plain", body="boom"))  # no reason given: the one line alone
@@ -440,7 +440,7 @@ def test_done_counts_tasks_and_waves_in_every_shape_of_plan_and_never_breaks_on_
         assert shown == [tasks, waves], plan
         card = page.inner_text("#results .result.tasks")
         assert "undefined" not in page.inner_text(".done") and "NaN" not in page.inner_text(".done"), plan
-        assert (f"{tasks} task" in card) if tasks else ("task with the decisions" in card and not re.search(r"\d", card.split("task-breakdown")[0])), (plan, card)
+        assert (f"{tasks} task" in card) if tasks else ("The plan to build it." in card and not re.search(r"\d", card.split("task-breakdown")[0])), (plan, card)
         assert (f"in {waves} wave" in card) == bool(waves), (plan, card)
         assert page.locator("#n-zones b").inner_text() == "5" and page.locator("#results a.result").count() == 2  # the rest of the screen stands
         page.unroute("**/designs/done-sample/steps/tasks/rounds/*")
@@ -580,8 +580,8 @@ def test_a_failed_round_allows_only_run_round_on_every_screen(page, server_url):
     for design in ("zones-failed", "tasks-failed", "failed-sample"):
         open_design(page, server_url, design)
         page.wait_for_selector("#why-off")
-        word = page.get_attribute("#run", "aria-label") if page.locator("#run").count() else "Run Round"  # the sentence names the button by its real label
-        assert f"Only {word} works." in page.inner_text("#why-off") and page.locator("#why-off").is_visible()
+        word = page.inner_text("#run") if page.locator("#run").count() else "Run"  # the sentence names the button by the word on it
+        assert f"Press {word} to try again." in page.inner_text("#why-off") and page.locator("#why-off").is_visible()
         assert page.locator("#back:not([disabled]), #accept:not([disabled])").count() == 0
         if design != "failed-sample":  # the map step has its own Run Round, inside the map page
             assert page.is_enabled("#run")
@@ -592,7 +592,7 @@ def test_a_failed_round_allows_only_run_round_on_every_screen(page, server_url):
 def test_zones_screen_after_a_failed_round_shows_the_last_good_round(page, server_url):
     open_design(page, server_url, "zones-failed")
     page.wait_for_selector("#why-off")
-    assert "a zone has no title" in page.inner_text("#faults")
+    assert "a zone's name sits under its planet" in page.inner_text("#faults")
     assert page.locator("#main tr[data-zone]").count() == len(api(server_url, "/designs/zones-failed/steps/zones/rounds/1")["content"]["zones"]) > 0
 
 
@@ -602,7 +602,7 @@ def test_the_map_page_is_read_only_in_a_failed_round_and_says_why(page, server_u
     frame.locator("#ttl").wait_for()
     page.wait_for_timeout(1500)
     assert frame.locator("[data-mark]:not([disabled])").count() == 0
-    assert "the last round failed: run the round again to continue" in frame.locator("#draft").inner_text()
+    assert "the last round failed: press Run to try again" in frame.locator("#draft").inner_text()
 
 
 def test_tasks_screen_sends_exactly_layout_and_comment(page, server_url):
@@ -742,10 +742,10 @@ def test_a_good_verdict_and_a_missing_review_and_no_round_yet(page, server_url):
     assert page.inner_text("#v-summary b") == "Good" and "Every approved decision is covered" in page.inner_text("#v-summary")
     assert page.locator("#v-decisions tr[data-decision]").count() == 1 and page.locator("#v-decisions tr[data-short]").count() == 0  # an honest "in part"
     assert page.locator("#v-faults").count() == 0 and page.locator("#v-fixed").count() == 0  # nothing to list leaves nothing on the screen
-    assert "No fixes went back" in page.inner_text("#v-passes")
+    assert "The reviewer read this plan once." in page.inner_text("#v-passes")
     open_design(page, server_url, "tasks-failed")  # its round has no `review`
     page.wait_for_selector("#no-review")
-    assert "review" in page.inner_text("#no-review") and "missing" in page.inner_text("#no-review")
+    assert page.inner_text("#no-review") == "This plan has no review: the reviewer's verdict could not be used. Send it back to get one."
     assert page.locator("#plan-link").count() == 1
     open_design(page, server_url, "tasks-flat")  # a flat list says so, and counts no waves
     page.wait_for_selector("#verdict")
@@ -779,13 +779,13 @@ def test_a_tasks_round_of_an_earlier_version_still_opens_on_the_verdict_screen(p
     page.on("pageerror", lambda e: errors.append(str(e)))
     open_design(page, server_url, "tasks-old")
     page.wait_for_selector("#verdict")
-    assert "made by an earlier version" in page.inner_text("#v-old") and page.locator("#v-plan .fact").count() == 0
+    assert "An earlier version" in page.inner_text("#v-old") and page.locator("#v-plan .fact").count() == 0
     assert page.inner_text("#v-summary b") == "Good"
     # that version listed every decision: only the one that is not whole shows
     assert page.locator("#v-decisions tr[data-decision]").count() == 1 and page.locator("#v-decisions tr[data-decision]").get_attribute("data-decision") == "api-rate"
     page.goto(server_url + page.get_attribute("#plan-link", "href"))
     page.wait_for_selector("#oldnote")
-    assert "made by an earlier version" in page.inner_text("#oldnote") and "One-time token" in page.inner_text("#v-plan") and errors == []
+    assert "An earlier version" in page.inner_text("#oldnote") and "One-time token" in page.inner_text("#v-plan") and errors == []
 
 
 def test_the_log_is_closed_newest_first_and_follows_the_polling(page, server_url):
@@ -814,7 +814,7 @@ def test_the_log_is_closed_newest_first_and_follows_the_polling(page, server_url
 
 def test_a_long_newest_log_line_is_shortened_by_design_and_whole_on_hover(page, server_url):
     def long_log(route):
-        route.fulfill(json={"lines": [{"at": "2026-11-29T10:00:00+00:00", "step": "map", "text": "Map round 9 failed its checks and went back by itself " * 6}]})
+        route.fulfill(json={"lines": [{"at": "2026-11-29T10:00:00+00:00", "step": "map", "text": "Map round 9 has problems: the agent fixes them (try 1 of 2) " * 6}]})
     page.route("**/designs/team-invitations/log*", long_log)
     open_design(page, server_url, "team-invitations")
     page.wait_for_selector("#status:not(:empty)")
@@ -854,9 +854,9 @@ def test_how_this_round_went_is_closed_and_tells_the_run_with_times(page, server
     rows = page.locator("#how .run-lines > div").all_inner_texts()
     assert len(rows) == 22 and all(re.match(TIME, r) for r in rows)  # the run of round 1 only, not the zones and map lines
     text = "\n".join(rows)
-    for part in ["Round 1 started", "The builder started", "The builder handed in the plan: 4 waves, 7 parts, 14 tasks", "The reviewer found 4 faults",
-                 "100 per hour: covered not at all, the plan says in full", "went back to the builder (1 of 2)", "started again (pass 2)", "(2 of 2)",
-                 "Fixes went back 2 times already: the plan is shown with these faults open"]:
+    for part in ["Round 1 started", "The builder started", "The builder's plan: 4 waves, 7 parts, 14 tasks", "The reviewer found 4 problems",
+                 "100 per hour: not covered (plan: in full)", "The builder fixes them (try 1 of 2)", "The reviewer reads the fixed plan", "(try 2 of 2)",
+                 "No more tries: shown with these problems open"]:
         assert part in text
     assert rows[-1].endswith("Round 1 arrived") and "Zones" not in text
     # one event a line and each line short; the step's name is not repeated; an item that went back is set in under its count
@@ -993,7 +993,7 @@ def test_looking_at_an_earlier_step_in_the_middle_of_a_round_changes_nothing(pag
     assert page.locator("#main tr[data-zone]").count() == 5 and page.locator("iframe#map").is_hidden()
     assert page.locator("#main button, #main input, #main textarea").count() == 0  # the table without its controls
     said = page.inner_text("#looking")
-    assert "Zones" in said and "Nothing can be changed here" in said and page.inner_text("#look-back") == "Return to Design map"
+    assert "Zones" in said and "To read only" in said and page.inner_text("#look-back") == "Return to Design map"
     assert page.inner_text(".step.now") == "Design map" and page.locator("#strip button.step.now").count() == 1  # the current step is a link now
     assert page.locator("#back, #run, #accept").count() == 0 and page.locator("#stop").is_enabled()
     first = page.inner_text("#elapsed")
@@ -1076,11 +1076,11 @@ def test_a_save_or_a_click_that_does_not_reach_the_server_says_so(page, server_u
     open_design(page, server_url, "zones-sample")
     page.route("**/designs/zones-sample/steps/zones/run*", lambda route: route.abort())
     page.click("#run")
-    page.wait_for_selector("#toast:has-text('The server was not reached')")
+    page.wait_for_selector("#toast:has-text('The server cannot be reached')")
     page.route("**/designs/zones-sample/steps/zones/changes*", lambda route: None if route.request.method == "PUT" else route.continue_())  # never answered
     page.fill("#comments", "do not lose me")
     page.locator("#comments").blur()
-    page.wait_for_selector("#toast:has-text('did not answer in 10 seconds')", timeout=15000)
+    page.wait_for_selector("#toast:has-text('The server did not answer')", timeout=15000)
     assert errors == [] and page.input_value("#comments") == "do not lose me"
 
 
@@ -1342,7 +1342,7 @@ def test_the_agent_working_shows_a_huge_round_whole_and_stays_quick(page, server
 
 
 def test_the_agent_working_says_so_when_earlier_lines_are_not_on_the_page(page, server_url):
-    said = "Earlier lines are not shown here; the whole round is in /tmp/.design-companion/zones-sample/stream.log"
+    said = "The first lines are not shown. The whole round is in /tmp/.design-companion/zones-sample/stream.log"
     more = feed(page, "zones-sample", [str(i) for i in range(20_050)])
     open_design(page, server_url, "zones-sample")
     page.click("#glimpse-btn")
@@ -1660,10 +1660,10 @@ def test_the_list_of_changes_reads_as_a_short_list_inside_a_measure(page, server
 
 def test_a_failed_round_looked_at_from_a_passed_step_says_where_to_run_it_again(page, server_url):
     open_design(page, server_url, "tasks-failed")
-    word = page.get_attribute("#run", "aria-label")
+    word = page.inner_text("#run")
     page.click("#strip button[data-step=zones]")
     page.wait_for_selector("#looking")
-    assert page.locator("#run").count() == 0 and page.inner_text("#why-off").endswith(f"Return to Task breakdown and press {word}.")
+    assert page.locator("#run").count() == 0 and f"Return to Task breakdown and press {word}." in page.inner_text("#why-off")
 
 
 def test_the_open_log_keeps_its_scroll_when_the_bar_is_drawn_again(page, server_url):

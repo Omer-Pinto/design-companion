@@ -52,10 +52,10 @@ def test_pick_browses_folders_and_choose_opens_the_project(page, server_url, dis
 def test_the_picker_says_an_empty_folder_and_one_it_cannot_read(page, server_url, disk):
     pick_at(page, server_url, disk)
     page.click("#pick-list button:has-text('locked')")
-    page.wait_for_selector("#pick-note:has-text('this folder cannot be read')")
+    page.wait_for_selector("#pick-note:has-text('This folder cannot be opened.')")
     assert page.inner_text("#pick-path") == str(disk) and "proj" in names(page)  # it stays on the folder it showed
     page.click("#pick-list button:has-text('empty')")
-    page.wait_for_selector("#pick-list:has-text('this folder is empty')")
+    page.wait_for_selector("#pick-list:has-text('No folders here.')")
     assert page.inner_text("#pick-note") == ""
 
 
@@ -116,7 +116,7 @@ def test_the_trash_asks_and_keep_or_escape_or_a_click_beside_change_nothing(page
     trash = page.get_by_role("button", name="Delete Zones sample")
     trash.click()
     assert page.inner_text("#ask h2") == "Delete Zones sample?"
-    assert page.inner_text("#ask p") == "Its zones, map, task breakdown and log are removed from this project's folder. This cannot be undone."
+    assert page.inner_text("#ask p") == "Its zones, map and task breakdown are removed from the project's folder. This cannot be undone."
     assert page.locator("#ask button").all_inner_texts() == ["Keep", "Delete"]
     assert "design=" not in page.url and page.locator("#strip").is_hidden()  # the trash does not open the design
     page.click("#ask-no")
@@ -150,7 +150,7 @@ def test_the_trash_of_a_design_with_a_running_round_is_off_and_says_why(page, se
     page.goto(f"{server_url}/app/?project=%2Ftmp")
     page.wait_for_selector("#found a.design")
     trash = page.get_by_role("button", name="Delete Tasks sample")
-    assert trash.is_disabled() and "stop it first" in trash.get_attribute("title")
+    assert trash.is_disabled() and "Stop it first" in trash.get_attribute("title")
     assert page.get_by_role("button", name="Delete Zones sample").is_enabled()
 
 
@@ -160,7 +160,7 @@ def test_a_name_that_is_taken_is_said_beside_the_form(page, server_url):
     assert page.inner_text("#start-err") == "Give the design a name."
     page.fill("#name", "Zones sample")
     page.click("#start")
-    page.wait_for_selector("#start-err:has-text('It was not started')")
+    page.wait_for_selector("#start-err:has-text('A design with this name already exists')")
     assert "design=" not in page.url
 
 
@@ -232,7 +232,7 @@ def test_the_toast_goes_away_by_itself_and_by_its_x(page, server_url):
     page.wait_for_selector("#run")
     page.route("**/designs/zones-sample/steps/zones/run*", lambda route: route.abort())
     page.click("#run")
-    page.wait_for_selector("#toast:has-text('The server was not reached')")
+    page.wait_for_selector("#toast:has-text('The server cannot be reached')")
     page.click("#toast .x")
     assert page.locator("#toast").count() == 0
     page.click("#run")
@@ -477,18 +477,17 @@ def test_bring_it_back_asks_first_and_makes_the_old_zones_the_latest_round(page,
     page.click("#zrounds .stop[data-round='1']")
     page.click("#zrestore")
     assert page.inner_text("#ask h2") == "Bring round 1 back?"
-    assert page.inner_text("#ask p") == ("The zones of round 1 become a new latest round, round 4, and the next Run Round starts from them. "
-                                         "Edits and comments on round 3 that were not sent are dropped. Round 3 stays in the strip.")
+    assert page.inner_text("#ask p") == "Round 1's zones become round 4, the new latest. Your unsent edits on round 3 are dropped; round 3 itself stays."
     assert page.locator("#ask button").all_inner_texts() == ["Stay on round 3", "Bring it back"]
     page.click("#ask-no")
     page.wait_for_selector("#ask", state="detached")
     assert json.load(urllib.request.urlopen(f"{at}/state?project=%2Ftmp"))["steps"]["zones"]["rounds"] == [1, 2, 3] and page.is_visible("#zold")
-    assert page.inner_text("#zold .muted") == "To read only. Run and Accept act on the latest round, round 3."
+    assert page.inner_text("#zold .muted") == "To read only. Run and Accept work on round 3, the latest."
     # the server refuses (a round started in another tab): he is told, and stays on the round he was reading
-    page.route("**/steps/zones/rounds/1/restore*", lambda route: route.fulfill(status=409, json={"error": "a round is running"}))
+    page.route("**/steps/zones/rounds/1/restore*", lambda route: route.fulfill(status=409, json={"error": "A round is running. Stop it first, or wait for it."}))
     page.click("#zrestore")
     page.click("#ask-yes")
-    page.wait_for_selector("#toast:has-text('a round is running')")
+    page.wait_for_selector("#toast:has-text('A round is running')")
     page.wait_for_timeout(1300)
     assert page.is_visible("#zold") and zone_names(page) == ROUND_1 and page.locator("#zrounds .stop b").all_inner_texts() == ["1", "2", "3"]
     page.unroute("**/steps/zones/rounds/1/restore*")

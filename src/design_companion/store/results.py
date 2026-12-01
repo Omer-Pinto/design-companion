@@ -27,7 +27,7 @@ def page_path(d: Design, step: str) -> Path:
 def _good(d: Design, step: str) -> dict:
     n = last_good(d, step)
     if n is None:
-        raise StoreError(f"step {step} has no good round")
+        raise StoreError("no round of this step has passed its checks")
     return d.read_round(step, n)
 
 
@@ -52,8 +52,7 @@ def _map_page(m: dict) -> str:
 
 STATE_DIR = ".devflow-visual"  # the wave system's folder: plan/plan.json, progress/status.json, progress/ledger.jsonl
 MARK = "design-companion.json"  # beside them: which design the files came from
-OLD = ("This task breakdown was made by an earlier version of Design Companion. It is shown as far as its file allows; "
-       "run the round again to get the wave system's plan.")
+OLD = "An earlier version of Design Companion made this plan, so parts of it may be missing."
 
 
 def is_old(t: dict) -> bool:
@@ -196,11 +195,11 @@ def handover_state(d: Design) -> dict:
     mark = _mark(d)
     there = [name for name in FILES if (root / name).exists()]
     if mark:
-        return out | {"state": "done", "said": f"This plan was already handed over on {mark.get('at') or 'an earlier day'}. It lives in {root}."}
+        return out | {"state": "done", "said": f"Handed over on {mark.get('at') or 'an earlier day'}. The plan is in {root}."}
     if there:
         what = "a plan" if "plan/plan.json" in there else "a planning session" if "pipeline.json" in there else "files of the wave system"
-        return out | {"state": "taken", "said": f"This project already holds {what} in {STATE_DIR} ({', '.join(there)}). Nothing was changed."}
-    return out | {"state": "free", "said": f"Copies the plan, its progress and its ledger into {root}, so that {RUN} can run it."}
+        return out | {"state": "taken", "said": f"Not handed over: this project already holds {what} in {STATE_DIR}. Nothing was changed."}
+    return out | {"state": "free", "said": f"Copies the plan into {root}, where {RUN} runs it."}
 
 
 def hand_over(d: Design) -> dict:
@@ -211,7 +210,7 @@ def hand_over(d: Design) -> dict:
     """
     state = handover_state(d)
     if state["state"] == "none":
-        raise Refused("There is no accepted plan of the wave system to hand over.")
+        raise Refused("There is no accepted plan to hand over yet.")
     if state["state"] != "free":
         raise Refused(state["said"])
     root, mine, made, dirs = _root(d), d.dir / STATE_DIR, [], []

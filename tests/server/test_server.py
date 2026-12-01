@@ -91,7 +91,7 @@ def test_delete_is_refused_while_a_round_runs(client, project):
     design = on_zones(client, project)
     Design(project, design).update_step("zones", status="running")
     r = client.delete(f"/api/designs/{design}", params=q(project))
-    assert r.status_code == 409 and r.json()["error"] == "a round is running: stop it first"
+    assert r.status_code == 409 and r.json()["error"] == "A round is running. Stop it first."
     assert (project / ".design-companion" / design / "state.json").is_file()
 
 
@@ -182,7 +182,7 @@ def test_after_a_failed_round_changes_sit_on_the_last_good_round_and_saving_is_r
     assert client.put(url, params=q(project), json=marks).status_code == 200  # state is not failed yet
     d.update_step("zones", status="failed", faults=["bad"])
     r = client.put(url, params=q(project), json=marks)
-    assert r.status_code == 409 and "run the round again" in r.json()["error"]
+    assert r.status_code == 409 and "Press Run first" in r.json()["error"]
 
 
 def test_a_mode_change_is_refused_while_running(client, project):
@@ -263,7 +263,7 @@ def test_a_tasks_round_of_an_earlier_version_still_opens_and_can_be_accepted(cli
     d, design = at_tasks(client, project, old)
     url = f"/result-pages/{design}/tasks.html"
     before = client.get(url, params={**q(project), "round": "latest"})
-    assert before.status_code == 200 and "made by an earlier version" in before.text
+    assert before.status_code == 200 and "An earlier version" in before.text
     assert ("Read the file" in before.text) == (old is OLD_ROUND)
     assert client.get(f"/api/designs/{design}/steps/tasks/rounds/1", params=q(project)).json()["content"] == old
     assert client.post(f"/api/designs/{design}/steps/tasks/accept", params=q(project)).status_code == 200
@@ -314,7 +314,7 @@ def test_accept_writes_the_wave_systems_files_inside_the_designs_folder_only(cli
     assert d.read_log()[-1]["text"] == "Task breakdown accepted"
     h = client.get(url, params=q(project)).json()
     assert h["state"] == "free" and h["where"] == str(project / ".devflow-visual") and h["run"] == "/devflow-visual-parallel-wave-executor"
-    assert h["said"] == f"Copies the plan, its progress and its ledger into {project / '.devflow-visual'}, so that /devflow-visual-parallel-wave-executor can run it."
+    assert h["said"] == f"Copies the plan into {project / '.devflow-visual'}, where /devflow-visual-parallel-wave-executor runs it."
     assert h["by_hand"] == f"cp -R {mine} {project}/"
 
 
@@ -323,10 +323,10 @@ def test_the_owner_hands_the_plan_over_into_a_free_folder_and_the_page_follows_i
     d, design, url = accepted(client, project)
     root = project / ".devflow-visual"
     r = client.post(url, params=q(project))
-    assert r.status_code == 200 and r.json()["state"] == "done" and "already handed over on " in r.json()["said"] and str(root) in r.json()["said"]
+    assert r.status_code == 200 and r.json()["state"] == "done" and "Handed over on " in r.json()["said"] and str(root) in r.json()["said"]
     assert {k: v for k, v in tree(root).items()} == tree(d.dir / ".devflow-visual") and set(tree(root)) == HANDED and P.state_faults(root) == []
     assert not list(root.rglob(".tmp-*"))
-    assert d.read_log()[-1] | {"at": ""} == {"at": "", "step": "tasks", "text": f"The plan was handed over to the wave system: {root}"}
+    assert d.read_log()[-1] | {"at": ""} == {"at": "", "step": "tasks", "text": "The plan was handed over to the wave system"}
     # the served page shows the plan where it lives now: the progress the executor wrote, and a plan its test plan patched
     status, plan = json.loads((root / "progress/status.json").read_text()), json.loads((root / "plan/plan.json").read_text())
     status["waves"][0].update(status="done")
@@ -341,7 +341,7 @@ def test_the_owner_hands_the_plan_over_into_a_free_folder_and_the_page_follows_i
     # a second hand-over of the same design is refused and changes nothing, even while nothing of the plan has started
     before = tree(root)
     again = client.post(url, params=q(project))
-    assert again.status_code == 409 and "already handed over on " in again.json()["error"] and tree(root) == before
+    assert again.status_code == 409 and "Handed over on " in again.json()["error"] and tree(root) == before
 
 
 NOT_FREE = {  # what may sit in the project's .devflow-visual, and how the refusal names it
@@ -364,7 +364,7 @@ def test_a_folder_that_is_not_free_refuses_the_hand_over_and_not_one_byte_change
     before, log = tree(root), len(d.read_log())
     r = client.post(url, params=q(project))
     held = ", ".join(n for n in ("progress/status.json", "progress/ledger.jsonl", "pipeline.json", "coverage.json", "plan/plan.json", "design-companion.json") if n in there)
-    assert r.status_code == 409 and r.json()["error"] == f"This project already holds {what} in .devflow-visual ({held}). Nothing was changed."
+    assert r.status_code == 409 and r.json()["error"] == f"Not handed over: this project already holds {what} in .devflow-visual. Nothing was changed."
     assert tree(root) == before and len(d.read_log()) == log
     h = client.get(url, params=q(project)).json()
     assert h["state"] == "taken" and h["said"] == r.json()["error"] and h["by_hand"].startswith("cp -R ")
@@ -412,10 +412,10 @@ def test_accept_of_a_round_that_cannot_be_read_leaves_the_step_open_with_a_plain
     d, design = at_tasks(client, project, SAMPLE_PLAN | {"review": None})
     (d.dir / "tasks" / "round-001.json").write_text("{ not json")
     r = client.post(f"/api/designs/{design}/steps/tasks/accept", params=q(project))
-    assert r.status_code == 409 and r.json()["error"].startswith("the result cannot be written, so the step stays open: ")
+    assert r.status_code == 409 and r.json()["error"].startswith("The step was not accepted: its result page could not be written (")
     assert d.state()["step"] == "tasks" and not d.state()["steps"]["tasks"].get("accepted") and not (d.dir / ".devflow-visual").exists()
     page = client.get(f"/result-pages/{design}/tasks.html", params={**q(project), "round": "latest"})
-    assert page.status_code == 409 and page.json()["error"].startswith("the plan cannot be shown: ")
+    assert page.status_code == 409 and page.json()["error"].startswith("The plan cannot be shown: ")
     (d.dir / "tasks" / "round-001.json").write_text(json.dumps(SAMPLE_PLAN | {"plan": SAMPLE_PLAN["plan"] | {"waves": [{"id": "1", "parts": "?"}]}}))
     assert client.post(f"/api/designs/{design}/steps/tasks/accept", params=q(project)).status_code in (200, 409)  # never a 500
     assert client.get(f"/result-pages/{design}/tasks.html", params={**q(project), "round": "latest"}).status_code in (200, 409)

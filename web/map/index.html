@@ -143,6 +143,7 @@
   #help b { color: var(--ink); font-weight: 600; white-space: nowrap; }
   #help .wide { grid-column: 1 / -1; margin-top: 5px; padding-top: 7px; border-top: 1px solid rgba(255, 255, 255, .1); }
   #draft { font-size: 12px; color: var(--muted); }
+  #faults .k { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); } #faults .fl { font-size: 12.5px; color: var(--soft); }
   .tools { position: relative; }
   #draft.lvoff { position: absolute; right: 0; top: 100%; margin-top: 3px; white-space: nowrap; }   /* live: why nothing can be marked sits under the buttons, not between them */
   #znote:disabled { opacity: .5; cursor: default; }   /* live: nothing can be marked, like the marks */
@@ -264,6 +265,7 @@
   .zs .nums { gap: 14px; }
   .zs .nums b { font-size: 26px; }
   .zs .verdict { font-size: 19px; max-width: 380px; }
+  .zsaid { margin: 0 0 4px; max-width: 380px; font: italic 15px/1.4 var(--serif); overflow-wrap: anywhere; }   /* the agents' own sentence on the zone, where the page's word stands when they wrote none */
   .zs .verdict small { font-size: 12px; margin-top: 2px; }
   .zs .lg { color: var(--muted); }
   .zname { position: relative; display: inline-block; margin-top: 4px; }
@@ -385,8 +387,8 @@ const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const LV = LIVE, LARGE = !LV.on && HASH.get("data") === "large";
 let boot = null;   // live: the rounds, the status and the current changes, as the server has them
 if (LV.on) {
-  try { boot = await LV.load(); if (!boot.rounds.length) throw new Error("this design has no map yet"); }
-  catch (e) { document.body.innerHTML = `<p style="margin:40px;font:14px sans-serif;color:#c9cde0">The map cannot be opened: ${String(e.message).replace(/[<&]/g, " ")}</p>`; throw e; }
+  try { boot = await LV.load(); if (!boot.rounds.length) throw new Error("This design has no map yet."); }
+  catch (e) { document.body.innerHTML = `<p style="margin:40px;font:14px sans-serif;color:#c9cde0">The map cannot be opened. ${String(e.message).replace(/[<&]/g, " ")}</p>`; throw e; }
 }
 let SRC = LV.on ? boot.rounds : LARGE ? ROUNDS_LARGE : ROUNDS;
 
@@ -418,7 +420,7 @@ const map = () => S.rounds[S.view];
 const past = () => S.view !== S.cur;
 const zonesPhase = () => map().phase === "zones";   // the zones round: no decisions yet, so nothing is said about them
 // live: why marking is off while no round runs (null: marking is on); `closed` is set by live.js when the map step is not the open step
-const offWhy = (run, closed) => (run === "stopped" ? "stopped: run the round again to continue" : run === "failed" ? "the last round failed: run the round again to continue" : closed);
+const offWhy = (run, closed) => (run === "stopped" ? "stopped: press Run to continue" : run === "failed" ? "the last round failed: press Run to try again" : closed);
 const closed = () => LV.on && !LV.frozen && !!boot.off;   // the map was accepted: nothing is sent and no round is brought back (a stopped or failed round is not this)
 const readOnly = () => past() || S.sent || S.sending || !!S.off;   // an old round, or a round whose reply was sent: the turn is over
 // what a moon looks like: its status, with your own answer on top. In an old round only your rejection shows on the map; the rest of your answers are on the cards.
@@ -544,6 +546,8 @@ function verdict(i, zid) {
   return { word: b.nw ? "Growing" : "Holding", tone: 0, short: b.nw ? `${b.nw} new` : "no change" };
 }
 const progress = i => ((S.rounds[i].report || {}).progress || "").trim();
+// the agents' own sentence on one zone in a round's report (it is also where they answer a zone comment), or ""
+const zoneSaid = (i, zid) => ((((S.rounds[i].report || {}).zones || []).find(z => z.zone === zid) || {}).summary || "").trim();
 const TONE = { "-2": "#ff9a8a", "-1": "#ffc27a", 0: "#fff1d2", 1: "#9df0bd" };
 if (!LARGE && !LV.on) console.assert(verdict(3).word === "Reopened" && ground(3).lost === 2 && ground(3).nw === 5, "round numbers are off");
 // one bar per round: its full height is the number of decisions (grey), the filled part is what is approved (green).
@@ -585,7 +589,7 @@ function parts(i, zid, s) {
   const R = S.rounds[i].round;
   if (i !== S.cur) { const v = verdict(i, zid);   // a frozen round: what arrived, and what it came with
     return `<div><p class="hh">As it arrived</p><div class="nums">${numbers(s, !zid)}</div></div>
-    <div><p class="hh">Round ${R} came with</p>${!zid && progress(i) ? `<p class="verdict" style="color:${TONE[0]};font-size:19px">${esc(progress(i))}</p>` : `<p class="verdict" style="color:${TONE[v.tone]}">${v.word}</p>`}<div class="krow">${agentsRow(i, zid)}</div></div>`; }
+    <div><p class="hh">Round ${R} came with</p>${!zid && progress(i) ? `<p class="verdict" style="color:${TONE[0]};font-size:19px">${esc(progress(i))}</p>` : zid && zoneSaid(i, zid) ? `<p class="zsaid" style="color:${TONE[v.tone]}">${esc(zoneSaid(i, zid))}</p>` : `<p class="verdict" style="color:${TONE[v.tone]}">${v.word}</p>`}<div class="krow">${agentsRow(i, zid)}</div></div>`; }
   const y = replyRow(zid), b = S.cur - 1, n = S.rounds[b].decisions.filter(d => d.from_agents.change && (!zid || d.zone === zid)).length;   // the working copy: live counts and your marks; what the round came with is one link away, in the frozen round
   return `<div><p class="hh">Right now</p><div class="nums">${numbers(s, !zid)}</div></div>
     ${y ? `<div><p class="hh">${S.sent ? "Your marks, as sent" : "Your marks so far"}</p><div class="krow">${y}</div></div>` : ""}
@@ -1086,7 +1090,7 @@ function liveSave() {
   if (S.sent || S.off) return;   // a round is running, or the run is stopped, or the map step is closed: nothing is saved, nothing is marked
   const body = replyObj(), text = JSON.stringify(body); if (text === lastSaved) return;
   lastSaved = text; S.drafted = marked(body);
-  LV.save(body).then(() => { if (lastSaved === text) S.err = null; }, e => { if (lastSaved === text) { lastSaved = null; S.err = `not saved: ${e.message}`; } }).then(() => liveNote());
+  LV.save(body).then(() => { if (lastSaved === text) S.err = null; }, e => { if (lastSaved === text) { lastSaved = null; S.err = `Not saved. ${e.message}`; } }).then(() => liveNote());
 }
 const liveNote = () => { const el = $("#draft"); el.textContent = S.err || S.off || "draft saved"; el.style.color = S.err ? "#ff8f8f" : ""; el.hidden = !(S.err || S.off || (S.drafted && !S.sent)); el.classList.toggle("lvoff", !!(S.off && !S.err)); };
 function loadDraft() {
@@ -1104,8 +1108,8 @@ async function send() {
   if (LV.on) {   // Send changes is Run Round: the last marks are saved first, then the round starts
     if (S.sending) return;
     S.sending = true;   // marking is off from here, and a second click does nothing
-    try { lastSaved = null; liveSave(); await LV.settled(); if (S.err && /^not saved/.test(S.err)) throw new Error(S.err.replace(/^not saved: /, "")); ep++; await LV.run(); }
-    catch (e) { S.sending = false; S.err = `not sent: ${e.message}`; S.pop = null; chrome(); return; }
+    try { lastSaved = null; liveSave(); await LV.settled(); if (S.err && /^Not saved/.test(S.err)) throw new Error(S.err.replace(/^Not saved\. /, "")); ep++; await LV.run(); }
+    catch (e) { S.sending = false; S.err = `Not sent. ${e.message}`; S.pop = null; chrome(); return; }
     S.sending = false; S.err = null;
     try { localStorage.setItem(sentKey(), JSON.stringify(now().settings)); } catch (_) {}
   }
@@ -1145,12 +1149,13 @@ function chrome() {
   // a click that changed nothing (the runway already picked) is not a step to undo; the step of a field being typed in stays, whatever it holds so far
   while (S.undo.length && !document.activeElement.dataset.used && S.undo[S.undo.length - 1].at === JSON.stringify(replyObj())) S.undo.pop();
   $("#undo").disabled = !S.undo.length || S.sent || !!S.off; $("#save").disabled = past() || closed(); $("#tr").checked = S.tr; if (LV.on) liveNote(); else $("#draft").hidden = !S.drafted || S.sent;
-  $("#faults").hidden = !S.faults.length; $("#faults").style.cssText = "flex-direction:column;align-items:flex-start;border-radius:14px"; $("#faults").innerHTML = `<span><b>The last round failed.</b> Nothing was lost; your changes are still here.</span>${S.faults.map(f => `<span>${esc(f)}</span>`).join("")}`;
+  $("#faults").hidden = !S.faults.length || window.parent !== window; $("#faults").style.cssText = "flex-direction:column;align-items:flex-start;border-radius:14px"; $("#faults").innerHTML = `<span><b>The last round failed.</b> Your changes are kept. Press Run to try again.</span><span class="k">As the agent gets ${S.faults.length === 1 ? "it" : "them"}</span>${S.faults.map(f => `<span class="fl">${esc(f)}</span>`).join("")}`;
   $(".seg").hidden = LV.on;
   $("#rounds").innerHTML = `<span class="cap">Rounds</span>` + S.rounds.slice(0, S.cur).map((r, i) => `<button class="stop${i === S.view ? " view" : ""}" data-round="${i}" aria-label="Round ${r.round}, as it arrived${i === S.cur - 1 ? ", the latest" : ""}" ${i === S.view ? 'aria-current="true"' : ""}><b>${r.round}</b>${i === S.cur - 1 ? "<small>latest</small>" : ""}</button>`).join("");
   const nm = nMarks(), pad = $("#pad"); pad.className = past() ? "" : "on"; pad.setAttribute("aria-label", "Current changes: your scratchpad on the latest round"); pad.innerHTML = `<i class="pen">✎</i>Current changes<small>${S.sent ? "sent" : nm ? pl(nm, "mark") : "nothing marked yet"}</small>`;
   const old = $("#old"); old.hidden = !ro;
   if (!past() && S.sent) old.innerHTML = `<span><b>Changes sent.</b> Waiting for round ${m.round + 1}. Nothing can be marked now.</span>`;
+  else if (ro && !past() && S.off && !LV.frozen && S.faults.length) old.hidden = true;   // a failed round: the band of the site, or the strip below, says it once
   else if (ro && !past() && S.off && !LV.frozen) old.innerHTML = `<span><b>Round ${m.round}</b>: ${esc(S.off)}.</span>`;   // stopped, failed or accepted: the round is not an old one, so no bring-back here
   else if (ro) old.innerHTML = S.ask
     ? `<span>Why bring round ${m.round} back?</span><input id="why" maxlength="120" placeholder="One line, for the agents" aria-label="Reason"><button class="btn main" data-act="restore">Bring it back</button><button class="btn" data-act="ask">Cancel</button>`
@@ -1318,7 +1323,7 @@ function done() {
 function showRound(i) { if (i === S.cur) S.tr = false; S.view = i; S.sel = null; S.pop = null; S.ask = false; S.link = null; S.zw = null; S.walk = { kind: null, i: -1 }; build(); if (S.orbit != null && !SC.levels.includes(S.orbit)) S.orbit = null; fly(S.focus && S.focus !== "sun" && !SC.zby[S.focus] ? null : S.focus, false, S.core); }
 async function restore(note) {
   if (LV.on) {   // the server makes the old map the next round; the page then shows it as the latest
-    try { await LV.restore(map().round, note); await syncRounds(true); } catch (e) { toast(`Not brought back: ${e.message}`); return; }
+    try { await LV.restore(map().round, note); await syncRounds(true); } catch (e) { toast(`Not brought back. ${e.message}`); return; }
     return toast(`Your current changes now start from round ${now().restored_from ? now().restored_from.round : "that one"}.`);
   }
   const old = map(), base = clone(old); base.round = now().round; base.restored_from = { round: old.round, note }; base.sent_by = "human"; base.removed = [];
