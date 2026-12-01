@@ -3,7 +3,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from design_companion.model.check import main
+from design_companion.model.check import MAX_CHARS, MAX_POINTS, MAX_SUB, main
 from design_companion.model.compare import compare_rounds
 from design_companion.model.map import Map
 from design_companion.model.reply import Reply
@@ -186,6 +186,20 @@ def test_check_program_exit_codes(tmp_path, capsys):
     assert main([write(tmp_path, "bare.json", after), prev]) == 1
     assert capsys.readouterr().out == "report.points: the list of the round's changes is empty; write at least one point\n"
     assert main([write(tmp_path, "zones.json", make([], phase="zones"))]) == 0
+
+
+def test_a_list_of_changes_that_reads_like_a_wall_is_a_fault_and_one_at_the_limits_is_not(tmp_path, capsys):
+    hand_in = lambda points: write(tmp_path, "m.json", make(report={"summary": "s", "points": points}))
+    full = [{"text": "x" * MAX_CHARS, "sub": ["y" * MAX_CHARS] * MAX_SUB}] * MAX_POINTS
+    assert main([hand_in(full)]) == 0
+    wall = [{"text": "p", "sub": ["s"] * (MAX_SUB + 1)}, {"text": "p", "sub": ["y" * 229]}, {"text": "x" * 317}] + [{"text": "p"}] * 10
+    assert main([hand_in(wall)]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "report.points: 13 points; the list is at most 12",
+        "report.points.0.sub: 7 sub-points; a point holds at most 6",
+        "report.points.1.sub.0: 229 characters; a sub-point is a few words, at most 100",
+        "report.points.2.text: 317 characters; a point is one short line, at most 100"]
+    Map.model_validate(make(report={"summary": "s", "points": wall}))  # only a hand-in is held to it: a stored round still loads
 
 
 def test_the_list_of_changes_has_one_shape_and_an_old_round_loads_without_it():

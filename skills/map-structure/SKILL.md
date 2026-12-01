@@ -70,7 +70,13 @@ Comments change nothing; they are listed for you.
 - Prints nothing and exits 0 when the map passes. Otherwise one line per fault, `place: message`, and exit 1.
 - The place is a path into the JSON, counted from 0: `decisions.1.depends_on.0` is the first entry of `depends_on` of the second decision in the list; `report.zones.0.added.2` the third added id of the first zone report. A place without a number (`decisions`) is about the list as a whole.
 - Faults come from two layers. First the map itself: field types, unknown fields (none are allowed anywhere), and the eleven rules (section 8). Then, with a last round given, the comparison (section 9), which says only what the report fails to name.
-- A hand-in in the `design` phase with no point in `report.points` gets `report.points: the list of the round's changes is empty; write at least one point`. The line comes only once the map passes the first layer. That the list is there is all the check knows of it; that it is complete and true is yours (section 7).
+- A hand-in in the `design` phase with no point in `report.points` gets `report.points: the list of the round's changes is empty; write at least one point`. The line comes only once the map passes the first layer. A list that would not be scanned in a few seconds gets one line per place that is too long or too many:
+  - `report.points: 13 points; the list is at most 12`
+  - `report.points.2.text: 317 characters; a point is one short line, at most 100`
+  - `report.points.0.sub: 7 sub-points; a point holds at most 6`
+  - `report.points.1.sub.0: 229 characters; a sub-point is a few words, at most 100`
+
+  Shorten by saying less, not by splitting one long point into several: what does not fit has its home on the map (section 7). That the list is there and short is all the check knows of it; that it is complete and true is yours.
 - A line starting `previous round:` is about the last round's file, not yours. Say so in your last message.
 - A fault in a field type (`Field required`, `Input should be ...`) comes alone: the rules cannot run on a map that is the wrong shape. Fix it, run again, and expect new lines.
 
@@ -151,7 +157,7 @@ Which linked decisions to send back after a change is your judgement; the report
 
 - `summary`: the round in a few sentences. Answer the general comment here.
 - `progress`: one short line saying how the design is progressing, with its reason, for example `Settling: Security and Email are closed, the open work is all in API.` Null in the zones phase.
-- `points`: the round's changes as a list, which the human reads on the site when the round arrives. Each point is `{text, sub}`: `text` is the point in plain words, `sub` an optional list of plain sentences for a point that holds several parts (one level, no deeper). In the design phase at least one point must have words in it. It is the same truth as the lists of ids in `zones`, said for a human; nothing compares the two, so keeping them equal is yours. Left out or `[]` in the zones phase.
+- `points`: the round's changes as a list, which the human scans on the site when the round arrives to know where on the map to look. Each point is `{text, sub}`: `text` is one short line that says what changed and names a decision by its title; `sub` is an optional list that names the items of that one point, each a few words (one level, no deeper). For example `{"text": "2 decisions back for approval: they lean on the lifetime you changed", "sub": ["Expiry on the row", "Accept page"]}`. The list only points at the map: reasoning lives in `details`, the answer to a comment in `reply`, where the design stands in `summary` and `progress`, and what did not change is not in the list. In the design phase at least one point must have words in it, and the list is at most 12 points, 6 sub-points under one point, 100 characters in a point or a sub-point (the check, section 2). It is the same truth as the lists of ids in `zones`, said for a human; nothing compares the two, so keeping them equal is yours. Left out or `[]` in the zones phase.
 - `zones`: one entry per zone that had anything happen, each `{zone, summary, added, changed, back_for_approval, removed}`; lists may be empty. In the zones phase this list is empty and the summary alone is the report.
 - Each decision you add, change, send back for approval or remove must be named in the entry of its zone, or the comparison refuses the round. The reverse also fails: an id named as `changed` that did not change, as `added` that existed in the last round, or as `removed` that was not in the last round.
 - `removed` entries hold `{id, statement, why}`.

@@ -13,17 +13,14 @@
    "summary": "First sketch: the eight decisions everything else hangs on.",
    "points": [
     {
-     "text": "Eight first decisions were laid, in four of the five zones. They are the ones everything else will hang on.",
+     "text": "8 first decisions laid, in 4 of the 5 zones",
      "sub": [
-      "Security: an invitation is a one-time token, valid for 7 days.",
-      "Email: the existing email service sends it.",
-      "Database: invitations get a table of their own.",
-      "API: one route creates invitations and one accepts them.",
-      "Site: an invite form in the team settings, and an accept page behind the link."
+      "Security: One-time token, Valid 7 days",
+      "Email: Existing mail service",
+      "Database: Own table",
+      "API: Create route, Accept route",
+      "Site: Invite form, Accept page"
      ]
-    },
-    {
-     "text": "Nothing is approved yet. Everything waits for your first reaction."
     }
    ],
    "zones": []
@@ -283,18 +280,15 @@
    "summary": "You approved three foundations. Five decisions were added under them.",
    "points": [
     {
-     "text": "Your three approvals were applied: the one-time token, the existing email service and the table of its own."
+     "text": "3 approvals applied: One-time token, Existing mail service, Own table"
     },
     {
-     "text": "Three decisions were added under what you approved.",
+     "text": "3 decisions added under what you approved",
      "sub": [
-      "Email: one template, showing the team's name and the inviter's name.",
-      "Database: only a hash of the token is stored, never the token.",
-      "Database: each row carries its expiry time."
+      "One template",
+      "Store hash only",
+      "Expiry on the row"
      ]
-    },
-    {
-     "text": "Nothing was changed or removed."
     }
    ],
    "zones": []
@@ -628,24 +622,25 @@
    "summary": "Most of the design is approved. Passwordless sign-in is proposed.",
    "points": [
     {
-     "text": "Your approvals were applied. Most of the design is approved now."
+     "text": "Your approvals applied"
     },
     {
-     "text": "Three decisions were added to close what was still open.",
+     "text": "3 decisions added",
      "sub": [
-      "Email: emails are sent from a queue, so creating an invitation never waits for the mail.",
-      "API: a team may create at most 100 invitations per hour.",
-      "Site: the team settings list the pending invitations, each with Cancel."
+      "Send from a queue",
+      "100 per hour",
+      "Pending list"
      ]
     },
     {
-     "text": "The decision to store only a hash of the token was reworded. What it says did not change."
+     "text": "'Store hash only' reworded; its meaning did not change"
     },
     {
-     "text": "Passwordless sign-in is proposed: accepting an invitation would sign the person in without a password. You did not ask for it; it came out of the work on the accept page, and it waits for your approval."
-    },
-    {
-     "text": "With it, the accept page would skip the sign-in step. This hangs under passwordless sign-in and goes with it if you reject it."
+     "text": "2 decisions added that you did not ask for: they came out of the accept page",
+     "sub": [
+      "Passwordless sign-in",
+      "Skip sign-in"
+     ]
     }
    ],
    "zones": []
@@ -1100,36 +1095,33 @@
    "summary": "You rejected passwordless sign-in and asked for a shorter lifetime and a safer accept route. All three are applied. Two approved decisions are back for your approval because of the shorter lifetime and the new accept route. Five new decisions follow from the changes, one of them is a choice for you.",
    "points": [
     {
-     "text": "You rejected passwordless sign-in. It was removed."
+     "text": "Removed: 'Passwordless sign-in' (your rejection)"
     },
     {
-     "text": "The step that skips the sign-in on the accept page was removed too. You did not ask for this: it only made sense under passwordless sign-in."
+     "text": "Removed: 'Skip sign-in': it stood only on passwordless sign-in"
     },
     {
-     "text": "The lifetime of an invitation is now 72 hours, as you asked."
+     "text": "The lifetime is now 72 hours (your change)"
     },
     {
-     "text": "The accept route no longer carries the token in the address, as you asked."
+     "text": "'Accept route' no longer carries the token in the address (your change)"
     },
     {
-     "text": "Two decisions you had approved are back for your approval. You did not ask for this:",
+     "text": "2 decisions back for approval: they lean on what you changed",
      "sub": [
-      "The expiry on the row: it follows the lifetime, which changed.",
-      "The accept page: it follows the accept route, which changed."
+      "Expiry on the row",
+      "Accept page"
      ]
     },
     {
-     "text": "Five decisions were added, all following from the changes above.",
+     "text": "5 decisions added, following the changes above",
      "sub": [
-      "A nightly cleanup of expired invitations.",
-      "A route to send an invitation again.",
-      "A page for a link that has expired.",
-      "A choice for you: how many addresses one request may carry.",
-      "A prototype: the accept page on a phone."
+      "Nightly cleanup",
+      "Resend route",
+      "Expired-link page",
+      "A choice for you: How many per call?",
+      "A prototype: Accept page on a phone"
      ]
-    },
-    {
-     "text": "Email: no change."
     }
    ],
    "zones": [
