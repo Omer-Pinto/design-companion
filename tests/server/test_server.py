@@ -67,13 +67,17 @@ def kept(project):
     return sorted(str(p.relative_to(project)) for p in project.rglob("*"))
 
 
-def test_delete_removes_that_design_and_nothing_else(client, project):
+def test_delete_removes_that_design_and_nothing_else(client, project, tmp_path):
     design, other = make(client, project), make(client, project, "Other")
+    (tmp_path / "far.txt").write_text("outside")
+    (project / ".design-companion" / design / "link.txt").symlink_to(tmp_path / "far.txt")  # the link goes, not what it points at
+    (project / ".design-companion" / design / "notes").symlink_to(project / "notes", target_is_directory=True)
     (project / ".design-companion" / "loose.txt").write_text("not a design")
     before = [p for p in kept(project) if not p.startswith(f".design-companion/{design}")]
     r = client.delete(f"/api/designs/{design}", params=q(project))
     assert r.status_code == 200 and [d["id"] for d in r.json()["designs"]] == [other]
     assert kept(project) == before and not (project / ".design-companion" / design).exists()
+    assert (tmp_path / "far.txt").read_text() == "outside"
     assert client.delete(f"/api/designs/{design}", params=q(project)).status_code == 404  # it is gone
     assert make(client, project) == design  # the same name, at once
     assert client.get(f"/api/designs/{design}/state", params=q(project)).json()["step"] == "mode"

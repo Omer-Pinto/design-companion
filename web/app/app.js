@@ -122,8 +122,9 @@ function trash(d, path, done) {
         h("footer", {}, h("button", { id: "ask-no", autofocus: "", text: "Keep", onclick: () => dlg.close() }),
           h("button", { id: "ask-yes", text: "Delete", onclick: async () => {
             dlg.close();
-            const said = await fetch(`/api/designs/${enc(d.id)}?project=${enc(path)}`, { method: "DELETE" }).then(async (r) => r.ok || (await r.json()).error).catch(() => "the server did not answer");
+            const said = await fetch(`/api/designs/${enc(d.id)}?project=${enc(path)}`, { method: "DELETE" }).then((r) => r.ok || r.json().then((j) => j.error, () => `the server failed (${r.status})`)).catch(() => "the server did not answer");
             if (said !== true) toast(`${d.title} was not deleted: ${said}.`);
+            else try { localStorage.removeItem(`read:${path}:${d.id}`); } catch {} // a new design of this name has read nothing
             done(); // the list is drawn again either way: it says what is there now
           } })))));
     dlg.showModal();
@@ -247,8 +248,9 @@ function drawLog() {
 // pushes the page down; unlike it, it stays open while he works on the map, so he can read a point and go look.
 let mapRound = null, changesOpen = false; // mapRound: the latest good map round, or null
 const readKey = `read:${project}:${design}`; // the last round whose list he opened, kept by the browser
-const readRound = () => { try { return +localStorage.getItem(readKey); } catch { return 0; } };
-const markRead = (n) => { try { localStorage.setItem(readKey, n); } catch {} };
+const readMark = (n) => `${state.steps.map.session_id}:${n}`; // with its session: a map that started again has a round 1 he has not read
+const isRead = (n) => { try { return localStorage.getItem(readKey) === readMark(n); } catch { return false; } };
+const markRead = (n) => { try { localStorage.setItem(readKey, readMark(n)); } catch {} };
 async function latestMap() {
   for (const i of [...state.steps.map.rounds].reverse()) { const r = await call("GET", `${D}/steps/map/rounds/${i}`); if (!r.failed) return r.content; }
   return null;
@@ -259,7 +261,7 @@ function drawChanges() {
   if (changesOpen) markRead(n);
   const panel = h("div", { id: "changes", hidden: changesOpen ? null : "" }, h("ul", {}, points.map((p) =>
     h("li", { text: p.text }, p.sub?.length ? h("ul", {}, p.sub.map((s) => h("li", { text: s }))) : null))));
-  const box = h("details", { id: "changes-box", class: readRound() === n ? null : "unread", open: changesOpen ? "" : null, ontoggle: (e) => {
+  const box = h("details", { id: "changes-box", class: isRead(n) ? null : "unread", open: changesOpen ? "" : null, ontoggle: (e) => {
     panel.hidden = !(changesOpen = e.target.open);
     if (changesOpen) { markRead(n); e.target.classList.remove("unread"); }
   } }, h("summary", { text: `Round ${n}: what changed` }));

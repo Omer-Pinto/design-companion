@@ -454,6 +454,24 @@ def test_accept_and_reopen(design):
         rounds.reopen(p, "d", "map")  # only the step before the current one
 
 
+def test_reopen_takes_the_next_free_folder_and_writes_the_state_only_after_the_move(design, monkeypatch):
+    p = design.dir.parents[1]
+    design.write_round("zones", zones_map(1))
+    rounds.accept(p, "d", "zones")
+    design.write_round("map", zones_map(1))
+    rounds._set(design, "map", session_id="ms")
+    (design.dir / "map" / "before-reopen-2").mkdir()  # number 1 was removed by hand
+    real = os.replace
+    monkeypatch.setattr(rounds.os, "replace", lambda a, b: real(a, b) if "before-reopen" not in str(b) else (_ for _ in ()).throw(OSError("disk")))
+    with pytest.raises(OSError):
+        rounds.reopen(p, "d", "zones")
+    s = design.state()  # the move failed: nothing of the state changed, the map is still the current step on its own session
+    assert (s["step"], s["steps"]["zones"]["accepted"], s["steps"]["map"]["session_id"], design.rounds("map")) == ("map", True, "ms", [1])
+    monkeypatch.undo()
+    rounds.reopen(p, "d", "zones")  # folder 1 was made by the try that failed, 2 was there: the next free one is 3
+    assert [f.name for f in (design.dir / "map" / "before-reopen-3").iterdir()] == ["round-001.json"] and design.rounds("map") == []
+    assert design.state()["step"] == "zones"
+
 def test_a_design_reopened_before_files_were_moved_aside_keeps_its_numbers(design):
     p = design.dir.parents[1]
     design.write_round("zones", zones_map(1))

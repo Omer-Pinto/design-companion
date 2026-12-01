@@ -390,17 +390,21 @@ def reopen(project: Path, design_id: str, step: str) -> None:
     with _lock:
         if after != "done" and _get(d, after, "status") == "running":
             raise RoundError("a round is running")
+        if after != "done":
+            # the old session's files are moved aside, never deleted: the step counts its rounds from 1 again.
+            # Before any state is written: after a move that fails halfway the step is still the old session's
+            if old := [f for f in (d.dir / after).iterdir() if f.is_file()]:
+                n = 1
+                while (aside := d.dir / after / f"before-reopen-{n}").exists():
+                    n += 1
+                aside.mkdir()
+                for f in sorted(old, reverse=True):  # rounds before fault files: a failed round left behind alone would look good
+                    os.replace(f, aside / f.name)
         _set(d, step, accepted=False)
         if after != "done":
-            # a design reopened before files were moved aside has a base_round: its old rounds move too, so it must not hide the new ones
+            # a design reopened before files were moved aside has a base_round: its old rounds moved too, so it must not hide the new ones
             _set(d, after, session_id=None, reviewer_session_id=None, status="idle", faults=[], pid=None, accepted=False, recovered=False,
                  stop_requested=False, error=None, **({"base_round": 0} if _get(d, after, "base_round") else {}))
-            # the old session's files are moved aside, never deleted: the step counts its rounds from 1 again
-            if old := [f for f in (d.dir / after).iterdir() if f.is_file()]:
-                aside = d.dir / after / f"before-reopen-{len(list((d.dir / after).glob('before-reopen-*'))) + 1}"
-                aside.mkdir()
-                for f in old:
-                    os.replace(f, aside / f.name)
         d.update_state(step=step)
         d.log(step, f"{NAMES[step]} reopened")
 

@@ -195,8 +195,9 @@ def create_app() -> FastAPI:
         d["state"] = "idle"
         note(d, f"{NAMES[step]} round {len(rounds)} arrived")
 
-    def session(step: str) -> str:
-        return SESSION.format(["zones", "map", "tasks"].index(step) + 1)
+    def session(d: dict, step: str) -> str:
+        """A step that started again (Back) has a new session, as in the real server."""
+        return SESSION.format(["zones", "map", "tasks"].index(step) + 1).replace("-4000-", f"-4{d.get('again', {}).get(step, 0):03d}-")
 
     def state(d: dict) -> DesignState:
         steps = {}
@@ -204,8 +205,8 @@ def create_app() -> FastAPI:
             started = d["status"][s] != "not_started"
             steps[s] = StepState(
                 status=d["status"][s], rounds=list(range(1, len(d["rounds"][s]) + 1)),
-                session_id=session(s) if started else None,
-                reattach_command=f"claude --resume {session(s)}" if started else None,
+                session_id=session(d, s) if started else None,
+                reattach_command=f"claude --resume {session(d, s)}" if started else None,
                 has_result=d["status"][s] == "accepted" and s != "zones")
         return DesignState(id=d["id"], title=d["title"], feature=d["feature"], mode=d["mode"],
                            step=d["step"], steps=steps)
@@ -218,8 +219,8 @@ def create_app() -> FastAPI:
             state=d["state"], step=step,
             latest_round={s: len(r) for s, r in d["rounds"].items()},
             started_at=d["started_at"] if running else None,
-            session_id=session(step) if working else None,
-            reattach_command=f"claude --resume {session(step)}" if working else None,
+            session_id=session(d, step) if working else None,
+            reattach_command=f"claude --resume {session(d, step)}" if working else None,
             live_line="Reading the project" if running else None,
             faults=d.get("faults", []) if d["state"] == "failed" else [])
 
@@ -374,6 +375,7 @@ def create_app() -> FastAPI:
         if d["step"] != "done":
             d["status"][d["step"]], d["rounds"][d["step"]] = "not_started", []
             d["changes"].pop(d["step"], None)
+            d["again"] = {**d.get("again", {}), d["step"]: d.get("again", {}).get(d["step"], 0) + 1}
         d["status"][step], d["step"] = "open", step
         return state(d)
 

@@ -893,6 +893,22 @@ def test_the_agent_working_stays_under_the_bar_while_an_earlier_step_is_looked_a
 
 # ---------- the round's list of changes, in the bar ----------
 
+def test_the_first_round_of_a_map_that_started_again_is_not_read_although_round_1_was(page, server_url):
+    def first_round():
+        api_post(server_url, "/designs/map-first/steps/map/run")
+        open_design(page, server_url, "map-first")
+        page.wait_for_selector("#changes-box summary:has-text('Round 1: what changed')", timeout=8000)
+    first_round()
+    page.click("#changes-box.unread summary")
+    page.wait_for_selector("#changes-box:not(.unread)")
+    page.reload()
+    page.wait_for_selector("#changes-box:not(.unread)")  # round 1 is read, and stays read
+    api_post(server_url, "/designs/map-first/steps/zones/reopen")  # Back: the map starts again
+    api_post(server_url, "/designs/map-first/steps/zones/accept")
+    first_round()
+    assert page.locator("#changes-box.unread").count() == 1
+
+
 def test_the_rounds_list_of_changes_opens_from_the_bar_and_its_mark_clears(page, server_url):
     open_design(page, server_url, "team-invitations")
     page.wait_for_selector("iframe#map")
