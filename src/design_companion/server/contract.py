@@ -109,6 +109,15 @@ class StepResult(BaseModel):
     url: str | None  # the result page of an accepted step, or null
 
 
+class Handover(BaseModel):
+    """Where the accepted plan stands against the wave system's folder of the project, in the owner's words."""
+    state: Literal["none", "free", "taken", "done"]  # none: no accepted plan to hand over. taken: the place holds something. done: handed over
+    where: str  # <project>/.devflow-visual
+    said: str  # one plain sentence: what the hand-over does, what is in its way, or when it was done
+    by_hand: str  # the command that copies the plan by hand
+    run: str  # the command that runs the plan in the wave system
+
+
 class LogLine(BaseModel):
     at: str  # ISO time
     step: Step | None
@@ -151,4 +160,6 @@ ROUTES: list[tuple[str, str, type | None, type, str]] = [
     ("POST", S + "/accept", None, DesignState, "Accept the step"),
     ("POST", S + "/reopen", None, DesignState, "reopen the step before the current one"),
     ("GET", S + "/result", None, StepResult, "the result page of a step"),
+    ("GET", D + "/handover", None, Handover, "where the hand-over of the accepted plan to the wave system stands"),
+    ("POST", D + "/handover", None, Handover, "hand the accepted plan over: copy its files into the project's .devflow-visual (409, nothing changed, when that place is not free)"),
 ]

@@ -41,7 +41,7 @@ def test_the_file_is_where_the_loader_looks_and_holds_what_the_check_asks_for():
 
 
 def test_no_limit_number_is_written_in_the_python_source():
-    for name in ("check.py", "limits.py"):
+    for name in ("check.py", "limits.py", "plan.py", "verdict.py"):
         source = (REPO / "src" / "design_companion" / "model" / name).read_text()
         assert re.findall(r"\b\d{2,}\b", source) == [], name  # what is left are places in argv and exit codes
         bare = lambda v: (isinstance(v, ast.Constant) and type(v.value) is int) or (isinstance(v, ast.Tuple) and any(map(bare, v.elts)))
@@ -83,7 +83,7 @@ def test_the_points_of_the_list_are_held_to_the_files_numbers(tmp_path):
 
 def test_a_section_may_be_empty_and_may_gain_keys(tmp_path):
     path = changed(tmp_path, tasks={"title": 60, "_note": "a note is not a number"})
-    assert limits.read(path)["tasks"] == {"title": 60}
+    assert limits.read(path)["tasks"] == limits.read(FILE)["tasks"] | {"title": 60}  # the new key is read, the note is not
     assert limits.read(path, {"tasks": ("title",)})["tasks"]["title"] == 60
     assert limits.read(FILE)["tasks"] is not None and hand_in_faults(zmap(), limits=path) == []
 

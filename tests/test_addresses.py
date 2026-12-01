@@ -27,6 +27,7 @@ NEEDS = {
     ("PUT", "/api/designs/{design}/steps/{step}/changes"): {"json": MAP_CHANGES},
     ("POST", "/api/designs/{design}/steps/{step}/stop"): {"first": "/steps/map/run"},
     ("POST", "/api/designs/{design}/steps/{step}/reopen"): {"step": "zones"},
+    ("POST", "/api/designs/{design}/handover"): {"design": "done-sample"},  # only a finished design has a plan to hand over
 }
 
 
@@ -35,8 +36,8 @@ def client():
     return TestClient(create_app())
 
 
-def address(path: str, step: str = "map") -> str:
-    return path.format(design=DESIGN, step=step, n=2)
+def address(path: str, step: str = "map", design: str = DESIGN) -> str:
+    return path.format(design=design, step=step, n=2)
 
 
 @pytest.mark.parametrize("method,path,takes,answers,what", ROUTES, ids=[f"{m} {p}" for m, p, *_ in ROUTES])
@@ -45,7 +46,7 @@ def test_address_answers_with_its_shape(client, method, path, takes, answers, wh
     assert (takes is None) == ("json" not in needs), "the contract and this test disagree on the body"
     if "first" in needs:
         assert client.post(f"/api/designs/{DESIGN}{needs['first']}", params=Q).status_code == 200
-    reply = client.request(method, address(path, needs.get("step", "map")),
+    reply = client.request(method, address(path, needs.get("step", "map"), needs.get("design", DESIGN)),
                            params=needs.get("params", Q), json=needs.get("json"))
     assert reply.status_code == 200, reply.text
     if answers is dict:

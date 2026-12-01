@@ -20,13 +20,12 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from pydantic import ValidationError
-
 from design_companion import runner
 from design_companion.model import limits
 from design_companion.model.check import NEEDS, hand_in_faults, load
 from design_companion.model.compare import compare_rounds, limit_faults
-from design_companion.model.verdict import Verdict
+from design_companion.model.plan import NEEDS as TASK_NEEDS, counts, hand_in_faults as plan_faults, verdict_faults
+from design_companion.model.verdict import RANK, Verdict
 from design_companion.store import NAMES, STEPS, Design, list_designs
 
 RETURNS = 2  # F5: a round that fails the checks goes back this many times
@@ -79,16 +78,16 @@ def _skill(step: str, first: bool) -> str:
     return {"zones": "zones-planner", "tasks": "task-breakdown"}.get(step) or ("map-start" if first else "map-round")
 
 
-def _programs() -> tuple[str, str]:
-    """The two commands of the Check and Merge lines."""
+def _programs(step: str = "map") -> tuple[str, str]:
+    """The two commands of the Check and Merge lines. The tasks step checks a plan, not a map."""
     py = shlex.quote(sys.executable)
-    return f"{py} -m design_companion.model.check", f"{py} -m design_companion.merge"
+    return f"{py} -m design_companion.model.{'plan' if step == 'tasks' else 'check'}", f"{py} -m design_companion.merge"
 
 
 def limits_ready() -> None:
     """A round does not start on a limits file that cannot be used: the refusal says which file and what is wrong in it."""
     try:
-        limits.read(needs=NEEDS)
+        limits.read(needs=NEEDS | TASK_NEEDS)
     except limits.LimitsError as e:
         raise RoundError(str(e)) from None
 
@@ -110,7 +109,7 @@ def build_instruction(d: Design, step: str, *, review: Path | None = None,
     before = {"map": "zones", "tasks": "map"}.get(step)
     start = [n for n in [last_good(d, before)] if n] if before else []
     review = _review_file(d, step, review)
-    check, merge = _programs()
+    check, merge = _programs(step)
     lines = [
         *OPENING,
         f"Skill: design-companion:{_skill(step, not good)}",
@@ -146,40 +145,61 @@ def reviewer_instruction(d: Design, plan: Path, last: Path | None, review: Path 
         f"Review: {review or 'none'}",
         f"Plan before: {_round_path(d, 'tasks', good) if good else 'none'}",
         f"Hand in: {d.dir / 'tasks' / 'verdict.json'}",
+        f"Check: {_programs('tasks')[0]} --verdict",
         f"Limits: {limits.FILE}",
     ])
 
 
-def _read_verdict(path: Path) -> tuple[dict | None, str]:
+def _map(d: Design) -> dict | None:
+    """The accepted map the plan is made from, or None when the design has none."""
+    n = last_good(d, "map")
+    return d.read_round("map", n) if n else None
+
+
+def _limits_fault() -> list:
+    """The one fault line of a limits file that cannot be used, marked as not an agent's to fix; nothing when the file is fine."""
+    try:
+        limits.read(needs=NEEDS | TASK_NEEDS)
+        return []
+    except limits.LimitsError as e:
+        return [limits.LimitsFault(e)]
+
+
+def _read_verdict(path: Path, map_: dict | None = None) -> tuple[dict | None, str]:
     """The verdict and "", or None and what is wrong with the file, as the Verdict class says it."""
     try:
-        return Verdict.model_validate_json(path.read_bytes()).model_dump(), ""
+        raw = path.read_bytes()
     except OSError:
         return None, "the file is missing"
-    except ValidationError as e:
-        return None, "; ".join((".".join(map(str, x["loc"])) or "the file") + ": " + x["msg"] for x in e.errors()[:5])
+    if faults := verdict_faults(raw, map_):
+        return None, "; ".join(faults[:5])
+    return Verdict.model_validate_json(raw).model_dump(), ""
 
 
 def _changed(v: dict) -> list[dict]:
-    return [x for x in v.get("decisions") or [] if isinstance(x, dict) and (x.get("claimed") != x.get("found") or x.get("note"))]
+    """The decisions that go back to the builder: the reviewer found less than the plan claims. A claim that holds is never one."""
+    return [x for x in v.get("decisions") or [] if isinstance(x, dict) and RANK.get(x.get("found"), 0) < RANK.get(x.get("claimed"), 0)]
 
 
 def _found(v: dict) -> str:
-    """The log's words for what the reviewer found, with its own summary."""
-    if v["verdict"] == "good":
-        said = "The reviewer finds the plan good"
-    else:
-        ds, fs = _changed(v), v.get("plan_faults") or []
-        said = f"The reviewer asks for fixes: {len(ds)} decision{'' if len(ds) == 1 else 's'}, {len(fs)} plan fault{'' if len(fs) == 1 else 's'}"
-    return f"{said}. {v['summary'].strip()}".strip() if v.get("summary") else said
+    """The log's one line for a verdict. Its summary is on the verdict screen, not in the log."""
+    n = len(_changed(v)) + len(v.get("plan_faults") or [])
+    return "The reviewer found the plan good" if v["verdict"] == "good" else f"The reviewer found {n} fault{'' if n == 1 else 's'}"
 
 
-def _to_fix(v: dict) -> list[str]:
-    """One log line per item that goes back to the builder: at most 6, then the rest counted."""
-    items = [f"To fix: {x.get('decision')}: the plan says {x.get('claimed')}, the reviewer found {x.get('found')}. {x.get('note') or ''}".strip()
-             for x in _changed(v)]
-    items += [f"To fix: {x.get('where')}: {x.get('fault')}" for x in v.get("plan_faults") or []]
-    return items[:6] + ([f"To fix: and {len(items) - 6} more"] if len(items) > 6 else [])
+def _to_fix(v: dict, map_: dict | None = None) -> list[str]:
+    """One short log line per item that goes back to the builder, every one of them: the decision's title or the place, and the fault."""
+    title = {x.get("id"): x.get("title") for x in (map_ or {}).get("decisions") or [] if isinstance(x, dict)}
+    says = {"full": "in full", "part": "in part", "none": "not at all"}
+    items = [f"To fix: {title.get(x['decision']) or x['decision']}: covered {says[x['found']]}, the plan says {says[x['claimed']]}" for x in _changed(v)]
+    return items + [f"To fix: {x.get('where')}: {x.get('fault')}" for x in v.get("plan_faults") or []]
+
+
+def _handed_in(plan: dict, fixed: bool = False) -> str:
+    c = counts(plan.get("plan") or {})
+    n = lambda k: f"{c[k + 's']} {k}{'' if c[k + 's'] == 1 else 's'}"
+    shape = f"{n('task')} in one list" if plan.get("mode") == "flat" else f"{n('wave')}, {n('part')}, {n('task')}"
+    return f"The builder handed in the {'fixed ' * fixed}plan: {shape}"
 
 
 def _answered(d: Design, step: str, good: int | None) -> dict:
@@ -201,7 +221,7 @@ def _faults_of(d: Design, step: str, path: Path) -> tuple[dict, list[str]]:
     if not isinstance(content, dict):
         return {"hand_in": content}, ["the hand-in file must be a JSON object"]
     if step == "tasks":
-        return content, []
+        return content, plan_faults(content, _map(d))
     new, faults = load(str(path))
     good = last_good(d, step)
     last = load(str(_round_path(d, step, good)))[0] if new and good else None
@@ -289,6 +309,7 @@ def _run(d: Design, step: str, *, plugin: Path, model: str, extra: str, notes: t
             return None
         content, faults = _faults_of(d, step, hand_in)
         if tasks and not faults:
+            d.log(step, _handed_in(content))
             return _review(d, content, ask, stopped, base, _review_file(d, step, review))
         not_the_agents = any(isinstance(f, limits.LimitsFault) for f in faults)  # the limits file broke: nothing the worker can fix
         if not faults or attempt == RETURNS or not_the_agents:
@@ -304,7 +325,7 @@ def _run(d: Design, step: str, *, plugin: Path, model: str, extra: str, notes: t
 def _review(d: Design, plan: dict, ask: Callable, stopped: Callable, base: str, review: Path | None) -> int | None:
     """D5, D6: the reviewer reads the plan; fixes go back to the builder up to RETURNS times; then plan and last verdict are stored."""
     hand_in, verdict, before = d.dir / "tasks" / "incoming.json", d.dir / "tasks" / "verdict.json", d.dir / "tasks" / "verdict-last.json"
-    passes, last = 0, None
+    passes, last, map_ = 0, None, _map(d)
     while True:
         d.log("tasks", "The reviewer started" if not passes else f"The reviewer started again (pass {passes + 1})")
         if last:  # the reviewer's own words of the pass before stay readable beside the new ones
@@ -315,7 +336,9 @@ def _review(d: Design, plan: dict, ask: Callable, stopped: Callable, base: str, 
             if result.stopped or _get(d, "tasks", "stop_requested"):
                 stopped(result)
                 return None
-            last, why = _read_verdict(verdict)
+            last, why = _read_verdict(verdict, map_)
+            if broken := _limits_fault():  # the limits file broke: nobody's verdict can be judged, and no agent can fix that
+                return _publish(d, "tasks", plan, broken, _get(d, "tasks", "session_id"))
             if last or again:
                 break
             d.log("tasks", "The reviewer's verdict could not be used: it is asked to write it again")
@@ -326,21 +349,32 @@ def _review(d: Design, plan: dict, ask: Callable, stopped: Callable, base: str, 
             return _publish(d, "tasks", plan | {"review": None}, [], _get(d, "tasks", "session_id"))
         d.log("tasks", _found(last))
         if last["verdict"] == "good" or passes == RETURNS:
+            if last["verdict"] != "good":
+                d.log("tasks", f"Fixes went back {RETURNS} times already: the plan is shown with these faults open")
             return _publish(d, "tasks", plan | {"review": last | {"passes": passes}}, [], _get(d, "tasks", "session_id"))
         passes += 1
-        d.log("tasks", f"The fixes went back to the builder ({passes} of {RETURNS})")
-        for line in _to_fix(last):
+        for line in _to_fix(last, map_):
             d.log("tasks", line)
-        d.log("tasks", f"The builder is fixing the plan ({passes} of {RETURNS})")
-        result = ask(base + f"\nVerdict: {verdict}", who="Builder: ")
-        if not hand_in.exists() or _get(d, "tasks", "stop_requested"):
-            stopped(result)
-            return None
-        fixed, faults = _faults_of(d, "tasks", hand_in)
-        if faults:  # the plan the reviewer read is not thrown away for a fix that cannot be read
-            d.log("tasks", "The builder's fix could not be read: the plan is shown as the reviewer last read it")
+        d.log("tasks", f"The fixes went back to the builder ({passes} of {RETURNS})")
+        text = base + f"\nVerdict: {verdict}"
+        for again in (False, True):  # a fixed plan that fails its checks goes back once more, with the faults
+            hand_in.unlink(missing_ok=True)  # only a file this call wrote is the fix
+            result = ask(text, who="Builder: ")
+            if not hand_in.exists() or _get(d, "tasks", "stop_requested"):
+                stopped(result)
+                return None
+            fixed, faults = _faults_of(d, "tasks", hand_in)
+            if any(isinstance(f, limits.LimitsFault) for f in faults):  # the limits file broke: nothing the builder can fix, the round fails at once
+                return _publish(d, "tasks", fixed, faults, _get(d, "tasks", "session_id"))
+            if not faults or again:
+                break
+            d.log("tasks", "The fixed plan failed its checks and went back to the builder")
+            text = base + f"\nVerdict: {verdict}\n\nThe hand-in file was checked and has these faults. Fix them and write the hand-in file again:\n" + "\n".join(f"- {f}" for f in faults)
+        if faults:  # the plan the reviewer read is not thrown away for a fix that cannot be used
+            hand_in.write_text(json.dumps(plan))  # what is stored is what the hand-in file holds, as a restart expects
+            d.log("tasks", "The fixed plan still fails its checks: the plan is shown as the reviewer last read it")
             return _publish(d, "tasks", plan | {"review": last | {"passes": passes}}, [], _get(d, "tasks", "session_id"))
-        d.log("tasks", "The builder handed in the fixed plan")
+        d.log("tasks", _handed_in(fixed, fixed=True))
         plan = fixed
 
 

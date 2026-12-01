@@ -1,0 +1,486 @@
+{
+ "mode": "waves",
+ "plan": {
+  "project": "Team invitations by email",
+  "branch": null,
+  "created": "2026-12-01",
+  "inputs": "design map team-invitations, round 4 (19 decisions in 5 zones)",
+  "guidingPrinciple": "A person joins a team only through a token that was mailed to him, used once. No task may store a raw token, send mail outside the queue, or settle a decision the map leaves open.",
+  "waves": [
+   {
+    "id": "0",
+    "name": "ground",
+    "gives": "The invites table exists and the tests run.",
+    "decides": "The table's columns and how the tests reach the database.",
+    "leavesOpen": "The expiry column (wave 1 adds it once it is approved).",
+    "afterWave": "The orchestrator runs the migration on an empty database and the test suite once.",
+    "parts": [
+     {
+      "id": "0A",
+      "name": "Table and test ground",
+      "type": "general-purpose",
+      "scope": "db/migrations/, tests/conftest.py",
+      "adrLegend": [
+       {
+        "ref": "db-invites-table",
+        "line": "Invitations live in their own table, not on the user row."
+       }
+      ],
+      "tasks": [
+       {
+        "n": 1,
+        "pv": "Nothing to see yet. Invitations have a place to live.",
+        "task": "Invites table",
+        "target": "A migration adds the invites table: team, email, token hash, who invited, when. No expiry column yet.",
+        "notes": "db-invites-table",
+        "test": false
+       },
+       {
+        "n": 2,
+        "pv": "Nothing to see yet. A test can reach a clean database.",
+        "task": "Test database",
+        "target": "A fixture gives each test an empty database with the migration applied.",
+        "notes": "-",
+        "test": false
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "1",
+    "name": "an invitation can be made",
+    "heaviest": true,
+    "gives": "An owner's call creates an invitation and its mail waits in the queue.",
+    "decides": "How a token is made and stored, the create route, its rate limit, and the one mail template.",
+    "leavesOpen": "Accepting an invitation (wave 2). The token's lifetime and the bulk size are open in the map.",
+    "afterWave": "The orchestrator merges the three parts, runs the tests, and creates one invitation by hand against the local server.",
+    "parts": [
+     {
+      "id": "1A",
+      "name": "Tokens",
+      "type": "python-pro",
+      "scope": "invites/tokens.py",
+      "adrLegend": [
+       {
+        "ref": "sec-token",
+        "line": "A token is random, used once, and shown only in the mail."
+       },
+       {
+        "ref": "db-token-hash",
+        "line": "Only the token's hash is stored."
+       }
+      ],
+      "tasks": [
+       {
+        "n": 1,
+        "pv": "A token can be made that nobody can guess, and only its hash is kept.",
+        "task": "Make and hash a token",
+        "target": "new_token() returns a random token and its hash; find_invite(token) looks an invitation up by the hash only.",
+        "notes": "sec-token, db-token-hash",
+        "test": false
+       },
+       {
+        "n": 2,
+        "pv": "Proved by test: the stored value is never the token itself.",
+        "task": "[TEST] Token and hash",
+        "target": "A made token is found again by its hash, a wrong one is not, and no row holds the raw token. Technique: direct calls on the test database.",
+        "notes": "-",
+        "test": true
+       }
+      ]
+     },
+     {
+      "id": "1B",
+      "name": "Create route",
+      "type": "backend-developer",
+      "scope": "api/invites.py",
+      "adrLegend": [
+       {
+        "ref": "api-create",
+        "line": "POST /teams/{id}/invites creates one invitation."
+       },
+       {
+        "ref": "api-rate",
+        "line": "At most 100 invitations per team per hour."
+       }
+      ],
+      "tasks": [
+       {
+        "n": 1,
+        "pv": "An owner can invite one address and gets back that it was sent.",
+        "task": "Create route",
+        "target": "POST /teams/{id}/invites checks the caller owns the team, stores the invitation and puts its mail on the queue.",
+        "notes": "api-create. Bulk is open (api-bulk): one address per call.",
+        "test": false
+       },
+       {
+        "n": 2,
+        "pv": "The hundred-and-first invitation in an hour is refused with a clear message.",
+        "task": "Rate limit",
+        "target": "The route counts the team's invitations of the last hour and answers 429 above the limit.",
+        "notes": "api-rate",
+        "test": false
+       },
+       {
+        "n": 3,
+        "pv": "Proved by test: a non-owner is refused and the limit holds.",
+        "task": "[TEST] Create and limit",
+        "target": "An owner creates one; a member gets 403; call 101 in an hour gets 429. Technique: through the route, with the real test database.",
+        "notes": "-",
+        "test": true
+       }
+      ]
+     },
+     {
+      "id": "1C",
+      "name": "Mail",
+      "type": "backend-developer",
+      "scope": "mail/invite.py, mail/templates/invite.txt",
+      "adrLegend": [
+       {
+        "ref": "mail-provider",
+        "line": "The existing mail service sends it."
+       },
+       {
+        "ref": "mail-template",
+        "line": "One template for every invitation."
+       },
+       {
+        "ref": "mail-queue",
+        "line": "Mail leaves from the queue, never from the request."
+       }
+      ],
+      "tasks": [
+       {
+        "n": 1,
+        "pv": "The invited person gets one mail with a link that holds his token.",
+        "task": "Template and send job",
+        "target": "One text template with the team's name and the link; a queue job renders it and sends it through the existing mail service.",
+        "notes": "mail-provider, mail-template, mail-queue",
+        "test": false
+       },
+       {
+        "n": 2,
+        "pv": "Proved by test: the mail holds the link and leaves from the queue.",
+        "task": "[TEST] Invitation mail",
+        "target": "The job renders the link with the token; the route only queues. Technique: the mail service is faked at its send call.",
+        "notes": "-",
+        "test": true
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "2",
+    "name": "the owner's side of the site",
+    "gives": "An owner invites from the site and sees who has not answered yet.",
+    "decides": "The invite form and the pending list.",
+    "leavesOpen": "The accept page and the expired-link page: both are open in the map.",
+    "afterWave": "The orchestrator merges both parts and invites an address from the form in a headless browser.",
+    "parts": [
+     {
+      "id": "2A",
+      "name": "Invite form",
+      "type": "frontend-developer",
+      "scope": "site/team/invite.html, site/team/invite.js",
+      "adrLegend": [
+       {
+        "ref": "site-invite-form",
+        "line": "A form on the team page: one address, one button."
+       }
+      ],
+      "tasks": [
+       {
+        "n": 1,
+        "pv": "On the team page I type an address, press Invite and see it was sent.",
+        "task": "Invite form",
+        "target": "A form on the team page posts one address to the create route and shows the answer, the refusal of the rate limit included.",
+        "notes": "site-invite-form",
+        "test": false
+       },
+       {
+        "n": 2,
+        "pv": "Proved by test: the form shows a sent invitation and a refusal.",
+        "task": "[TEST] Invite form",
+        "target": "The form is filled in a headless browser against the test server: a good address, then a refused one. Technique: headless browser, real routes.",
+        "notes": "-",
+        "test": true
+       }
+      ]
+     },
+     {
+      "id": "2B",
+      "name": "Pending list",
+      "type": "frontend-developer",
+      "scope": "site/team/pending.html, api/invites_list.py",
+      "adrLegend": [
+       {
+        "ref": "site-pending-list",
+        "line": "The team page lists invitations not yet accepted."
+       }
+      ],
+      "tasks": [
+       {
+        "n": 1,
+        "pv": "On the team page I see every invitation that is still waiting, newest first.",
+        "task": "Pending list",
+        "target": "GET /teams/{id}/invites returns the open invitations; the team page lists address and date, newest first.",
+        "notes": "site-pending-list",
+        "test": false
+       },
+       {
+        "n": 2,
+        "pv": "Proved by test: a new invitation shows in the list.",
+        "task": "[TEST] Pending list",
+        "target": "After a create call the list holds the address; another team's owner does not see it. Technique: through the routes.",
+        "notes": "-",
+        "test": true
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "3",
+    "name": "the whole thing, tested",
+    "gives": "One test walks from the form to the mail in the queue.",
+    "decides": "Nothing new.",
+    "leavesOpen": "The accept half of the flow, until the map decides it.",
+    "afterWave": "The orchestrator runs the whole suite once.",
+    "parts": [
+     {
+      "id": "3A",
+      "name": "From form to mail",
+      "type": "test-automator",
+      "scope": "tests/e2e/",
+      "adrLegend": [],
+      "tasks": [
+       {
+        "n": 1,
+        "pv": "Proved by test: an address typed in the form ends as one mail in the queue and one row in the list.",
+        "task": "[TEST] Invite, end to end",
+        "target": "A headless browser invites an address; the queue then holds one mail with a link, the table one hashed row, the list one line. Technique: real server, faked mail send.",
+        "notes": "-",
+        "test": true
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "ledger": [
+  {
+   "kind": "test-recon",
+   "wave": null,
+   "part": null,
+   "text": "An owner invites an address and the mail waits in the queue \u2014 HOMELESS -> test wave 3, part 3A task 1"
+  },
+  {
+   "kind": "test-recon",
+   "wave": null,
+   "part": null,
+   "text": "The rate limit refuses call 101 \u2014 tested in 1B task 3 (one part builds and proves it)"
+  },
+  {
+   "kind": "note",
+   "wave": null,
+   "part": null,
+   "text": "Test plan: 5 parts carry 5 [TEST] tasks; test wave 3 added with 1 part and 1 [TEST] task. 0A has none: a migration and a fixture."
+  }
+ ],
+ "coverage": [
+  {
+   "decision": "sec-token",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1A",
+     "n": 1,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "sec-lifetime",
+   "extent": "none",
+   "tasks": [],
+   "why": "Open in the map: the lifetime is not approved yet."
+  },
+  {
+   "decision": "mail-provider",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1C",
+     "n": 1,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "mail-template",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1C",
+     "n": 1,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "mail-queue",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1C",
+     "n": 1,
+     "extent": "part"
+    },
+    {
+     "wave": "1",
+     "part": "1B",
+     "n": 1,
+     "extent": "part"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "db-invites-table",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "0",
+     "part": "0A",
+     "n": 1,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "db-token-hash",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1A",
+     "n": 1,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "db-expiry",
+   "extent": "none",
+   "tasks": [],
+   "why": "Back for approval: no expiry column until it is approved."
+  },
+  {
+   "decision": "db-cleanup",
+   "extent": "none",
+   "tasks": [],
+   "why": "Open in the map."
+  },
+  {
+   "decision": "api-create",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1B",
+     "n": 1,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "api-accept",
+   "extent": "none",
+   "tasks": [],
+   "why": "Open in the map: the accept route is not approved."
+  },
+  {
+   "decision": "api-bulk",
+   "extent": "none",
+   "tasks": [],
+   "why": "An open fork: the create route takes one address until it is chosen."
+  },
+  {
+   "decision": "api-rate",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1B",
+     "n": 2,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "api-resend",
+   "extent": "none",
+   "tasks": [],
+   "why": "Open in the map."
+  },
+  {
+   "decision": "site-invite-form",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "2",
+     "part": "2A",
+     "n": 1,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "site-accept-page",
+   "extent": "none",
+   "tasks": [],
+   "why": "Back for approval."
+  },
+  {
+   "decision": "site-pending-list",
+   "extent": "part",
+   "tasks": [
+    {
+     "wave": "2",
+     "part": "2B",
+     "n": 1,
+     "extent": "part"
+    }
+   ],
+   "why": "The list shows; cancelling an invitation from it has no task."
+  },
+  {
+   "decision": "site-expired",
+   "extent": "none",
+   "tasks": [],
+   "why": "Open in the map."
+  },
+  {
+   "decision": "site-proto",
+   "extent": "none",
+   "tasks": [],
+   "why": "A prototype still open: nothing to build."
+  }
+ ]
+}

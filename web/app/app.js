@@ -301,8 +301,9 @@ function strip() {
 // The log: newest line first with its time. Its toggle says, in a few whole words, what the design is doing now.
 const clock = (at) => (isNaN(Date.parse(at)) ? "" : new Date(at).toTimeString().slice(0, 8));
 const STEP_WORDS = { zones: "Zones", map: "Map", tasks: "Task breakdown" };
-// A line says its step when its own words do not ("The reviewer started" belongs to the task breakdown).
-const said = (l) => (!STEP_WORDS[l.step] || l.text.startsWith(STEP_WORDS[l.step]) ? l.text : `${STEP_WORDS[l.step]}: ${l.text}`);
+// A line says its step when its own words do not. The task breakdown's lines do: only that step has a builder and a reviewer,
+// and "Task breakdown: " before every one of them made the list hard to read.
+const said = (l) => (!STEP_WORDS[l.step] || l.step === "tasks" || l.text.startsWith(STEP_WORDS[l.step]) ? l.text : `${STEP_WORDS[l.step]}: ${l.text}`);
 function drawStatus() {
   const el = $("status"), s = status.state, mine = logLines.filter((l) => l.step === status.step), last = mine.at(-1);
   if (!el) return;
@@ -354,8 +355,11 @@ function runOf() {
   const run = i < 0 ? [] : t.slice(i), end = run.findIndex((l) => / arrived$| shown as failed$/.test(l.text));
   return { lines: end < 0 ? run : run.slice(0, end + 1), done: end >= 0 };
 }
+// One event a line. The screen already says "Task breakdown", so a line does not; an item that went back is set in under its count.
 function runList(lines, live) {
-  return h("div", { class: "run-lines" }, lines.length ? lines.map((l, i) => h("div", live && i === lines.length - 1 ? { class: "cur", "aria-current": "true" } : {}, h("span", { class: "muted", text: `${clock(l.at)}  ` }), l.text)) : h("span", { class: "muted", text: "Starting..." }));
+  const row = (l, i) => h("div", { class: [live && i === lines.length - 1 ? "cur" : "", /^To fix: /.test(l.text) ? "item" : ""].join(" ").trim() || null, ...(live && i === lines.length - 1 ? { "aria-current": "true" } : {}) },
+    h("span", { class: "muted", text: `${clock(l.at)}  ` }), l.text.replace(/^Task breakdown round/, "Round").replace(/^To fix: /, "to fix: "));
+  return h("div", { class: "run-lines" }, lines.length ? lines.map(row) : h("span", { class: "muted", text: "Starting..." }));
 }
 // The "now" box fills from the polling, without drawing the rest of the screen again.
 function drawNow() {
@@ -609,7 +613,7 @@ async function tasks() {
     if (!r.failed) { n = i; round = r.content; break; }
   }
   if (status.state === "running" && !look) box.append(h("div", { id: "now", class: "stack" }, h("h3", { text: "What is happening now" }), h("div", { id: "now-lines" })));
-  if (round) box.append(verdict(n, round.review, await decisionNames()));
+  if (round) box.append(verdict(n, round.review, await decisionNames(), round));
   if (look) return box;
   const run = runOf();
   if (round && status.state !== "running" && run.done) box.append(h("details", { id: "how" }, h("summary", { text: "How this round went" }), runList(run.lines, false)));
@@ -625,31 +629,51 @@ async function tasks() {
   if (state.steps.tasks.has_result) box.append(resultLink("tasks", "Task breakdown result"));
   return lock(box);
 }
-// A decision is shown by its zone and its own sentence, as on the map; its id only when the map does not have it.
+// A decision is named by its title, as on the map, with its zone beside it; by its id only when the map does not have it.
 async function decisionNames() {
   for (const i of [...state.steps.map.rounds].reverse()) {
     const r = await call("GET", `${D}/steps/map/rounds/${i}`);
     if (r.failed) continue;
     const zone = Object.fromEntries((r.content.zones || []).map((z) => [z.id, z.title]));
-    return Object.fromEntries((r.content.decisions || []).map((d) => [d.id, `${zone[d.zone] || d.zone}: ${d.statement}`]));
+    return Object.fromEntries((r.content.decisions || []).map((d) => [d.id, { title: d.title || d.id, zone: zone[d.zone] || d.zone || "" }]));
   }
   return {};
 }
-function verdict(n, v, names = {}) {
-  const name = (x) => names[x.decision] || x.decision;
-  const list = (title, items) => items.length ? h("div", { class: "v-list" }, h("b", { text: title }), h("ul", {}, items.map((t) => h("li", { text: t })))) : null;
-  const dec = (f) => (v.decisions || []).filter(f), note = (x) => (x.note ? ` ${x.note}` : "");
-  const box = h("div", { id: "verdict", class: "stack" }, h("h3", { text: `The reviewer's verdict on round ${n}` }));
-  if (!v) box.append(h("p", { id: "no-review", class: "bad", text: "The review of this round is missing." }));
-  else box.append(...[
-    h("p", { id: "v-summary" }, h("b", { class: v.verdict === "good" ? "ok" : "bad", text: v.verdict === "good" ? "Good. " : "Asks for fixes. " }), v.summary || ""),
-    list("Not covered", dec((x) => x.found === "none").map((x) => name(x) + note(x))),
-    list("Covered in part", dec((x) => x.found === "part").map((x) => name(x) + note(x))),
-    list("The plan claims more than it does", dec((x) => x.claimed !== x.found).map((x) => `${name(x)} The plan says ${x.claimed}, the reviewer finds ${x.found}.`)),
-    list("The plan's faults", (v.plan_faults || []).map((f) => `${f.where}: ${f.fault} Fix: ${f.fix}`)),
-    list("Already fixed", v.fixed || []),
+// The plan in one line and the reviewer's verdict under it: a word, two sentences, then small tables of only what is not whole.
+// `round` is the stored round: today's is the wave system's plan with its coverage; an earlier version's has `tasks`.
+function verdict(n, v, names = {}, round = {}) {
+  const WORD = { full: "in full", part: "in part", none: "not at all" };
+  const table = (id, heads, rows) => rows.length ? h("table", { id, class: "v-table" }, h("tr", {}, heads.map((t) => h("th", { text: t }))), rows) : null;
+  const waves = round.plan?.waves || [], all = waves.flatMap((w) => (w.parts || []).flatMap((p) => p.tasks || []));
+  const parts = waves.reduce((k, w) => k + (w.parts || []).length, 0), tests = all.filter((t) => t.test).length, cov = round.coverage || [];
+  const count = (k) => cov.filter((c) => c.extent === k).length;
+  const facts = !all.length ? [] : [
+    round.mode === "flat" ? `Flat list: ${all.length} tasks` : `${waves.length} wave${waves.length === 1 ? "" : "s"}, ${parts} part${parts === 1 ? "" : "s"}, ${all.length} tasks`,
+    tests ? `${tests} of them tests` : null,
+    cov.length ? `${cov.length} decisions: ${count("full")} in full, ${count("part")} in part, ${count("none")} not covered` : null].filter(Boolean);
+  const box = h("div", { id: "verdict", class: "stack" }, h("h3", { text: `Round ${n}: the plan and the reviewer's verdict` }),
+    h("p", { id: "v-plan" }, facts.map((t) => h("span", { class: "fact", text: t })),
+      h("a", { id: "plan-link", href: `/result-pages/${enc(design)}/tasks.html?project=${enc(project)}&round=latest`, target: "_blank", text: "Read the whole plan" })));
+  if (round.tasks && !round.coverage) box.append(h("p", { id: "v-old", class: "muted", text: "This round was made by an earlier version. Run the round again to get the wave system's plan." }));
+  if (!v) return box.append(h("p", { id: "no-review", class: "bad", text: "The review of this round is missing." })), box;
+  const good = v.verdict === "good";
+  // only what is not whole: found less than full, or less than the plan claims (an earlier version listed every decision)
+  const open = (v.decisions || []).filter((x) => x.found !== "full" || x.claimed !== x.found);
+  const decRow = (x) => {
+    const RANK = { none: 0, part: 1, full: 2 }, d = names[x.decision];
+    const short = RANK[x.found] < RANK[x.claimed], more = RANK[x.found] > RANK[x.claimed]; // found more than claimed: said plainly, never in red
+    return h("tr", { "data-decision": x.decision, "data-found": x.found, ...(short ? { "data-short": "" } : {}) },
+      h("td", { class: "v-name" }, d ? d.title : x.decision, d?.zone ? h("small", { text: d.zone }) : null),
+      h("td", {}, h("span", { class: `chip ${x.found}`, text: x.found === "none" ? "Not covered" : x.found === "part" ? "In part" : "In full" })),
+      h("td", { class: short ? "bad" : "muted", text: short ? `The plan says ${WORD[x.claimed] || x.claimed}` : more ? `More than the plan says (${WORD[x.claimed] || x.claimed})` : "As the plan says" }),
+      h("td", { text: x.note || "" }));
+  };
+  box.append(...[
+    h("p", { id: "v-summary" }, h("b", { class: `chip ${good ? "full" : "none"}`, text: good ? "Good" : "Fix" }), " ", v.summary || ""),
+    table("v-decisions", ["Decision", "Covered", "Against the plan", "What is missing"], open.map(decRow)),
+    table("v-faults", ["Where in the plan", "Fault", "Fix"], (v.plan_faults || []).map((f) => h("tr", {}, h("td", { class: "v-name", text: f.where }), h("td", { text: f.fault }), h("td", { text: f.fix })))),
+    (v.fixed || []).length ? h("div", { id: "v-fixed" }, h("b", { text: "Fixed on the way" }), h("ul", {}, v.fixed.map((t) => h("li", { text: t })))) : null,
     h("p", { id: "v-passes", class: "muted", text: v.passes ? `Fixes went back by themselves ${v.passes} time${v.passes > 1 ? "s" : ""}.` : "No fixes went back by themselves." })].filter(Boolean));
-  box.append(h("div", {}, h("a", { id: "plan-link", href: `/result-pages/${enc(design)}/tasks.html?project=${enc(project)}&round=latest`, target: "_blank", text: "Read the whole plan" })));
   return box;
 }
 // ---------- done, and the results ----------
@@ -699,7 +723,19 @@ async function latestOf(step) {
   return null;
 }
 // The end of the process. Every number is counted from the accepted map and plan, every time is the log's own line: nothing is made up.
+// The hand-over of the accepted plan to the wave system: the owner's own act, never done for him. One sentence says what
+// the button does; a place that is not free is named and left alone, with the command to copy by hand.
+function handoverBox(ho) {
+  if (!ho || ho.state === "none") return null;
+  const cmd = (label, text) => h("span", { class: "cmd" }, label, h("code", { text }), copyBtn(text));
+  const go = async () => { await call("POST", `${D}/handover`).catch(() => {}); await refresh(true).catch(() => {}); if (!look && !asked()) await render(); };
+  return h("div", { id: "handover", "data-state": ho.state },
+    h("b", { text: "The wave system" }), h("span", { id: "handover-said", class: ho.state === "taken" ? "bad" : null, text: ho.said }),
+    ho.state === "free" ? h("button", { id: "handover-btn", class: "primary", text: "Hand over to the wave system", onclick: go })
+      : ho.state === "done" ? cmd("To run it, type in the project: ", ho.run) : cmd("To copy it by hand once the folder is free: ", ho.by_hand));
+}
 async function done() {
+  const ho = await call("GET", `${D}/handover`).catch(() => null);
   const m = mapRound || {}, plan = (await latestOf("tasks")) || {}, many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const arr = (x) => (Array.isArray(x) ? x : []), zs = arr(m.zones), ds = arr(m.decisions), ok = ds.filter((d) => d?.status === "approved").length;
   const { tasks: nt, waves: nw } = planCounts(plan);
@@ -719,6 +755,7 @@ async function done() {
     h("div", { id: "results" },
       card("map", "Design map", `The map as it was accepted, to fly through and read: ${many(zs.length, "zone")}, ${many(ds.length, "decision")}.`, "design-map.html"),
       card("tasks", "Task breakdown", nt == null ? "The plan to build it, each task with the decisions it covers." : `The plan to build it: ${many(nt, "task")}${nw ? ` in ${many(nw, "wave")}` : ""}, each with the decisions it covers.`, "task-breakdown.html")),
+    handoverBox(ho),
     h("p", { id: "kept", class: "muted" }, "Both are files in ", h("code", { text: `${project}/.design-companion/${design}/` }), ": they open from the folder too, without this site."));
 }
 

@@ -10,7 +10,7 @@ from design_companion.model import limits
 from design_companion.rounds import RoundError, run_round
 from design_companion.store import Design
 
-from helpers import TEST_PLUGIN, hand_in_caller, zones_map
+from helpers import TEST_PLUGIN, hand_in_caller, plan, zones_map
 
 
 def go(d, call, step="zones", **kw):
@@ -195,18 +195,42 @@ def tasks_design(design):
     return design
 
 
-def test_tasks_need_an_object(design):
+def test_a_plan_with_faults_goes_back_to_the_builder_like_any_round(design):
     tasks_design(design)
-    call = two_agents([[1], {"waves": []}], [verdict("good")])
-    assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "builder", "reviewer"]
+    broken = plan(1)
+    del broken["plan"]["waves"][0]["parts"][0]["type"]
+    call = two_agents([[1], broken, plan(2)], [verdict("good")])
+    assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "builder", "builder", "reviewer"]
     assert "must be a JSON object" in call.calls[1]["prompt"]
-    assert design.read_round("tasks", 1)["waves"] == []
+    assert '- plan wave 1 part 1A: missing "type"' in call.calls[2]["prompt"]  # the wave system's validator, in its own words
+    assert design.read_round("tasks", 1)["plan"]["project"] == "p2"
+    assert texts(design)[2:4] == ["Task breakdown round 1 failed its checks and went back by itself (1 of 2)",
+                                  "Task breakdown round 1 failed its checks and went back by itself (2 of 2)"]
+
+
+def test_a_plan_that_never_passes_is_shown_as_failed_with_its_faults(design):
+    tasks_design(design)
+    old = {"mode": "flat", "plan": None, "tasks": [], "uncovered": []}  # what an earlier version of the skill wrote
+    call = two_agents([old, old, old], [])
+    assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder"] * 3
+    assert design.state()["steps"]["tasks"]["status"] == "failed" and "earlier version" in design.read_faults("tasks", 1)[0]
+
+
+def test_the_plan_is_held_to_the_accepted_map(design):
+    tasks_design(design)
+    design.write_round("map", zones_map(1, phase="design", report={"summary": "s", "points": [{"text": "p"}], "zones": []}, decisions=[
+        {"id": "a", "zone": "z1", "kind": "ordinary", "title": "A", "statement": "S", "details": "D", "depends_on": [], "status": "approved", "from_agents": {}}]))
+    covered = plan(2, coverage=[{"decision": "a", "extent": "full", "tasks": [{"wave": "1", "part": "1A", "n": 1, "extent": "full"}], "why": ""}])
+    call = two_agents([plan(1), covered], [verdict("good")])
+    assert go(design, call, "tasks") == 1
+    assert "- coverage: decision a of the map is missing; every decision is listed, the ones no task covers too" in call.calls[1]["prompt"]
+    assert dict(fields(call.calls[0]["prompt"]))["Check"].endswith("-m design_companion.model.plan")
 
 
 def test_fix_twice_then_stored_with_the_last_verdict(design):
     tasks_design(design)
     fix = verdict("fix", plan_faults=[{"where": "T1", "fault": "f", "fix": "x"}])
-    call = two_agents([{"p": 1}, {"p": 2}, {"p": 3}], [fix, fix, fix | {"summary": "last"}])
+    call = two_agents([plan(1), plan(2), plan(3)], [fix, fix, fix | {"summary": "last"}])
     assert go(design, call, "tasks") == 1
     assert [c["who"] for c in call.calls] == ["builder", "reviewer", "builder", "reviewer", "builder", "reviewer"]
     vf = str(design.dir / "tasks" / "verdict.json")
@@ -214,12 +238,13 @@ def test_fix_twice_then_stored_with_the_last_verdict(design):
     assert b["Skill"] == "design-companion:task-breakdown" and "Verdict" not in b
     assert r["Skill"] == "design-companion:task-review" and r["Plan"] == b["Hand in"] and r["Hand in"] == vf
     assert r["Start from"] == "none" and r["Last verdict"] == "none" and r["Project"] == b["Project"]
-    assert list(r) == ["Skill", "Project", "Design folder", "Start from", "Plan", "Last verdict", "Review", "Plan before", "Hand in", "Limits"]
+    assert list(r) == ["Skill", "Project", "Design folder", "Start from", "Plan", "Last verdict", "Review", "Plan before", "Hand in", "Check", "Limits"]
+    assert r["Check"].endswith("-m design_companion.model.plan --verdict")
     assert r["Review"] == "none" and r["Plan before"] == "none"
     assert call.calls[2]["v"]["Verdict"] == vf and call.calls[2]["session_id"] == "b1"
     assert call.calls[3]["v"]["Last verdict"] == str(design.dir / "tasks" / "verdict-last.json") and call.calls[3]["session_id"] == "r1"
     stored = design.read_round("tasks", 1)
-    assert stored["p"] == 3 and stored["review"]["passes"] == 2 and stored["review"]["summary"] == "last"
+    assert stored["plan"]["project"] == "p3" and stored["review"]["passes"] == 2 and stored["review"]["summary"] == "last"
     s = design.state()["steps"]["tasks"]
     assert (s["status"], s["session_id"], s["reviewer_session_id"], s["pid"]) == ("idle", "b1", "r1", None)
     assert sorted(p.name for p in (design.dir / "tasks").iterdir()) == ["round-001.json"]
@@ -227,9 +252,9 @@ def test_fix_twice_then_stored_with_the_last_verdict(design):
 
 def test_the_reviewer_is_given_the_comment_and_the_plan_before(design):
     tasks_design(design)
-    design.write_round("tasks", {"p": 0, "review": None})
+    design.write_round("tasks", plan(0) | {"review": None})
     design.save_changes("tasks", {"layout": "flat", "comment": "split T1"})
-    call = two_agents([{"p": 1}], [verdict("good")])
+    call = two_agents([plan(1)], [verdict("good")])
     assert go(design, call, "tasks") == 2
     b, r = call.calls[0]["v"], call.calls[1]["v"]
     assert b["Review"] == r["Review"] == str(design.dir / "tasks" / "review-001.json")
@@ -238,7 +263,7 @@ def test_the_reviewer_is_given_the_comment_and_the_plan_before(design):
 
 def test_a_good_first_verdict_is_one_call_each(design):
     tasks_design(design)
-    call = two_agents([{"p": 1}, {"p": 2}], [verdict("good"), verdict("good")])
+    call = two_agents([plan(1), plan(2)], [verdict("good"), verdict("good")])
     assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "reviewer"]
     assert design.read_round("tasks", 1)["review"] == verdict("good") | {"passes": 0}
     assert go(design, call, "tasks") == 2  # the next run continues both sessions
@@ -251,26 +276,61 @@ def test_a_good_first_verdict_is_one_call_each(design):
                                  # the word must agree with the lists
                                  json.dumps({"verdict": "fix", "summary": "s", "decisions": []}),
                                  json.dumps({"verdict": "good", "summary": "s", "decisions": [], "plan_faults": [{"where": "T1", "fault": "f", "fix": "x"}]}),
-                                 json.dumps({"verdict": "good", "summary": "s", "decisions": [{"decision": "d", "claimed": "full", "found": "part"}]})])
+                                 json.dumps({"verdict": "good", "summary": "s", "decisions": [{"decision": "d", "claimed": "full", "found": "part"}]}),
+                                 # only what is wrong or partial is listed
+                                 json.dumps({"verdict": "good", "summary": "s", "decisions": [{"decision": "d", "claimed": "full", "found": "full"}]}),
+                                 # short by rule: a paragraph is a fault
+                                 json.dumps({"verdict": "good", "summary": "All of it is covered and fine. " * 10}),
+                                 json.dumps({"verdict": "good", "summary": "One. Two. Three."}),
+                                 json.dumps({"verdict": "fix", "summary": "s", "plan_faults": [{"where": "1A task 1", "fault": "f " * 80, "fix": "x"}]}),
+                                 json.dumps({"verdict": "good", "summary": "s", "decisions": [{"decision": "d", "claimed": "part", "found": "part", "note": "n " * 80}]})])
 def test_a_broken_verdict_stores_the_plan_without_review(design, bad):
     tasks_design(design)
-    assert go(design, two_agents([{"p": 1}], [bad, bad]), "tasks") == 1
-    assert design.read_round("tasks", 1) == {"p": 1, "review": None}
+    assert go(design, two_agents([plan(1)], [bad, bad]), "tasks") == 1
+    assert design.read_round("tasks", 1) == plan(1) | {"review": None}
     assert design.state()["steps"]["tasks"]["status"] == "idle"
     assert any("no usable verdict" in l["text"] for l in design.read_log())
 
 
-def test_to_fix_lines_are_at_most_six_then_the_rest_counted(design):
+def test_a_long_verdict_goes_back_to_the_reviewer_with_a_plain_line(design):
     tasks_design(design)
-    fix = verdict("fix", plan_faults=[{"where": f"T{i}", "fault": "f", "fix": "x"} for i in range(8)])
-    go(design, two_agents([{"p": 1}, {"p": 2}], [fix, verdict("good")]), "tasks")
+    long = verdict("fix", summary="x" * 300, plan_faults=[{"where": "1A task 1", "fault": "f", "fix": "y" * 200}], fixed=["z" * 200])
+    call = two_agents([plan(1)], [long, verdict("good")])
+    assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "reviewer", "reviewer"]
+    lim, why = limits.read()["tasks"], call.calls[2]["prompt"].splitlines()[-1]
+    assert f"summary: 300 characters; the summary is short, at most {lim['verdict_summary']}" in why
+    assert f"plan_faults.0.fix: 200 characters; a fix is one short line, at most {lim['verdict_fix']}" in why
+    assert f"fixed.0: 200 characters; a fixed thing is one short line, at most {lim['verdict_fixed']}" in why
+
+
+def test_every_item_that_goes_back_is_one_short_log_line_and_none_is_hidden(design):
+    tasks_design(design)
+    fix = verdict("fix", plan_faults=[{"where": f"1A task {i}", "fault": "f", "fix": "x"} for i in range(8)])
+    go(design, two_agents([plan(1), plan(2)], [fix, verdict("good")]), "tasks")
     fixes = [t for t in texts(design) if t.startswith("To fix")]
-    assert len(fixes) == 7 and fixes[-1] == "To fix: and 2 more"
+    assert len(fixes) == 8 and fixes[-1] == "To fix: 1A task 7: f" and not any("more" in t for t in texts(design))
+    assert "The reviewer found 8 faults" in texts(design)
+
+
+def test_a_decision_whose_claim_holds_is_never_a_line_to_fix():
+    v = verdict("fix", decisions=[
+        {"decision": "a", "claimed": "full", "found": "full", "note": "A long remark of an earlier version."},  # the nonsense line of before
+        {"decision": "b", "claimed": "part", "found": "part", "note": "Honest."},
+        {"decision": "c", "claimed": "full", "found": "part", "note": "n"}, {"decision": "d", "claimed": "part", "found": "none", "note": "n"}],
+        plan_faults=[{"where": "2A task 3", "fault": "Runs before the task it needs.", "fix": "x"}])
+    titles = {"decisions": [{"id": "c", "title": "Where a turn starts"}]}
+    assert rounds._to_fix(v, titles) == [
+        "To fix: Where a turn starts: covered in part, the plan says in full",
+        "To fix: d: covered not at all, the plan says in part",
+        "To fix: 2A task 3: Runs before the task it needs."]
+    assert rounds._found(v) == "The reviewer found 3 faults" and rounds._found(verdict("good")) == "The reviewer found the plan good"
+    lim = limits.read()["tasks"]  # a line is short whatever the reviewer wrote: the limits bound what it can hold
+    assert max(lim["verdict_where"], 60) + lim["verdict_fault"] < 200
 
 
 def test_one_bad_verdict_then_a_good_one_is_a_normal_review(design):
     tasks_design(design)
-    call = two_agents([{"p": 1}], ["not json", verdict("good")])
+    call = two_agents([plan(1)], ["not json", verdict("good")])
     assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "reviewer", "reviewer"]
     last = call.calls[2]["prompt"].splitlines()[-1]  # the class names what is wrong
     assert call.calls[2]["session_id"] == "r1" and last.startswith("Your verdict file could not be used (the file: Invalid JSON")
@@ -282,40 +342,73 @@ def test_one_bad_verdict_then_a_good_one_is_a_normal_review(design):
 def test_the_verdict_class_names_the_field_that_is_wrong(design):
     tasks_design(design)
     bad = verdict("fix", decisions=[{"decision": "d1", "claimed": "all", "found": "part"}])
-    call = two_agents([{"p": 1}], [bad, verdict("good")])
+    call = two_agents([plan(1)], [bad, verdict("good")])
     assert go(design, call, "tasks") == 1
     assert "decisions.0.claimed" in call.calls[2]["prompt"].splitlines()[-1]
 
 
 def test_a_field_the_reviewer_adds_on_its_own_is_dropped_not_a_fault(design):
     tasks_design(design)
-    extra = verdict("good", confidence="high", decisions=[{"decision": "d1", "claimed": "full", "found": "full", "seen_in": "T1"}])
-    call = two_agents([{"p": 1}], [extra])
+    extra = verdict("good", confidence="high", decisions=[{"decision": "d1", "claimed": "part", "found": "part", "seen_in": "T1"}])
+    call = two_agents([plan(1)], [extra])
     assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "reviewer"]
-    assert design.read_round("tasks", 1)["review"] == verdict("good", decisions=[{"decision": "d1", "claimed": "full", "found": "full", "note": ""}]) | {"passes": 0}
+    assert design.read_round("tasks", 1)["review"] == verdict("good", decisions=[{"decision": "d1", "claimed": "part", "found": "part", "note": ""}]) | {"passes": 0}
 
 
 def test_two_bad_verdicts_store_the_plan_without_review(design):
     tasks_design(design)
-    call = two_agents([{"p": 1}], [None, "[1]"])
+    call = two_agents([plan(1)], [None, "[1]"])
     assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "reviewer", "reviewer"]
     assert "the file is missing" in call.calls[2]["prompt"]
-    assert design.read_round("tasks", 1) == {"p": 1, "review": None}
+    assert design.read_round("tasks", 1) == plan(1) | {"review": None}
     assert texts(design)[-2:] == ["The reviewer left no usable verdict: the plan is shown without a review", "Task breakdown round 1 arrived"]
 
 
-def test_a_fix_that_cannot_be_read_keeps_the_plan_the_reviewer_read(design):
+def test_a_fix_that_fails_its_checks_goes_back_once_then_the_plan_the_reviewer_read_is_kept(design):
     tasks_design(design)
     fix = verdict("fix", plan_faults=[{"where": "T1", "fault": "f", "fix": "x"}])
-    assert go(design, two_agents([{"p": 1}, [1]], [fix]), "tasks") == 1
-    assert design.read_round("tasks", 1) == {"p": 1, "review": fix | {"passes": 1}}
+    call = two_agents([plan(1), [1], {"mode": "waves"}], [fix])
+    assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "reviewer", "builder", "builder"]
+    assert "Verdict: " in call.calls[3]["prompt"] and "- the hand-in file must be a JSON object" in call.calls[3]["prompt"]
+    assert design.read_round("tasks", 1) == plan(1) | {"review": fix | {"passes": 1}}
     assert design.state()["steps"]["tasks"]["status"] == "idle" and not (design.dir / "tasks" / "incoming.json").exists()
-    assert any("could not be read" in l["text"] for l in design.read_log())
+    assert texts(design)[-4:-1] == ["The fixes went back to the builder (1 of 2)", "The fixed plan failed its checks and went back to the builder",
+                                    "The fixed plan still fails its checks: the plan is shown as the reviewer last read it"]
+    # a fix that passes on its second try is the plan that goes on to the reviewer
+    d2 = Design.create(design.dir.parents[1], "e", "E", "idea")
+    d2.update_state(mode="basic", step="tasks")
+    call = two_agents([plan(1), [1], plan(2)], [fix, verdict("good")])
+    assert run_round(d2.dir.parents[1], "e", "tasks", plugin=TEST_PLUGIN, call=call) == 1
+    assert d2.read_round("tasks", 1)["plan"]["project"] == "p2" and d2.read_round("tasks", 1)["review"]["verdict"] == "good"
+
+
+@pytest.mark.parametrize("breaks_at", ["the reviewer's verdict", "the builder's fix"])
+def test_a_limits_file_that_breaks_in_the_middle_of_the_two_agents_fails_the_round_at_once(design, tmp_path, monkeypatch, breaks_at):
+    """It is nobody's to fix: not sent back to the reviewer, not sent back to the builder, and never read as "no limit"."""
+    tasks_design(design)
+    path = tmp_path / "limits.json"
+    path.write_text(limits.FILE.read_text())
+    monkeypatch.setattr(limits, "FILE", path)
+    fix = verdict("fix", plan_faults=[{"where": "1A task 1", "fault": "f", "fix": "x"}])
+    inner = two_agents([plan(1), plan(2), plan(3)], [fix, fix, fix])
+
+    def call(*a, **kw):
+        result = inner(*a, **kw)
+        who = [c["who"] for c in inner.calls]
+        if who == (["builder", "reviewer"] if breaks_at == "the reviewer's verdict" else ["builder", "reviewer", "builder"]):
+            path.write_text("not json")  # edited badly while the agent worked
+        return result
+
+    assert go(design, call, "tasks") == 1
+    assert [c["who"] for c in inner.calls] == (["builder", "reviewer"] if breaks_at == "the reviewer's verdict" else ["builder", "reviewer", "builder"])
+    faults = design.read_faults("tasks", 1)
+    assert len(faults) == 1 and faults[0].startswith(f"the limits file {path} cannot be read: it is not JSON")
+    assert design.state()["steps"]["tasks"]["status"] == "failed" and texts(design)[-1] == "Task breakdown round 1 is shown as failed"
 
 
 def test_stop_during_the_reviewer_leaves_the_step_stopped(design):
     tasks_design(design)
-    call = two_agents([{"p": 1}], [None], on_review=lambda: rounds._set(design, "tasks", stop_requested=True))
+    call = two_agents([plan(1)], [None], on_review=lambda: rounds._set(design, "tasks", stop_requested=True))
     assert go(design, call, "tasks") is None
     s = design.state()["steps"]["tasks"]
     assert (s["status"], s["pid"]) == ("stopped", None) and design.rounds("tasks") == []
@@ -324,7 +417,7 @@ def test_stop_during_the_reviewer_leaves_the_step_stopped(design):
 def test_the_live_line_names_the_agent(design):
     tasks_design(design)
     lines = []
-    go(design, two_agents([{"p": 1}], [verdict("good")]), "tasks", on_line=lines.append)
+    go(design, two_agents([plan(1)], [verdict("good")]), "tasks", on_line=lines.append)
     assert lines == ["Builder: working", "Reviewer: working"]
 
 
@@ -339,15 +432,15 @@ def test_reopen_resets_the_reviewer_session_with_the_builders(design):
 def test_recovery_of_the_tasks_step_serves_a_stored_plan_else_starts_from_the_builder(design):
     p = design.dir.parents[1]
     tasks_design(design)
-    design.write_round("tasks", {"p": 1, "review": None})
-    (design.dir / "tasks" / "incoming.json").write_text(json.dumps({"p": 1}))  # stored, then the server died
+    design.write_round("tasks", plan(1) | {"review": None})
+    (design.dir / "tasks" / "incoming.json").write_text(json.dumps(plan(1)))  # stored, then the server died
     rounds._set(design, "tasks", status="running", pid=999999)
     assert rounds.recover(p) == {"d/tasks": "served"} and design.state()["steps"]["tasks"]["status"] == "idle"
     assert design.rounds("tasks") == [1]
     # a plan that was never reviewed is not served: the builder runs again, then the reviewer
-    (design.dir / "tasks" / "incoming.json").write_text(json.dumps({"p": 2}))
+    (design.dir / "tasks" / "incoming.json").write_text(json.dumps(plan(2)))
     rounds._set(design, "tasks", status="running", pid=999999)
-    call = two_agents([{"p": 2}], [verdict("good")])
+    call = two_agents([plan(2)], [verdict("good")])
     assert rounds.recover(p, plugin=TEST_PLUGIN, call=call) == {"d/tasks": "reran"}
     assert [c["who"] for c in call.calls] == ["builder", "reviewer"] and design.rounds("tasks") == [1, 2]
 
@@ -377,16 +470,17 @@ def test_the_log_of_a_round_a_failed_round_a_stop_an_accept_and_a_reopen(design)
 def test_the_log_of_the_tasks_step_and_of_a_restart(design):
     p = design.dir.parents[1]
     tasks_design(design)
-    fix = verdict("fix", summary="Two are off.", decisions=[{"decision": "a", "claimed": "full", "found": "part", "note": "n"}, {"decision": "b", "claimed": "full", "found": "full", "note": ""}],
-                  plan_faults=[{"where": "T1", "fault": "f", "fix": "x"}])
-    go(design, two_agents([{"p": 1}, {"p": 2}], [fix, verdict("good")]), "tasks")
+    fix = verdict("fix", summary="Two are off.", decisions=[{"decision": "a", "claimed": "full", "found": "part", "note": "n"}, {"decision": "b", "claimed": "part", "found": "part", "note": ""}],
+                  plan_faults=[{"where": "1A task 1", "fault": "f", "fix": "x"}])
+    go(design, two_agents([plan(1), plan(2, mode="flat")], [fix, verdict("good")]), "tasks")
     assert texts(design) == [
-        "Task breakdown round 1 started", "The builder started", "The reviewer started",
-        "The reviewer asks for fixes: 1 decision, 1 plan fault. Two are off.",
-        "The fixes went back to the builder (1 of 2)", "To fix: a: the plan says full, the reviewer found part. n", "To fix: T1: f",
-        "The builder is fixing the plan (1 of 2)", "The builder handed in the fixed plan",
-        "The reviewer started again (pass 2)", "The reviewer finds the plan good. s",
+        "Task breakdown round 1 started", "The builder started", "The builder handed in the plan: 1 wave, 1 part, 1 task",
+        "The reviewer started", "The reviewer found 2 faults",
+        "To fix: a: covered in part, the plan says in full", "To fix: 1A task 1: f",
+        "The fixes went back to the builder (1 of 2)", "The builder handed in the fixed plan: 1 task in one list",
+        "The reviewer started again (pass 2)", "The reviewer found the plan good",
         "Task breakdown round 1 arrived"]
+    assert max(map(len, texts(design))) < 80  # one event a line, each short: no summary, no paragraph
     rounds._set(design, "zones", status="running", pid=999999, stop_requested=True)
     design.update_state(step="zones")
     rounds.recover(p)
@@ -743,7 +837,7 @@ def test_the_stream_file_holds_the_running_round_and_starts_over_with_the_next(d
 
 def test_every_line_of_the_stream_names_the_agent_in_the_task_breakdown(design):
     tasks_design(design)
-    go(design, talking(two_agents([{"p": 1}], [verdict("good")]), "> Read: a.py", "  | 1"), "tasks")
+    go(design, talking(two_agents([plan(1)], [verdict("good")]), "> Read: a.py", "  | 1"), "tasks")
     assert design.read_stream()["lines"][1:] == ["Builder: > Read: a.py", "Builder:   | 1", "Reviewer: > Read: a.py", "Reviewer:   | 1"]
 
 

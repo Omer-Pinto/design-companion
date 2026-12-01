@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<!--
+  The task breakdown of a design, as the wave system shows a plan. One file, no server: the plan's JSON is inside the page.
+
+  The styles and the three drawing functions (the plan, the progress, the ledger) are copied from the owner's wave system,
+  ~/.claude/skills/devflow-visual-planning/app-template/ (task_breakdown.html, progress.html, progress_report.html), so that
+  a plan looks here exactly as it looks there. What changed in the copy: the data is read from this page and not fetched,
+  each page's styles are held to its own view (.tb, .pg, .rp), and a flat list is drawn as one table. The coverage view
+  (.cv) is this application's own, in the same look. When the wave system's pages change, copy them again.
+-->
+<style>
+  :root{
+    --bg:#1a1a19; --surface:#232322; --surface2:#2b2b29; --ink:#e8e6e1; --ink2:#b5b2aa; --muted:#807d75;
+    --line:#3a3a37; --accent:#e8a33d; --good:#0ca30c; --pv:#9ecbff; --active:#5aa2e8; --blocked:#d03b3b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,"Segoe UI",Roboto,sans-serif;padding:68px 40px 80px}
+  .doc{max-width:1180px;margin:0 auto}
+  .view{display:none} .view.on{display:block}
+  code{background:var(--surface2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font:12.5px/1.4 "SF Mono",Menlo,monospace;color:#d8d5ce}
+  .meta{color:var(--ink2);font-size:13px}
+  .empty{color:var(--muted);padding:60px;text-align:center}
+
+  /* the bar on top: the wave system's shell bar, with the views in place of the session's state */
+  #views{position:fixed;top:0;left:0;right:0;z-index:9;display:flex;gap:6px;align-items:center;padding:7px 24px;font:12.5px/1.4 -apple-system,"Segoe UI",Roboto,sans-serif;border-bottom:1px solid var(--line);background:var(--surface)}
+  #views a{color:var(--ink2);text-decoration:none;padding:4px 12px;border-radius:6px}
+  #views a.on{background:var(--surface2);color:var(--ink);font-weight:600}
+  #views .sum{margin-left:auto;color:var(--muted)}
+  .oldnote{background:#3a2d12;border:1px solid var(--accent);border-radius:8px;padding:10px 16px;font-size:13px;color:#f0d9a8;margin:0 0 18px}
+
+  /* ---- task_breakdown.html ---- */
+  .tb h1{font-size:24px;margin:0 0 4px}
+  .tb h2{font-size:19px;margin:40px 0 8px;border-top:1px solid var(--line);padding-top:28px}
+  .tb h3{font-size:16px;margin:26px 0 6px}
+  .tb .meta{margin-bottom:20px}
+  .principle{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-bottom:10px;color:var(--ink2)}
+  .principle b{color:var(--accent)}
+  .waveblock{background:var(--surface);border-left:3px solid var(--accent);border-radius:0 8px 8px 0;padding:12px 18px;margin:10px 0 22px;font-size:14px}
+  .waveblock p{margin:4px 0}
+  .waveblock .k{color:var(--accent);font-weight:600}
+  .legend{background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:8px 14px;margin:8px 0 14px;font-size:13px;color:var(--ink2)}
+  .legend b{color:var(--ink)}
+  .scopeline{color:var(--ink2);font-size:13px;margin:2px 0 10px}
+  .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px}
+  th{background:var(--surface2);text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  td.num{color:var(--muted);width:26px}
+  td.pv{color:var(--pv);width:30%;font-size:14px}
+  td.pv .ref{color:var(--muted);font-style:italic}
+  td.task{width:17%}
+  td.target{width:33%;color:var(--ink2)}
+  td.notes{width:14%;color:var(--muted);font-size:12.5px}
+  .testtag{display:inline-block;background:#12330f;color:#7fe07f;border:1px solid #2d5f2a;border-radius:5px;font-size:11px;padding:1px 7px;margin-right:6px}
+  .after{background:var(--surface);border:1px dashed var(--line);border-radius:8px;padding:10px 16px;margin:16px 0;font-size:13.5px;color:var(--ink2)}
+  .after b{color:var(--ink)}
+  tr.flash td{background:#3a2d12;transition:background .3s}
+
+  /* ---- progress.html (and the coverage view, which borrows its tiles, chips and headings) ---- */
+  .pg h1,.cv h1,.rp h1{font-size:22px;margin:0 0 2px}
+  .pg .meta,.cv .meta,.rp .meta{margin-bottom:22px}
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:26px}
+  .tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 18px}
+  .tile .v{font-size:26px;font-weight:700}
+  .tile .l{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-top:2px}
+  .tile .sub{font-size:12.5px;color:var(--ink2);margin-top:4px}
+  .barwrap{background:var(--surface2);border-radius:6px;height:10px;overflow:hidden;margin-top:10px}
+  .bar{height:100%;background:var(--good);border-radius:6px}
+  .pg h2,.cv h2,.rp h2{font-size:16px;margin:30px 0 10px;color:var(--ink2);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+  .graphcard{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;overflow-x:auto}
+  .chain{display:flex;align-items:stretch;gap:0}
+  .node{min-width:150px;border-radius:8px;padding:10px 12px;font-size:12.5px;line-height:1.45;border:1.5px solid var(--line);background:var(--surface2);color:var(--ink2)}
+  .node b{display:block;font-size:13px}
+  .node.done{background:#12330f;border-color:#0ca30c;color:#d7f5d7}
+  .node.active{background:#122a40;border-color:#5aa2e8;color:#dbeafd;border-width:2.5px}
+  .node.blocked{background:#33150f;border-color:#d03b3b;color:#f0a08a}
+  .arrow{align-self:center;color:var(--muted);padding:0 8px;font-size:16px}
+  .legendrow{display:flex;gap:18px;font-size:12.5px;color:var(--ink2);margin-top:12px}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .waves{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+  .wrow{display:grid;grid-template-columns:110px 1fr 300px 130px;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+  .wrow.active-row{border-color:var(--active)}
+  .wrow.flat{grid-template-columns:110px 34px 1fr}
+  .chip{font-size:12px;font-weight:600;border-radius:6px;padding:3px 9px;display:inline-block;white-space:nowrap}
+  .c-done{background:#12330f;color:#7fe07f}
+  .c-active{background:#122a40;color:#8ec4f5}
+  .c-pending{background:var(--surface2);color:var(--muted)}
+  .c-blocked{background:#33150f;color:#f0a08a}
+  .c-part{background:#3a2d12;color:#f0d9a8}
+  .wname{font-weight:600}
+  .wgives{font-size:13px;color:var(--ink2)}
+  .parts{display:flex;gap:6px;flex-wrap:wrap}
+  .part{font:12px/1 "SF Mono",Menlo,monospace;border:1px solid var(--line);border-radius:5px;padding:4px 7px;color:var(--ink2)}
+  .part.p-done{border-color:#2d5f2a;color:#7fe07f}
+  .part.p-active{border-color:#2d5a8a;color:#8ec4f5}
+  .tasks{font-size:12.5px;color:var(--ink2);text-align:right}
+  .mini{background:var(--surface2);border-radius:4px;height:6px;overflow:hidden;margin-top:5px}
+  .mini i{display:block;height:100%;background:var(--good)}
+  .heavy{color:var(--accent);font-size:11px;margin-left:6px}
+
+  /* ---- progress_report.html ---- */
+  .rp .row{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:8px;font-size:13.5px;display:flex;gap:12px;align-items:baseline}
+  .rp .row .txt{color:var(--ink2);flex:1}
+  .rp .row .ts{color:var(--muted);font-size:11.5px;white-space:nowrap}
+  .kind{font-size:11px;font-weight:600;border-radius:5px;padding:2px 8px;white-space:nowrap}
+  .k-gate-catch{background:#33150f;color:#f0a08a}
+  .k-deferral{background:#3a2d12;color:#f0d9a8}
+  .k-ruling{background:#122a40;color:#8ec4f5}
+  .k-test-recon{background:#12330f;color:#7fe07f}
+  .k-note{background:var(--surface2);color:var(--muted)}
+
+  /* ---- the coverage view: this application's own ---- */
+  .cv td.dec{width:30%} .cv td.dec small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+  .cv td.ext{width:120px}
+  .cv td.tk{width:26%}
+  .cv td.why{color:var(--ink2)}
+  .cv .part{cursor:pointer;display:inline-block;margin:0 4px 4px 0;line-height:1.3}
+  .cv .part:hover{border-color:var(--accent);color:var(--ink)}
+  .cv .part.full{border-color:#2d5f2a;color:#7fe07f}
+  .cv .rev{display:block;color:#f0d9a8;font-size:12.5px;margin-top:4px}
+  .cv .open{color:var(--accent);font-size:11px;margin-left:6px}
+</style>
+</head>
+<body>
+<script type="application/json" id="plan-json">{{data}}</script>
+<nav id="views">
+  <a href="#plan" data-view="plan">Task breakdown</a>
+  <a href="#progress" data-view="progress">Progress</a>
+  <a href="#coverage" data-view="coverage">Coverage of the map</a>
+  <a href="#report" data-view="report">Report</a>
+  <span class="sum" id="sum"></span>
+</nav>
+<div class="doc">
+  <div id="oldnote" class="oldnote" hidden></div>
+  <div class="view tb" id="v-plan"></div>
+  <div class="view pg" id="v-progress"></div>
+  <div class="view cv" id="v-coverage"></div>
+  <div class="view rp" id="v-report"></div>
+</div>
+<script>
+const esc=t=>String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const DATA=JSON.parse(document.getElementById('plan-json').textContent);
+const plan=DATA.plan||{waves:[]}, st=DATA.status||{waves:[]}, FLAT=DATA.mode==='flat';
+const MARK={done:'✓',active:'▶',pending:'○',blocked:'⛔',review:'◐'};
+const tid=(w,p,n)=>`t-${w}-${p}-${n}`.replace(/[^\w-]/g,'_');
+const taskRow=(w,p,t)=>{
+  const pv=(t.pvRef?`<span class="ref">${esc(t.pvRef)}</span> `:'')+esc(t.pv||'');
+  return `<tr id="${tid(w.id,p.id,t.n)}"><td class="num">${esc(t.n)}</td><td class="pv">${pv}</td>`+
+    `<td class="task">${t.test?'<span class="testtag">TEST</span>':''}${esc(t.task)}</td>`+
+    `<td class="target">${esc(t.target)}</td><td class="notes">${esc(t.notes||'—')}</td></tr>`;
+};
+const TABLE_HEAD=`<div class="tablewrap"><table><tr><th>#</th><th>Product improvement view</th><th>File / Task</th><th>Target</th><th>Notes</th></tr>`;
+
+// ---- task_breakdown.html's render(), the plan read from this page ----
+function renderPlan(){
+  const h=[];
+  h.push(`<h1>${esc(plan.project)} — Task Breakdown</h1>`);
+  h.push(`<div class="meta">Created ${esc(plan.created)} · branch <code>${esc(plan.branch||'—')}</code> · inputs: ${esc(plan.inputs||'the design map')}</div>`);
+  if(plan.guidingPrinciple) h.push(`<div class="principle"><b>Guiding principle:</b> ${esc(plan.guidingPrinciple)}</div>`);
+  if(FLAT){ // one table of all the tasks: no waves, no parts, no agent in charge
+    const all=(plan.waves||[]).flatMap(w=>(w.parts||[]).flatMap(p=>(p.tasks||[]).map(t=>[w,p,t])));
+    const legend=(plan.waves||[]).flatMap(w=>(w.parts||[]).flatMap(p=>p.adrLegend||[]));
+    h.push(`<h2>All tasks, in order (${all.length} tasks)</h2>`);
+    if(legend.length) h.push(`<div class="legend">${legend.map(a=>`<b>${esc(a.ref)}</b> — ${esc(a.line)}`).join(' · ')}</div>`);
+    h.push(TABLE_HEAD+all.map(x=>taskRow(...x)).join('')+`</table></div>`);
+    const after=(plan.waves||[]).map(w=>w.afterWave).filter(Boolean).join(' ');
+    if(after) h.push(`<div class="after"><b>After the last task</b> — ${esc(after)}</div>`);
+  }
+  else for(const w of plan.waves||[]){
+    const tasks=(w.parts||[]).reduce((n,p)=>n+(p.tasks||[]).length,0);
+    h.push(`<h2>Wave ${esc(w.id)} — ${esc(w.name)} (${(w.parts||[]).length} part${(w.parts||[]).length===1?'':'s'}, ${tasks} tasks)${w.heaviest?' <span style="color:var(--accent);font-size:13px">⚑ heaviest</span>':''}</h2>`);
+    h.push(`<div class="waveblock">`);
+    if(w.decides) h.push(`<p><span class="k">This wave decides:</span> ${esc(w.decides)}</p>`);
+    if(w.leavesOpen) h.push(`<p><span class="k">Deliberately leaves open:</span> ${esc(w.leavesOpen)}</p>`);
+    if((w.parts||[]).length) h.push(`<p><span class="k">Parts:</span> ${(w.parts||[]).map(p=>`<b>${esc(p.id)}</b> — ${esc(p.name)}`).join(' · ')}</p>`);
+    h.push(`</div>`);
+    for(const p of w.parts||[]){
+      h.push(`<h3>Part ${esc(p.id)}: ${esc(p.name)}</h3>`);
+      h.push(`<div class="scopeline"><b>Type:</b> <code>${esc(p.type)}</code> · <b>Scope:</b> ${esc(p.scope)}</div>`);
+      if((p.adrLegend||[]).length)
+        h.push(`<div class="legend">${p.adrLegend.map(a=>`<b>${esc(a.ref)}</b> — ${esc(a.line)}`).join(' · ')}</div>`);
+      h.push(TABLE_HEAD+(p.tasks||[]).map(t=>taskRow(w,p,t)).join('')+`</table></div>`);
+    }
+    if(w.afterWave) h.push(`<div class="after"><b>After Wave ${esc(w.id)}</b> — ${esc(w.afterWave)}</div>`);
+  }
+  document.getElementById('v-plan').innerHTML=h.join('\n');
+}
+
+// ---- progress.html's render(), plan and status read from this page ----
+function renderProgress(){
+  const sw=Object.fromEntries((st.waves||[]).map(w=>[String(w.id),w]));
+  const waveTotals={};
+  for(const w of plan.waves||[]){ waveTotals[w.id]=0; for(const p of w.parts||[]) waveTotals[w.id]+=(p.tasks||[]).length; }
+  const total=Object.values(waveTotals).reduce((a,b)=>a+b,0);
+  const doneCount=(st.waves||[]).reduce((n,w)=>n+(w.parts||[]).reduce((m,p)=>m+(p.done||0),0),0);
+  const pct=total?Math.round(doneCount/total*100):0;
+  const wavesDone=(st.waves||[]).filter(w=>w.status==='done').length;
+  const activeW=(st.waves||[]).find(w=>w.status==='active');
+  const blocked=(st.waves||[]).filter(w=>w.status==='blocked').length;
+  const activePlanW=activeW&&(plan.waves||[]).find(w=>String(w.id)===String(activeW.id));
+  const chipOf=s=>s==='done'?'<span class="chip c-done">✓ done</span>':s==='active'?'<span class="chip c-active">▶ running</span>':s==='blocked'?'<span class="chip c-blocked">⛔ blocked</span>':s==='review'?'<span class="chip c-part">◐ to review</span>':'<span class="chip c-pending">○ pending</span>';
+
+  const h=[];
+  h.push(`<h1>${esc(plan.project)} — Progress</h1>`);
+  h.push(`<div class="meta">Last updated ${esc(st.updatedAt||'—')}${st.updatedBy?' by '+esc(st.updatedBy):''} · branch <code>${esc(plan.branch||'—')}</code></div>`);
+  if(FLAT){ // the same tiles, counted in tasks; then every task with its state
+    const rows=(plan.waves||[]).flatMap(w=>(w.parts||[]).flatMap(p=>{
+      const sp=((sw[String(w.id)]||{}).parts||[]).find(x=>x.id===p.id)||{};
+      const ts=Object.fromEntries((sp.tasks||[]).map(t=>[t.n,t.status]));
+      return (p.tasks||[]).map(t=>[t,ts[t.n]||'pending']);
+    }));
+    const now=rows.find(r=>r[1]==='active'), stuck=rows.filter(r=>r[1]==='blocked').length;
+    h.push(`<div class="tiles">
+      <div class="tile"><div class="v">${pct}%</div><div class="l">Overall</div><div class="barwrap"><div class="bar" style="width:${pct}%"></div></div><div class="sub">${doneCount} / ${total} tasks done</div></div>
+      <div class="tile"><div class="v">${doneCount} / ${total}</div><div class="l">Tasks done</div><div class="sub">${doneCount?'':'none yet'}</div></div>
+      <div class="tile"><div class="v">${now?'Task '+esc(now[0].n):'—'}</div><div class="l">Now running</div><div class="sub">${esc(now?now[0].task:'nothing running')}</div></div>
+      <div class="tile"><div class="v">${stuck}</div><div class="l">Blocked</div><div class="sub">${stuck?'see the rows':'nothing blocked'}</div></div>
+    </div>`);
+    h.push('<h2>Per task</h2><div class="waves">');
+    for(const [t,s] of rows) h.push(`<div class="wrow flat ${s==='active'?'active-row':''}">${chipOf(s)}<div class="wgives">${esc(t.n)}</div><div><div class="wname">${t.test?'<span class="testtag">TEST</span>':''}${esc(t.task)}</div><div class="wgives">${esc(t.pv||'')}</div></div></div>`);
+    h.push('</div>');
+    document.getElementById('v-progress').innerHTML=h.join('\n');
+    return;
+  }
+  h.push(`<div class="tiles">
+    <div class="tile"><div class="v">${pct}%</div><div class="l">Overall</div><div class="barwrap"><div class="bar" style="width:${pct}%"></div></div><div class="sub">${doneCount} / ${total} tasks done</div></div>
+    <div class="tile"><div class="v">${wavesDone} / ${(plan.waves||[]).length}</div><div class="l">Waves done</div><div class="sub">${(st.waves||[]).filter(w=>w.status==='done').map(w=>w.id).join(', ')||'none yet'}</div></div>
+    <div class="tile"><div class="v">${activeW?'Wave '+esc(activeW.id):'—'}</div><div class="l">Now running</div><div class="sub">${esc(activePlanW?activePlanW.gives||activePlanW.name:'nothing running')}</div></div>
+    <div class="tile"><div class="v">${blocked}</div><div class="l">Blocked</div><div class="sub">${blocked?'see wave rows':'nothing blocked'}</div></div>
+  </div>`);
+
+  h.push('<h2>The story — waves at a glance</h2><div class="graphcard"><div class="chain">');
+  (plan.waves||[]).forEach((w,i)=>{
+    const s=(sw[String(w.id)]||{}).status||'pending';
+    if(i) h.push('<span class="arrow">→</span>');
+    h.push(`<div class="node ${s}">${MARK[s]||'○'} <b>Wave ${esc(w.id)} — ${esc(w.name)}</b>${(w.parts||[]).length} part${(w.parts||[]).length===1?'':'s'} · ${waveTotals[w.id]} tasks${w.heaviest?' ⚑':''}<br><i>${esc(w.gives||'')}</i></div>`);
+  });
+  h.push('</div><div class="legendrow"><span><span class="dot" style="background:#0ca30c"></span>✓ done</span><span><span class="dot" style="background:#5aa2e8"></span>▶ in progress</span><span><span class="dot" style="background:#3a3a37"></span>○ pending</span><span><span class="dot" style="background:#d03b3b"></span>⛔ blocked</span><span style="color:var(--accent)">⚑ heaviest wave</span></div></div>');
+
+  h.push('<h2>Per wave</h2><div class="waves">');
+  for(const w of plan.waves||[]){
+    const s=sw[String(w.id)]||{status:'pending',parts:[]};
+    const sp=Object.fromEntries((s.parts||[]).map(p=>[p.id,p]));
+    const done=(s.parts||[]).reduce((n,p)=>n+(p.done||0),0);
+    const tot=waveTotals[w.id];
+    const parts=(w.parts||[]).map(p=>{
+      const ps=sp[p.id]||{};
+      const cls=ps.status==='done'?'p-done':ps.status==='active'?'p-active':'';
+      const suffix=ps.status==='done'?' ✓':ps.status==='active'?` ▶ ${ps.done||0}/${(p.tasks||[]).length}`:'';
+      return `<span class="part ${cls}">${esc(p.id)}${suffix}</span>`;
+    }).join('');
+    h.push(`<div class="wrow ${s.status==='active'?'active-row':''}">${chipOf(s.status)}<div><div class="wname">Wave ${esc(w.id)} — ${esc(w.name)}${w.heaviest?'<span class="heavy">⚑ heaviest</span>':''}</div><div class="wgives">${esc(w.gives||'')}</div></div><div class="parts">${parts}</div><div class="tasks">${done} / ${tot}<div class="mini"><i style="width:${tot?Math.round(done/tot*100):0}%"></i></div></div></div>`);
+  }
+  h.push('</div>');
+  document.getElementById('v-progress').innerHTML=h.join('\n');
+}
+
+// ---- progress_report.html's render(), the ledger read from this page ----
+function renderReport(){
+  const rows=(DATA.ledger||[]).filter(Boolean), el=document.getElementById('v-report');
+  if(!rows.length){ el.innerHTML='<div class="empty">Ledger is empty — nothing recorded yet.</div>'; return; }
+  const h=[`<h1>Progress report — the execution ledger</h1>`,
+    `<div class="meta">${rows.length} entries · at plan time: where each flow that crosses parts is tested. During execution: what the gates caught, deferrals, rulings, reconciliations.</div>`];
+  const byWave={};
+  rows.forEach(r=>{ (byWave[r.wave??'—']=byWave[r.wave??'—']||[]).push(r); });
+  const waveOrder=(a,b)=>a==='—'?-1:b==='—'?1:parseFloat(a)-parseFloat(b); // numeric: 3.5 sits between 3 and 4, not after 5
+  for(const w of Object.keys(byWave).sort(waveOrder)){
+    h.push(`<h2>${w==='—'?'Plan-time':'Wave '+esc(w)}</h2>`);
+    for(const r of byWave[w]){
+      h.push(`<div class="row"><span class="kind k-${esc(r.kind||'note')}">${esc(r.kind||'note')}</span>`+
+        `<span class="txt">${r.part?'<b>'+esc(r.part)+'</b> · ':''}${esc(r.text)}</span>`+
+        `<span class="ts">${esc((r.ts||'').slice(0,16).replace('T',' '))}</span></div>`);
+    }
+  }
+  el.innerHTML=h.join('\n');
+}
+
+// ---- the coverage of the map: every decision, the tasks that build it, and how far ----
+function renderCoverage(){
+  const cov=Object.fromEntries((DATA.coverage||[]).map(c=>[c.decision,c]));
+  const rev=Object.fromEntries((((DATA.review||{}).decisions)||[]).map(x=>[x.decision,x]));
+  const ds=(DATA.decisions||[]).filter(d=>d.status!=='rejected');
+  const ext=d=>(cov[d.id]||{}).extent||'none';
+  const n=k=>ds.filter(d=>ext(d)===k).length;
+  const WORD={full:'in full',part:'in part',none:'not covered'};
+  const chip={full:'<span class="chip c-done">✓ in full</span>',part:'<span class="chip c-part">◐ in part</span>',none:'<span class="chip c-blocked">○ not covered</span>'};
+  const h=[`<h1>${esc(plan.project)} — Coverage of the map</h1>`,
+    `<div class="meta">Every decision of the accepted map, and the tasks that build it. The builder says how far each is covered; where the reviewer found otherwise, the row says so.</div>`,
+    `<div class="tiles">
+      <div class="tile"><div class="v">${ds.length}</div><div class="l">Decisions</div><div class="sub">of the accepted map</div></div>
+      <div class="tile"><div class="v">${n('full')}</div><div class="l">Covered in full</div><div class="barwrap"><div class="bar" style="width:${ds.length?Math.round(n('full')/ds.length*100):0}%"></div></div></div>
+      <div class="tile"><div class="v">${n('part')}</div><div class="l">Covered in part</div><div class="sub">${n('part')?'the rows say what is missing':'none'}</div></div>
+      <div class="tile"><div class="v">${n('none')}</div><div class="l">Not covered</div><div class="sub">${n('none')?'the rows say why':'none'}</div></div>
+    </div>`];
+  const zones=[...new Set(ds.map(d=>d.zone))];
+  for(const z of zones){
+    const mine=ds.filter(d=>d.zone===z);
+    h.push(`<h2>${esc(mine[0].zoneTitle||z)}</h2><div class="tablewrap"><table><tr><th>Decision</th><th>Covered</th><th>Tasks</th><th>What is missing</th></tr>`);
+    for(const d of mine){
+      const c=cov[d.id]||{tasks:[],why:'The plan does not list this decision.'}, r=rev[d.id];
+      const tasks=(c.tasks||[]).map(t=>`<a class="part ${t.extent==='full'?'full':''}" data-go="${tid(t.wave,t.part,t.n)}" title="${t.extent==='full'?'builds it in full':'builds a part of it'}">${FLAT?'task '+esc(t.n):esc(t.part)+' · '+esc(t.n)}${t.extent==='full'?' ✓':' ◐'}</a>`).join('');
+      const said=r&&r.found!==ext(d)?`<span class="rev">The reviewer found: ${WORD[r.found]||esc(r.found)}${r.note?'. '+esc(r.note):''}</span>`:(r&&r.note?`<span class="rev">Reviewer: ${esc(r.note)}</span>`:'');
+      h.push(`<tr data-decision="${esc(d.id)}" data-extent="${ext(d)}"><td class="dec">${esc(d.title)}${d.status!=='approved'?`<span class="open">${esc(String(d.status).replace(/_/g,' '))}</span>`:''}<small><code>${esc(d.id)}</code></small></td>`+
+        `<td class="ext">${chip[ext(d)]}</td><td class="tk">${tasks||'<span class="meta">—</span>'}</td><td class="why">${esc(c.why||'')}${said}</td></tr>`);
+    }
+    h.push('</table></div>');
+  }
+  document.getElementById('v-coverage').innerHTML=h.join('\n');
+  document.getElementById('sum').textContent=`${ds.length} decisions: ${n('full')} in full, ${n('part')} in part, ${n('none')} not covered`;
+}
+
+function show(name){
+  const view=['plan','progress','coverage','report'].includes(name)?name:'plan';
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+view));
+  document.querySelectorAll('#views a').forEach(a=>a.classList.toggle('on',a.dataset.view===view));
+}
+document.addEventListener('click',e=>{ // a task named in the coverage: go to its row in the plan
+  const tab=e.target.closest('#views a'); if(tab) show(tab.dataset.view); // at once; the address follows by itself
+  const go=e.target.closest('[data-go]'); if(!go) return;
+  location.hash='#plan'; show('plan');
+  const row=document.getElementById(go.dataset.go); if(!row) return;
+  row.scrollIntoView({block:'center'}); row.classList.add('flash'); setTimeout(()=>row.classList.remove('flash'),1600);
+});
+window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
+if(DATA.note){ const o=document.getElementById('oldnote'); o.hidden=false; o.textContent=DATA.note; }
+renderPlan(); renderProgress(); renderReport(); renderCoverage(); show(location.hash.slice(1));
+</script>
+</body>
+</html>

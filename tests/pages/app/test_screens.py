@@ -2,9 +2,12 @@
 import json
 import re
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import quote
+
+import pytest
 
 from design_companion.server.skeleton import ROUND_SECONDS
 
@@ -238,6 +241,60 @@ ACCEPTED = [{"at": f"2026-11-{day}T{at}:00+00:00", "step": step, "text": text} f
     ("29", "10:05", "tasks", "Task breakdown round 1 arrived"), ("29", "10:32", "tasks", "Task breakdown accepted"))]
 
 
+def test_the_done_screen_hands_the_plan_over_to_the_wave_system_only_on_the_owners_click(page, server_url):
+    open_design(page, server_url, "done-sample")
+    page.wait_for_selector("#handover[data-state=free]")
+    seen = calls(page)
+    # one plain sentence says what the button does; nothing was copied by opening the screen
+    assert page.inner_text("#handover-said") == "Copies the plan, its progress and its ledger into /tmp/.devflow-visual, so that /devflow-visual-parallel-wave-executor can run it."
+    assert page.inner_text("#handover-btn") == "Hand over to the wave system" and api(server_url, "/designs/done-sample/handover")["state"] == "free"
+    assert page.evaluate("document.documentElement.scrollHeight <= innerHeight && document.querySelector('#main').scrollHeight <= document.querySelector('#main').clientHeight")
+    page.click("#handover-btn")
+    page.wait_for_selector("#handover[data-state=done]")
+    assert seen.count(("POST", "/designs/done-sample/handover")) == 1 and page.locator("#handover-btn").count() == 0
+    # afterwards the screen says where the plan lives now and what to type
+    assert re.fullmatch(r"This plan was already handed over on \d{4}-\d\d-\d\d \d\d:\d\d\. It lives in /tmp/\.devflow-visual\.", page.inner_text("#handover-said"))
+    assert page.inner_text("#handover .cmd code") == "/devflow-visual-parallel-wave-executor" and page.locator("#toast").count() == 0
+    shot(page, "done-handed-over")
+    page.reload()  # it is the server's answer, not something the page remembered
+    page.wait_for_selector("#handover[data-state=done]")
+    page.click("#log-box")
+    page.wait_for_selector("#log", state="visible")
+    assert "The plan was handed over to the wave system: /tmp/.devflow-visual" in page.locator("#log div").nth(0).inner_text()
+
+
+def test_a_place_that_is_not_free_shows_no_button_says_what_is_there_and_gives_the_copy_command(page, server_url):
+    open_design(page, server_url, "done-taken")
+    page.wait_for_selector("#handover[data-state=taken]")
+    assert page.locator("#handover-btn").count() == 0
+    assert page.inner_text("#handover-said") == "This project already holds a plan in .devflow-visual (plan/plan.json, progress/status.json). Nothing was changed."
+    assert page.locator("#handover-said").evaluate("e => e.classList.contains('bad')")
+    assert page.inner_text("#handover .cmd code") == "cp -R /tmp/.design-companion/done-taken/.devflow-visual /tmp/"
+    shot(page, "done-not-free")
+    # a click from a tab that still showed the button is refused by the server, in the same words
+    r = urllib.request.Request(f"{server_url}/api/designs/done-taken/handover?project=%2Ftmp", method="POST")
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(r)
+    assert e.value.code == 409 and "already holds a plan" in json.loads(e.value.read())["error"]
+    open_design(page, server_url, "tasks-good")  # before the plan is accepted there is nothing to hand over
+    page.wait_for_selector("#verdict")
+    assert page.locator("#handover").count() == 0 and api(server_url, "/designs/tasks-good/handover")["state"] == "none"
+
+
+def test_a_decision_found_more_covered_than_the_plan_says_is_not_shown_as_a_fault(page, server_url):
+    def more(route):
+        body = route.fetch().json()
+        body["content"]["review"] = {"verdict": "good", "summary": "All is covered.", "passes": 0, "plan_faults": [], "fixed": [],
+                                     "decisions": [{"decision": "site-pending-list", "claimed": "part", "found": "full", "note": "2B task 1 builds all of it."}]}
+        route.fulfill(json=body)
+    page.route("**/designs/tasks-good/steps/tasks/rounds/1*", more)
+    open_design(page, server_url, "tasks-good")
+    page.wait_for_selector("#v-decisions tr[data-decision]")
+    row = page.locator("#v-decisions tr[data-decision]")
+    assert row.locator("td").nth(1).inner_text() == "In full" and row.locator("td").nth(2).inner_text() == "More than the plan says (in part)"
+    assert row.get_attribute("data-short") is None and not row.locator("td").nth(2).evaluate("e => e.classList.contains('bad')")
+
+
 def test_done_says_what_was_made_with_counts_from_the_accepted_map_and_plan(page, server_url):
     m = api(server_url, "/designs/done-sample/steps/map/rounds/4")["content"]
     approved = sum(d["status"] == "approved" for d in m["decisions"])
@@ -248,13 +305,13 @@ def test_done_says_what_was_made_with_counts_from_the_accepted_map_and_plan(page
     count = lambda k: page.locator(f"#n-{k}").inner_text().lower().split("\n")
     assert count("zones") == [str(len(m["zones"])), "zones"]
     assert count("decisions") == [str(len(m["decisions"])), "decisions", f"{approved} approved"]
-    assert count("tasks") == ["1", "task"] and count("waves") == ["1", "wave"]  # the sample plan: one wave with one task
+    assert count("tasks") == ["14", "tasks"] and count("waves") == ["4", "waves"]  # the sample plan: the wave system's own shape
     # the log has no "accepted" line in this sample: the steps are named, and no time is made up
     assert [t.replace("\n", " ") for t in page.locator("#accepted li").all_inner_texts()] == ["Zones accepted", "Design map accepted", "Task breakdown accepted"]
     cards = page.locator("#results a.result")
     assert cards.count() == 2 and page.locator("a.result").count() == 2
     assert f"{len(m['zones'])} zones, {len(m['decisions'])} decisions" in cards.nth(0).inner_text() and "design-map.html" in cards.nth(0).inner_text()
-    assert "1 task in 1 wave" in cards.nth(1).inner_text() and "task-breakdown.html" in cards.nth(1).inner_text()
+    assert "14 tasks in 4 waves" in cards.nth(1).inner_text() and "task-breakdown.html" in cards.nth(1).inner_text()
     assert "/tmp/.design-companion/done-sample/" in page.inner_text("#kept")
     a, b = cards.nth(0).bounding_box(), cards.nth(1).bounding_box()
     assert a["y"] == b["y"] and a["width"] == b["width"] > 300 and a["height"] == b["height"]  # two doors, side by side
@@ -649,18 +706,24 @@ def test_the_tasks_screen_shows_the_reviewers_verdict_in_plain_lines(page, serve
     open_design(page, server_url, "tasks-sample")
     page.wait_for_selector("#verdict")
     text = page.inner_text("#verdict")
-    assert "round 1" in text and "Two decisions are not covered" in text
-    section = lambda title: page.locator(f'#verdict .v-list:has(b:text-is("{title}"))').inner_text()  # noqa: E731
-    assert "null" not in text  # an empty list leaves nothing on the screen
-    # a decision is named by its zone and its own sentence; one the map does not have keeps its id
-    rate = "API: A team may create at most 100 invitations per hour."
-    assert rate in section("Not covered") and "db-cache" in section("Not covered") and "api-rate" not in section("Not covered")
-    assert len(page.locator('#verdict .v-list:has(b:text-is("Covered in part")) li').all()) == 1
-    claims = section("The plan claims more than it does")
-    assert rate in claims and "the reviewer finds none" in claims
-    assert "T4" in section("The plan's faults") and "Move T4 after T2." in section("The plan's faults")
-    assert "T7 now covers import-report in full." in section("Already fixed")
+    assert "Round 1" in text and "null" not in text and "undefined" not in text
+    # the plan in one line: its shape and how the map is covered, with the whole plan one click away
+    assert page.locator("#v-plan .fact").all_inner_texts() == ["4 waves, 7 parts, 14 tasks", "6 of them tests", "19 decisions: 9 in full, 1 in part, 9 not covered"]
+    # the verdict: one word, then the two sentences
+    assert page.inner_text("#v-summary b") == "Fix" and page.inner_text("#v-summary") == "Fix Two decisions are covered less than the plan says. One task runs before the task it needs."
+    # one row per decision that is not whole: its title and zone (not its id), what was found, and against the plan's claim
+    rows = page.locator("#v-decisions tr[data-decision]")
+    assert rows.count() == 3 and page.locator("#v-decisions th").all_inner_texts() == ["DECISION", "COVERED", "AGAINST THE PLAN", "WHAT IS MISSING"]
+    cells = lambda i: [c.replace("\n", " | ") for c in rows.nth(i).locator("td").all_inner_texts()]  # noqa: E731
+    assert cells(0) == ["100 per hour | API", "Not covered", "The plan says in full", "1B task 2 counts per caller, not per team."]
+    assert cells(1) == ["Send from a queue | Email", "In part", "The plan says in full", "Nothing retries a mail the service refused."]
+    assert cells(2) == ["Pending list | Site", "In part", "As the plan says", "Cancelling from the list has no task."]
+    assert page.locator("#v-decisions tr[data-short]").count() == 2 and "api-rate" not in text
+    assert page.locator("#v-faults tr").nth(1).locator("td").all_inner_texts() == [
+        "2B task 1", "Needs the route that 2A task 1 posts to, in the same wave.", "Move it into 2A, after task 1."]
+    assert page.locator("#v-fixed li").all_inner_texts() == ["1A task 1 now stores only the hash."]
     assert "2 times" in page.inner_text("#v-passes")
+    assert page.locator("#verdict").bounding_box()["height"] < 460  # a compact block, not a page of text
     href = page.get_attribute("#plan-link", "href")
     assert page.inner_text("#plan-link") == "Read the whole plan"
     assert href.startswith("/result-pages/tasks-sample/tasks.html?project=") and href.endswith("&round=latest")
@@ -676,13 +739,17 @@ def test_the_tasks_screen_shows_the_reviewers_verdict_in_plain_lines(page, serve
 def test_a_good_verdict_and_a_missing_review_and_no_round_yet(page, server_url):
     open_design(page, server_url, "tasks-good")
     page.wait_for_selector("#verdict")
-    assert "Good." in page.inner_text("#v-summary") and "Every decision is covered" in page.inner_text("#v-summary")
-    assert page.locator("#verdict .v-list").count() == 0  # nothing to list
+    assert page.inner_text("#v-summary b") == "Good" and "Every approved decision is covered" in page.inner_text("#v-summary")
+    assert page.locator("#v-decisions tr[data-decision]").count() == 1 and page.locator("#v-decisions tr[data-short]").count() == 0  # an honest "in part"
+    assert page.locator("#v-faults").count() == 0 and page.locator("#v-fixed").count() == 0  # nothing to list leaves nothing on the screen
     assert "No fixes went back" in page.inner_text("#v-passes")
     open_design(page, server_url, "tasks-failed")  # its round has no `review`
     page.wait_for_selector("#no-review")
     assert "review" in page.inner_text("#no-review") and "missing" in page.inner_text("#no-review")
     assert page.locator("#plan-link").count() == 1
+    open_design(page, server_url, "tasks-flat")  # a flat list says so, and counts no waves
+    page.wait_for_selector("#verdict")
+    assert page.locator("#v-plan .fact").first.inner_text() == "Flat list: 14 tasks"
     # before the first round: as it was, and the button says Run Round
     open_design(page, server_url, "tasks-good")
     page.wait_for_selector("#verdict")
@@ -692,6 +759,33 @@ def test_a_good_verdict_and_a_missing_review_and_no_round_yet(page, server_url):
     page.click("#accept")
     page.wait_for_selector("input[value=waves]")
     assert page.locator("#verdict").count() == 0 and page.get_attribute("#run", "aria-label") == "Run Round"
+
+
+def test_the_plan_link_of_the_verdict_screen_leads_to_the_wave_systems_page(page, server_url):
+    open_design(page, server_url, "tasks-sample")
+    page.wait_for_selector("#plan-link")
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(server_url + page.get_attribute("#plan-link", "href"))  # the address the link holds, whoever opens it
+    page.wait_for_selector("#v-plan h1")
+    assert page.inner_text("#v-plan h1") == "Team invitations by email — Task Breakdown" and page.locator("#v-plan h2").count() == 4
+    page.click("#views a[data-view=coverage]")
+    assert "The reviewer found: not covered. 1B task 2 counts per caller, not per team." in page.locator("tr[data-decision=api-rate]").inner_text()
+    assert errors == []
+
+
+def test_a_tasks_round_of_an_earlier_version_still_opens_on_the_verdict_screen(page, server_url):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    open_design(page, server_url, "tasks-old")
+    page.wait_for_selector("#verdict")
+    assert "made by an earlier version" in page.inner_text("#v-old") and page.locator("#v-plan .fact").count() == 0
+    assert page.inner_text("#v-summary b") == "Good"
+    # that version listed every decision: only the one that is not whole shows
+    assert page.locator("#v-decisions tr[data-decision]").count() == 1 and page.locator("#v-decisions tr[data-decision]").get_attribute("data-decision") == "api-rate"
+    page.goto(server_url + page.get_attribute("#plan-link", "href"))
+    page.wait_for_selector("#oldnote")
+    assert "made by an earlier version" in page.inner_text("#oldnote") and "One-time token" in page.inner_text("#v-plan") and errors == []
 
 
 def test_the_log_is_closed_newest_first_and_follows_the_polling(page, server_url):
@@ -739,12 +833,12 @@ def test_the_now_box_grows_while_the_two_agents_work(page, server_url):
     page.click("#run")
     page.wait_for_selector("#now-lines .cur")
     rows = lambda: page.locator("#now-lines .run-lines > div").all_inner_texts()  # noqa: E731
-    assert re.match(TIME + "Task breakdown round 2 started", rows()[0])  # this run only: not the 16 lines of round 1
+    assert re.match(TIME + "Round 2 started", rows()[0])  # this run only, not the lines of round 1; the screen already says which step it is
     page.wait_for_function("document.querySelectorAll('#now-lines .run-lines > div').length >= 4")
     shot(page, "5B-now-box")
     got = rows()
     assert all(re.match(TIME, r) for r in got) and "The reviewer started" in "".join(got)
-    assert page.locator("#now-lines .cur").count() == 1 and page.locator("#now-lines .run-lines > div").last.get_attribute("class") == "cur"
+    assert page.locator("#now-lines .cur").count() == 1 and "cur" in page.locator("#now-lines .run-lines > div").last.get_attribute("class")
     page.wait_for_function("document.querySelectorAll('#now-lines .run-lines > div').length >= 6")
     assert page.input_value("#comments") == "keep me" and page.locator("#now-lines").count() == 1
     page.wait_for_selector("#now", state="detached", timeout=8000)  # the round arrived: the box goes, the verdict stays
@@ -758,16 +852,21 @@ def test_how_this_round_went_is_closed_and_tells_the_run_with_times(page, server
     assert page.locator("#verdict").evaluate("v => v.compareDocumentPosition(document.getElementById('how')) & Node.DOCUMENT_POSITION_FOLLOWING")
     page.click("#how summary")
     rows = page.locator("#how .run-lines > div").all_inner_texts()
-    assert len(rows) == 16 and all(re.match(TIME, r) for r in rows)  # the run of round 1 only, not the zones and map lines
+    assert len(rows) == 22 and all(re.match(TIME, r) for r in rows)  # the run of round 1 only, not the zones and map lines
     text = "\n".join(rows)
-    for part in ["round 1 started", "The reviewer asks for fixes", "To fix: api-rate", "went back to the builder (1 of 2)", "The builder is fixing", "started again (pass 2)", "(2 of 2)"]:
+    for part in ["Round 1 started", "The builder started", "The builder handed in the plan: 4 waves, 7 parts, 14 tasks", "The reviewer found 4 faults",
+                 "100 per hour: covered not at all, the plan says in full", "went back to the builder (1 of 2)", "started again (pass 2)", "(2 of 2)",
+                 "Fixes went back 2 times already: the plan is shown with these faults open"]:
         assert part in text
-    assert rows[-1].endswith("round 1 arrived") and "Zones" not in text
+    assert rows[-1].endswith("Round 1 arrived") and "Zones" not in text
+    # one event a line and each line short; the step's name is not repeated; an item that went back is set in under its count
+    assert "Task breakdown" not in text and "To fix" not in text and max(len(r) for r in rows) < 95
+    assert page.locator("#how .run-lines > div.item").count() == 7 and page.locator("#how .run-lines > div").nth(5).get_attribute("class") == "item"
     shot(page, "5B-how-this-round-went")
     open_design(page, server_url, "tasks-good")
     page.wait_for_selector("#how")
     page.click("#how summary")
-    assert "The reviewer finds the plan good" in page.inner_text("#how")
+    assert "The reviewer found the plan good" in page.inner_text("#how")
     open_design(page, server_url, "map-first")  # a screen with no round has no such box
     assert page.locator("#how").count() == 0
 
@@ -782,7 +881,7 @@ def test_the_log_shows_time_on_every_line_and_the_lines_of_all_steps(page, serve
     text = "\n".join(rows)
     assert "Zones round 1 arrived" in text and "Map accepted" in text and "round 1 arrived" in text  # every step, not only the tasks
     assert "Zones: Zones" not in text and "Map: Map" not in text  # the step is not said twice
-    assert any(re.match(TIME + "Task breakdown: The reviewer started$", r) for r in rows)  # said when the text does not
+    assert any(re.match(TIME + "The reviewer started$", r) for r in rows) and not any("Task breakdown: " in r for r in rows)  # the two agents name themselves
 
 
 # ---------- issue #3: the round shows by itself, the new session, Copy, looking at an earlier step ----------

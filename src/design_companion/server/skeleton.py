@@ -13,11 +13,11 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as AnyHTTPException
 
-from .contract import (ROUTES, DesignList, DesignState, DesignSummary, Folder, FolderEntry, LiveStatus, Log, ModeChoice,
+from .contract import (ROUTES, DesignList, DesignState, DesignSummary, Folder, FolderEntry, Handover, LiveStatus, Log, ModeChoice,
                        NewDesign, ProjectInfo, Restore, Round, Step, StepResult, StepState, Stream)
 
 WEB = Path(__file__).resolve().parents[3] / "web"
@@ -25,28 +25,36 @@ SAMPLE_ROUNDS = json.loads((Path(__file__).parent / "sample" / "rounds.json").re
 SESSION = "00000000-0000-4000-8000-00000000000{}"
 ORDER = ["mode", "zones", "map", "tasks", "done"]
 ROUND_SECONDS = 3  # the skeleton has no worker: a running round arrives by itself after this long
-SAMPLE_TASKS = {"layout": "waves", "waves": [{"id": "1", "name": "tokens", "tasks": [
-    {"n": 1, "task": "One-time token", "covers": [{"decision": "sec-token", "how": "full"}]}]}]}
+# a tasks round as the builder hands it in: the wave system's plan, its ledger, and the coverage of the sample map (waves, and flat)
+SAMPLE_TASKS = json.loads((Path(__file__).parent / "sample" / "tasks.json").read_text())
+SAMPLE_FLAT = json.loads((Path(__file__).parent / "sample" / "tasks-flat.json").read_text())
+# a tasks round as an earlier version stored it: a list of tasks, each naming its decisions; the verdict lists every decision, at length
+OLD_TASKS = {"mode": "flat", "plan": None, "uncovered": [{"decision": "api-rate", "why": "No task yet."}], "tasks": [
+    {"id": "T1", "title": "One-time token", "summary": "Make the token.", "target": "new_token() returns a token and its hash.", "files": ["invites/tokens.py"],
+     "place": None, "covers": [{"decision": "sec-token", "extent": "full"}], "waits_on": []}],
+    "review": {"verdict": "good", "passes": 0, "summary": "Every decision that can be built is covered. " * 6, "plan_faults": [], "fixed": [],
+               "decisions": [{"decision": "sec-token", "claimed": "full", "found": "full", "note": "T1 builds the whole rule."},
+                             {"decision": "api-rate", "claimed": "none", "found": "none", "note": "Nothing limits the calls yet. " * 12}]}}
 # the reviewer's verdict of the contract: one that asks for fixes, one that is good
 REVIEW_FIX = {
-    "verdict": "fix", "passes": 2, "summary": "Two decisions are not covered and one is covered only in part. T4 runs too early.",
+    "verdict": "fix", "passes": 2, "summary": "Two decisions are covered less than the plan says. One task runs before the task it needs.",
     "decisions": [
-        {"decision": "api-rate", "claimed": "full", "found": "none", "note": "No task names it."},
-        {"decision": "email-bounce", "claimed": "full", "found": "part", "note": "Nothing handles a bounced mail."},
-        {"decision": "sec-token", "claimed": "full", "found": "full", "note": ""},
-        {"decision": "db-cache", "claimed": "none", "found": "none", "note": ""}],
-    "plan_faults": [{"where": "T4", "fault": "It runs before T2, whose table it needs.", "fix": "Move T4 after T2."}],
-    "fixed": ["T7 now covers import-report in full."]}
-REVIEW_GOOD = {"verdict": "good", "passes": 0, "summary": "Every decision is covered and the order is right.",
-               "decisions": [{"decision": "sec-token", "claimed": "full", "found": "full", "note": ""}],
+        {"decision": "api-rate", "claimed": "full", "found": "none", "note": "1B task 2 counts per caller, not per team."},
+        {"decision": "mail-queue", "claimed": "full", "found": "part", "note": "Nothing retries a mail the service refused."},
+        {"decision": "site-pending-list", "claimed": "part", "found": "part", "note": "Cancelling from the list has no task."}],
+    "plan_faults": [{"where": "2B task 1", "fault": "Needs the route that 2A task 1 posts to, in the same wave.", "fix": "Move it into 2A, after task 1."}],
+    "fixed": ["1A task 1 now stores only the hash."]}
+REVIEW_GOOD = {"verdict": "good", "passes": 0, "summary": "Every approved decision is covered. The waves are in a workable order.",
+               "decisions": [{"decision": "site-pending-list", "claimed": "part", "found": "part", "note": "Cancelling from the list has no task."}],
                "plan_faults": [], "fixed": []}
 LOG_AT = "2026-11-29T10:00:{:02d}+00:00"
 NAMES = {"zones": "Zones", "map": "Map", "tasks": "Task breakdown"}  # as the real log says them
+HANDED = "The builder handed in the plan: 4 waves, 7 parts, 14 tasks"
 # what a Run on the tasks step says while its 3 seconds pass: (seconds after the start, line)
-RUN_SCRIPT = [(0.4, "The builder is writing the plan"), (0.9, "The reviewer started"),
-              (1.5, "The reviewer asks for fixes: 1 decision, 0 plan faults. One decision is not covered."),
-              (1.6, "To fix: api-rate is not covered"), (1.8, "The fixes went back to the builder (1 of 2)"),
-              (2.0, "The builder is fixing the plan"), (2.5, "The reviewer started again (pass 2)")]
+RUN_SCRIPT = [(0.3, "The builder started"), (0.6, HANDED), (0.9, "The reviewer started"),
+              (1.5, "The reviewer found 1 fault"),
+              (1.6, "To fix: 100 per hour: covered not at all, the plan says in full"), (1.8, "The fixes went back to the builder (1 of 2)"),
+              (2.0, "The builder handed in the fixed plan: 4 waves, 7 parts, 14 tasks"), (2.5, "The reviewer started again (pass 2)")]
 # what the agent of a running round "says": 20 of these lines a second, round and round
 STREAM_SAMPLE = [":: session started", "::   model: claude-fable-5-2", "I will read the notes before I change anything.",
                  "> Read", ">   file_path: /tmp/notes/service.py", "  | 1\tclass Service:", "  | 2\t    def add(self, note):",
@@ -65,19 +73,24 @@ EARLIER = _lines((1, "zones", "Zones round 1 started"), (40, "zones", "Zones rou
                  (60, "map", "Map round 1 started"), (150, "map", "Map round 1 arrived"), (200, "map", "Map accepted"))
 T = "Task breakdown round 1"
 RUN_FIXES = _lines(
-    (210, "tasks", f"{T} started"), (212, "tasks", "The builder is writing the plan"), (290, "tasks", "The reviewer started"),
-    (330, "tasks", "The reviewer asks for fixes: 3 decisions, 2 plan faults. Three decisions are not covered and T4 runs too early."),
-    (331, "tasks", "To fix: api-rate is not covered"), (331, "tasks", "To fix: T4 runs before T2. Move T4 after T2."),
-    (332, "tasks", "The fixes went back to the builder (1 of 2)"), (333, "tasks", "The builder is fixing the plan"),
+    (210, "tasks", f"{T} started"), (212, "tasks", "The builder started"), (288, "tasks", HANDED), (290, "tasks", "The reviewer started"),
+    (330, "tasks", "The reviewer found 4 faults"),
+    (331, "tasks", "To fix: 100 per hour: covered not at all, the plan says in full"),
+    (331, "tasks", "To fix: Send from a queue: covered in part, the plan says in full"),
+    (331, "tasks", "To fix: Store hash only: covered in part, the plan says in full"),
+    (331, "tasks", "To fix: 2B task 1: Needs the route that 2A task 1 posts to, in the same wave."),
+    (332, "tasks", "The fixes went back to the builder (1 of 2)"), (378, "tasks", "The builder handed in the fixed plan: 4 waves, 7 parts, 14 tasks"),
     (380, "tasks", "The reviewer started again (pass 2)"),
-    (420, "tasks", "The reviewer asks for fixes: 2 decisions, 1 plan fault. Two decisions are not covered and one is covered only in part."),
-    (421, "tasks", "To fix: email-bounce is covered only in part"),
-    (422, "tasks", "The fixes went back to the builder (2 of 2)"), (423, "tasks", "The builder is fixing the plan"),
+    (420, "tasks", "The reviewer found 3 faults"),
+    (421, "tasks", "To fix: 100 per hour: covered not at all, the plan says in full"),
+    (421, "tasks", "To fix: Send from a queue: covered in part, the plan says in full"),
+    (421, "tasks", "To fix: 2B task 1: Needs the route that 2A task 1 posts to, in the same wave."),
+    (422, "tasks", "The fixes went back to the builder (2 of 2)"), (468, "tasks", "The builder handed in the fixed plan: 4 waves, 7 parts, 14 tasks"),
     (470, "tasks", "The reviewer started again (pass 3)"),
-    (500, "tasks", "The reviewer asks for fixes: 2 decisions, 1 plan fault. Two decisions are not covered and one is covered only in part."),
+    (500, "tasks", "The reviewer found 3 faults"), (500, "tasks", "Fixes went back 2 times already: the plan is shown with these faults open"),
     (501, "tasks", f"{T} arrived"))
-RUN_GOOD = _lines((210, "tasks", f"{T} started"), (212, "tasks", "The builder is writing the plan"), (290, "tasks", "The reviewer started"),
-                  (330, "tasks", "The reviewer finds the plan good"), (331, "tasks", f"{T} arrived"))
+RUN_GOOD = _lines((210, "tasks", f"{T} started"), (212, "tasks", "The builder started"), (288, "tasks", HANDED), (290, "tasks", "The reviewer started"),
+                  (330, "tasks", "The reviewer found the plan good"), (331, "tasks", f"{T} arrived"))
 
 
 def _zones_round() -> dict:
@@ -136,7 +149,12 @@ def _samples() -> dict[str, dict]:
         at("zones-passed", "map", "accepted open not_started", rounds={**_sample()["rounds"], "zones": _zones_rounds()}),
         at("tasks-sample", "tasks", "accepted accepted open", rounds={**_sample()["rounds"], "tasks": [{**SAMPLE_TASKS, "review": REVIEW_FIX}]}, log=EARLIER + RUN_FIXES),
         at("tasks-good", "tasks", "accepted accepted open", rounds={**_sample()["rounds"], "tasks": [{**SAMPLE_TASKS, "review": REVIEW_GOOD}]}, log=EARLIER + RUN_GOOD),
+        at("tasks-flat", "tasks", "accepted accepted open", rounds={**_sample()["rounds"], "tasks": [{**SAMPLE_FLAT, "review": REVIEW_GOOD}]}, log=EARLIER + RUN_GOOD),
+        # a design whose tasks round an earlier version made: it must still open
+        at("tasks-old", "tasks", "accepted accepted open", rounds={**_sample()["rounds"], "tasks": [OLD_TASKS]}, log=EARLIER + RUN_GOOD),
         at("done-sample", "done", "accepted accepted accepted"),
+        # a finished design in a project whose .devflow-visual already holds another plan: the hand-over is refused
+        at("done-taken", "done", "accepted accepted accepted", taken=True),
         at("failed-sample", "map", "accepted open not_started", state="failed",
            faults=["decisions.3.depends_on: depends on db-cache, which does not exist",
                    "decisions.7: api-rate changed, but the report does not list it as changed"]),
@@ -422,6 +440,41 @@ def create_app() -> FastAPI:
         d = get(design)
         ready = d["status"][step] == "accepted" and step != "zones"
         return StepResult(step=step, url=f"/results/{design}/{step}.html" if ready else None)
+
+    def handover(d: dict, project: str) -> Handover:
+        where = f"{project}/.devflow-visual"
+        run, copy = "/devflow-visual-parallel-wave-executor", f"cp -R {project}/.design-companion/{d['id']}/.devflow-visual {project}/"
+        if d["step"] != "done":
+            return Handover(state="none", where=where, said="", by_hand=copy, run=run)
+        if d.get("handed"):
+            return Handover(state="done", where=where, said=f"This plan was already handed over on {d['handed']}. It lives in {where}.", by_hand=copy, run=run)
+        if d.get("taken"):
+            return Handover(state="taken", where=where, by_hand=copy, run=run,
+                            said="This project already holds a plan in .devflow-visual (plan/plan.json, progress/status.json). Nothing was changed.")
+        return Handover(state="free", where=where, said=f"Copies the plan, its progress and its ledger into {where}, so that {run} can run it.", by_hand=copy, run=run)
+
+    @app.get("/api/designs/{design}/handover")
+    def get_handover(design: str, project: str) -> Handover:
+        return handover(get(design), project)
+
+    @app.post("/api/designs/{design}/handover")
+    def post_handover(design: str, project: str) -> Handover:
+        d = get(design)
+        now = handover(d, project)
+        if now.state != "free":
+            raise HTTPException(409, now.said or "There is no accepted plan of the wave system to hand over.")
+        d["handed"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+        d["log"].append({"at": datetime.now(timezone.utc).isoformat(), "step": "tasks", "text": f"The plan was handed over to the wave system: {now.where}"})
+        return handover(d, project)
+
+    @app.get("/result-pages/{design}/tasks.html")
+    def plan_page(design: str):
+        """The plan of the sample design as the real server shows it: the wave system's page, drawn from the latest tasks round."""
+        from design_companion.store import results  # here, not on top: the store is the real server's
+        d = get(design)
+        if not d["rounds"]["tasks"]:
+            raise HTTPException(404, "no result page for tasks")
+        return HTMLResponse(results.tasks_page(results.page_data(d["rounds"]["map"][-1], d["rounds"]["tasks"][-1])))
 
     @app.get("/help")
     def help_page():
