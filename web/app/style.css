@@ -56,32 +56,34 @@ td button { padding: 3px 11px; font-size: 12.5px; }
 td .delete:hover:not(:disabled) { border-color: var(--bad); color: var(--bad); background: rgba(255, 93, 93, .1); }
 td input:not([type=checkbox], [type=radio]) { padding: 5px 9px; }
 
-/* ---------- the top bar: thin and quiet, it sits over the map ----------
+/* ---------- the top bar: one comfortable row, quiet over the map ----------
    One row of three kinds, each with its own look: where you are (the steps, a path), what moves the design (the actions,
-   pills), and what only opens and closes (the toggles, one tray). Under the row: the drawer the toggles open, and the bands. */
-#strip { flex: none; background: var(--bar); border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.3; }
-#strip .row { display: flex; align-items: center; gap: 10px; padding: 4px 12px; }
-@media (max-width: 999px) { #strip .row { flex-wrap: wrap; } }
-#strip button { padding: 2px 12px; }
-#home { display: flex; flex: none; border-radius: 50%; }
-#home .logo { width: 21px; height: 21px; }
-#home + b { flex: 0 1 auto; min-width: 6.5em; max-width: 24vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 2px; font: italic 400 16px/1.3 var(--serif); letter-spacing: .01em; }
+   pills), and what only opens and closes (the toggles, one tray). Under the row: the bands. What the toggles open floats
+   over the page from the bar's lower edge and moves nothing. */
+#strip { position: relative; flex: none; background: var(--bar); border-bottom: 1px solid var(--line); font-size: 14.5px; line-height: 1.3; }
+#strip .row { display: flex; align-items: center; gap: 12px; min-height: 47px; padding: 0 14px; }
+@media (max-width: 999px) { #strip .row { flex-wrap: wrap; padding: 6px 14px; } }
+#strip button { padding: 4px 13px; }
+#home { display: flex; flex: none; border-radius: 50%; transition: filter .15s; }
+#home:hover { filter: drop-shadow(0 0 8px rgba(247, 165, 49, .7)); }
+#home .logo { width: 27px; height: 27px; }
+#home + b { flex: 0 1 auto; min-width: 6em; max-width: 24vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 2px; font: italic 400 18.5px/1.3 var(--serif); letter-spacing: .01em; }
 /* the steps: a path, not buttons. Passed ones are bright and can be looked at; the current one is lit. */
 #strip .steps { display: flex; align-items: center; flex: none; white-space: nowrap; }
-#strip .step { position: relative; margin-left: 9px; padding: 2px 8px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; }
+#strip .step { position: relative; margin-left: 10px; padding: 5px 10px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; }
 #strip .step:first-child { margin-left: 0; }
-.step + .step::before { content: ""; position: absolute; right: 100%; top: 50%; width: 9px; height: 1px; background: rgba(255, 255, 255, .16); }
+.step + .step::before { content: ""; position: absolute; right: 100%; top: 50%; width: 10px; height: 1px; background: rgba(255, 255, 255, .16); }
 .step.past + .step::before { background: rgba(242, 200, 119, .55); }
 #strip .step.past { color: var(--ink); }
 #strip button.step:hover { color: var(--gold); background: rgba(242, 200, 119, .1); }
 #strip .step.now { color: var(--gold); font-weight: 600; background: rgba(242, 200, 119, .13); box-shadow: inset 0 0 0 1px var(--line); }
 #strip .step.look { box-shadow: inset 0 0 0 1px var(--gold); color: var(--gold); }
 /* the actions */
-.acts { display: flex; align-items: center; gap: 6px; flex: none; padding-left: 10px; border-left: 1px solid rgba(255, 255, 255, .14); }
+.acts { display: flex; align-items: center; gap: 7px; flex: none; padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, .14); }
 .acts:empty { display: none; }
-#strip .act { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 11px 0 9px; }
-.act svg { flex: none; }
-#strip #back { width: 24px; padding: 0; justify-content: center; border-color: rgba(255, 255, 255, .22); color: var(--soft); } /* the arrow says it; its name is its tooltip */
+#strip .act { display: inline-flex; align-items: center; gap: 7px; height: 31px; padding: 0 14px 0 11px; }
+.act svg { flex: none; width: 15px; height: 15px; }
+#strip #back { width: 31px; padding: 0; justify-content: center; border-color: rgba(255, 255, 255, .22); color: var(--soft); } /* the arrow says it; its name is its tooltip */
 #back span { display: none; }
 #strip .go:disabled { background: none; color: var(--gold); border-color: var(--line); } /* off, not muddy */
 #run { border-color: rgba(47, 217, 122, .5); color: #c9f7dc; }
@@ -94,31 +96,40 @@ td input:not([type=checkbox], [type=radio]) { padding: 5px 9px; }
 #live { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 #strip[data-state=running] #live:not(:empty) { min-width: 8em; } /* never a sliver: the title gives way first */
 /* the toggles: one tray; an open one is lit */
-.views { display: flex; align-items: center; gap: 2px; flex: none; padding: 1px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 999px; background: rgba(0, 0, 0, .3); }
-#strip .tog { padding: 2px 10px; border: 0; background: rgba(255, 255, 255, .06); color: var(--soft); }
+.views { display: flex; align-items: center; gap: 3px; flex: none; padding: 2px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 999px; background: rgba(0, 0, 0, .3); }
+#strip .tog { padding: 5px 12px; border: 0; background: rgba(255, 255, 255, .06); color: var(--soft); }
 #strip .tog:hover { color: var(--ink); background: rgba(255, 255, 255, .13); }
 #strip .tog[aria-expanded=true] { color: var(--gold); background: rgba(242, 200, 119, .16); box-shadow: inset 0 0 0 1px var(--line); }
-#log-box { display: flex; align-items: baseline; gap: 7px; }
-#log-box .cap { font-size: 10px; color: inherit; opacity: .75; }
+#log-box { display: flex; align-items: baseline; gap: 8px; }
+#log-box .cap { font-size: 10.5px; color: inherit; opacity: .75; }
 #status { max-width: 24em; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-variant-numeric: tabular-nums; }
-#strip:not([data-state=idle]) #status::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: 1px; }
+#strip:not([data-state=idle]) #status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 7px; vertical-align: 1px; }
 #strip[data-state=running] #status::before { background: var(--ok); animation: pulse 1.6s infinite; }
 #strip[data-state=failed] #status::before { background: var(--bad); }
 #strip[data-state=failed] #status { color: var(--bad); }
 #strip .tog.unread { color: var(--gold); font-weight: 600; }
 .tog.unread::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 3px rgba(242, 200, 119, .25); margin-left: 7px; vertical-align: 1px; animation: pulse 1.6s infinite; }
 /* a laptop: everything draws closer, then the title gives way, then the live line */
-@media (max-width: 1440px) { #strip .row { gap: 6px; padding: 4px 8px; } #strip .step { margin-left: 4px; padding: 2px 5px; } .step + .step::before { width: 4px; } #strip button { padding: 2px 9px; } #strip .tog { padding: 2px 7px; } .acts { gap: 4px; padding-left: 6px; } #log-box { gap: 5px; } }
-/* the drawer: what the toggles open, side by side, each with its own scroll. It pushes the page down and covers nothing. */
-#drawer { display: flex; border-top: 1px solid var(--hair); background: rgba(3, 4, 12, .45); }
-#drawer:not(:has(> section:not([hidden]))) { display: none; }
-#drawer > section { flex: 1 1 0; min-width: 0; max-height: max(288px, 34vh); overflow: auto; padding: 12px 18px 14px; }
-#drawer > section:not([hidden]) ~ section { border-left: 1px solid var(--hair); }
-#drawer h4 { margin: 0 0 6px; }
-/* what the round changed: a list to read in ten seconds. Headlines, short lines under them, air between the points. */
-#drawer > #changes { flex: 0 1 37em; padding: 14px 22px 16px; font-size: 14.5px; line-height: 1.5; }
-#changes h3 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 12px; font-size: 20px; }
-#changes .lead { margin: -4px 0 14px; padding-left: 12px; border-left: 2px solid var(--line); font: italic 15px/1.5 var(--serif); color: var(--soft); overflow-wrap: anywhere; } /* the agent's own words on the round: quiet, whole, however long an old round made them */
+@media (max-width: 1440px) { #strip { font-size: 14px; } #strip .row { gap: 6px; padding: 0 8px; } #home + b { font-size: 17.5px; min-width: 5.6em; } #strip .step { margin-left: 3px; padding: 5px 4px; } .step + .step::before { width: 3px; } #strip button { padding: 4px 8px; }
+  #strip .act { padding: 0 10px 0 8px; gap: 5px; } #strip .tog { padding: 5px 6px; } .acts { gap: 4px; padding-left: 6px; } #log-box { gap: 5px; } .views { gap: 2px; } }
+/* what the toggles open: panels that float over the page from under the bar, each as tall as what it holds, up to a limit,
+   with its own scroll. The page under them is not moved and not made smaller. */
+#drawer { position: absolute; top: 100%; left: 0; right: 0; height: 0; z-index: 6; }
+#drawer:not(:has(section:not([hidden]))) { display: none; }
+#drawer section { overflow: auto; overscroll-behavior: contain; background: rgba(8, 11, 26, .93); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 24px 70px rgba(0, 0, 0, .62); }
+#drawer section.in { animation: rise .18s both; } /* only as it opens: a bar drawn again must not make it blink */
+#drawer h4 { margin: 0 0 8px; }
+/* what the round changed: a list to read in ten seconds, and to keep open while he works. On the map it stands on the left,
+   under the map's title and over its key: there the map has no control of its own. Headlines, short lines under them, air between the points. */
+#changes { position: absolute; left: 14px; top: 76px; width: min(404px, calc(100vw - 28px)); max-height: max(236px, calc(100vh - 47px - 76px - 304px)); padding: 16px 20px 18px; font-size: 14.5px; line-height: 1.5; }
+body:has(#glimpse:not([hidden])) #changes { top: calc(20vh + 76px); max-height: max(236px, calc(80vh - 47px - 76px - 304px)); } /* the terminal is open: the map, and so its title, starts lower */
+body:has(#main > .zones) #changes { left: auto; right: 34px; top: 86px; max-height: max(236px, calc(100vh - 47px - 86px - 84px)); } /* the zones screen: over the map that is only looked at, never over the table he edits */
+body:has(#main > .zones):has(#glimpse:not([hidden])) #changes { top: calc(20vh + 86px); max-height: max(236px, calc(80vh - 47px - 86px - 84px)); }
+#changes-x { position: absolute; top: 8px; right: 6px; }
+#changes h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin: 0 22px 12px 0; font-size: 20px; }
+#changes h3 .cap { white-space: nowrap; }
+#brought { margin: -6px 0 12px; color: var(--gold); font-size: 13.5px; }
+#changes .lead { margin: -2px 0 14px; padding-left: 12px; border-left: 2px solid var(--line); font: italic 15px/1.5 var(--serif); color: var(--soft); overflow-wrap: anywhere; } /* the agent's own words on the round: quiet, whole, however long an old round made them */
 #changes ul { list-style: none; margin: 0; padding: 0; }
 #changes li { position: relative; }
 #changes > ul > li { padding-left: 18px; margin-top: 12px; }
@@ -127,15 +138,21 @@ td input:not([type=checkbox], [type=radio]) { padding: 5px 9px; }
 #changes li > b { display: block; font-weight: 600; }
 #changes li li { margin-top: 3px; padding-left: 15px; color: var(--soft); }
 #changes li li::before { content: ""; position: absolute; left: 0; top: .72em; width: 7px; height: 1px; background: var(--muted); }
-#log { font-size: 12.5px; }
-#log div { padding: 1px 0 1px 5.4em; text-indent: -5.4em; white-space: pre-wrap; } /* a long line wraps under its own words, not under its time */
+/* the log and Sessions drop from their toggles, side by side in the toggles' order; a click elsewhere shuts them */
+.pops { position: absolute; top: 8px; right: 12px; display: flex; align-items: flex-start; justify-content: flex-end; gap: 10px; max-width: calc(100vw - 24px); pointer-events: none; }
+.pops section { pointer-events: auto; flex: 0 1 auto; min-width: 0; max-height: min(64vh, 560px); padding: 14px 18px 16px; }
+#log { width: 404px; font-size: 13px; }
+#log div { padding: 2px 0 2px 5.4em; text-indent: -5.4em; white-space: pre-wrap; } /* a long line wraps under its own words, not under its time */
 #log div > span { font-variant-numeric: tabular-nums; }
-#drawer > #sessions { flex-grow: 1.6; }
-#sessions > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 0; }
-#sessions b { min-width: 9.5em; font-weight: 600; }
+#sessions { width: 512px; }
+#sessions > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; padding: 7px 0; }
+#sessions > div + div { border-top: 1px solid var(--hair); }
+#sessions b { flex: 1 0 100%; font-weight: 600; }
 #sessions code { white-space: nowrap; }
+#sessions .copy { margin-left: auto; padding: 2px 11px; font-size: 12.5px; }
+@media (max-width: 1440px) { #changes { width: min(380px, calc(100vw - 28px)); } }
 /* the bands: what must be seen without opening anything */
-.band { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 5px 12px; border-top: 1px solid var(--hair); }
+.band { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 7px 14px; border-top: 1px solid var(--hair); }
 #strip .band button { flex: none; }
 #looking { color: var(--gold); background: rgba(242, 200, 119, .07); }
 #back-box { background: rgba(40, 28, 6, .9); border-top-color: var(--line); }
@@ -192,18 +209,18 @@ td input:not([type=checkbox], [type=radio]) { padding: 5px 9px; }
 .recent { display: flex; align-items: baseline; gap: 12px; width: 100%; text-align: left; border: 1px solid transparent; border-radius: 10px; background: none; padding: 7px 10px; margin-left: -10px; width: calc(100% + 20px); }
 .recent b { font-weight: 600; flex: none; }
 .recent span { font: 12.5px var(--mono); color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.recent::after, .design::after, a.result::after { content: "\203A"; color: var(--gold); font-size: 20px; line-height: 1; margin-left: auto; padding-left: 8px; opacity: .55; transition: transform .15s, opacity .15s; }
-.recent:hover::after, .design:hover::after, a.result:hover::after { transform: translateX(3px); opacity: 1; }
+.recent::after, .design::after { content: "\203A"; color: var(--gold); font-size: 20px; line-height: 1; margin-left: auto; padding-left: 8px; opacity: .55; transition: transform .15s, opacity .15s; }
+.recent:hover::after, .design:hover::after { transform: translateX(3px); opacity: 1; }
 #found { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .note { grid-column: 1 / -1; margin: 0 auto; width: min(100%, 680px); background: rgba(255, 93, 93, .08); border: 1px solid rgba(255, 93, 93, .4); border-radius: 10px; padding: 10px 14px; }
-.design, a.result { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1px 14px; padding: 11px 12px; margin: 0 -12px; border: 1px solid transparent; border-radius: 10px; color: var(--ink); text-decoration: none; transition: background .15s, border-color .15s; }
+.design { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1px 14px; padding: 11px 12px; margin: 0 -12px; border: 1px solid transparent; border-radius: 10px; color: var(--ink); text-decoration: none; transition: background .15s, border-color .15s; }
 .design-row { display: flex; align-items: center; gap: 4px; margin: 0 -12px; }
 .design-row + .design-row { margin-top: 2px; }
 .design-row .design { flex: 1; min-width: 0; margin: 0; }
 .trash { display: flex; padding: 8px; border-color: transparent; border-radius: 10px; background: none; color: var(--gold); opacity: .5; }
 .trash:hover:not(:disabled), .trash:focus-visible, #ask-yes.danger:hover { opacity: 1; border-color: var(--bad); color: var(--bad); background: rgba(255, 93, 93, .1); }
 .trash:disabled { opacity: .2; }
-.design:hover, a.result:hover, .recent:hover:not(:disabled) { border-color: var(--line); background: rgba(242, 200, 119, .08); }
+.design:hover, .recent:hover:not(:disabled) { border-color: var(--line); background: rgba(242, 200, 119, .08); }
 .design b { font: 17px/1.3 var(--serif); }
 .design .says { grid-row: 2; color: var(--muted); font-size: 12.5px; }
 .design .dots { grid-row: 1 / 3; grid-column: 2; display: flex; gap: 5px; }
@@ -298,7 +315,7 @@ dialog::backdrop { background: rgba(2, 3, 10, .62); backdrop-filter: blur(3px); 
   #zold { margin-left: 0; border-radius: 16px; }
   .zones > .stack { overflow: visible; }
   .zmap { height: 60vh; }
-  #found, .choices { grid-template-columns: minmax(0, 1fr); }
+  #found, .choices, #results { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* task breakdown, done */
@@ -308,7 +325,53 @@ dialog::backdrop { background: rgba(2, 3, 10, .62); backdrop-filter: blur(3px); 
 .run-lines .cur { color: var(--gold); font-weight: 600; }
 .run-lines .cur::before { content: "\25B6  "; }
 #how > summary { cursor: pointer; }
-a.result { grid-template-columns: minmax(0, 1fr) auto; margin: 0; border-color: var(--hair); font: 17px/1.3 var(--serif); }
+
+/* done: the end of the process. The sun of the opening page, the design's name, what it holds, and its two results as two doors. */
+.done { max-width: 900px; min-height: 100%; margin: 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; padding-bottom: 5vh; }
+.done .hero { padding: 0; }
+.done .hero .logo { width: 124px; height: 124px; }
+.done .hero .cap { margin: 8px 0 4px; color: var(--gold); letter-spacing: .26em; animation-delay: .04s; }
+.done .hero h1 { margin: 0; font-size: 46px; overflow-wrap: anywhere; }
+.done > * { animation: rise .5s both; } #counts { animation-delay: .18s; } #accepted { animation-delay: .24s; } #results { animation-delay: .3s; } #kept { animation-delay: .36s; }
+#counts { display: flex; justify-content: center; }
+#counts > div { display: grid; justify-items: center; align-content: start; min-width: 132px; padding: 0 26px; }
+#counts > div + div { border-left: 1px solid var(--hair); }
+#counts b { font: 400 46px/1 var(--serif); color: #fff1d2; font-variant-numeric: lining-nums; }
+#counts span { margin-top: 6px; font: 600 11px var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+#counts small { margin-top: 5px; font-size: 13px; color: var(--ok); }
+#accepted { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 0; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+#accepted li { display: grid; grid-template-columns: auto auto; align-items: center; gap: 2px 9px; white-space: nowrap; }
+#accepted li::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 3px rgba(242, 200, 119, .2); }
+#accepted li + li { margin-left: 16px; padding-left: 64px; background: linear-gradient(rgba(242, 200, 119, .5), rgba(242, 200, 119, .5)) 0 10px / 48px 1px no-repeat; }
+#accepted b { font-weight: 600; }
+#accepted span { grid-column: 2; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+#results { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; width: 100%; }
+.result { color: var(--ink); text-decoration: none; }
+#results .result { position: relative; display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 4px 18px; align-content: start; padding: 20px 22px 18px; background: var(--glass); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 20px 60px rgba(0, 0, 0, .45); transition: border-color .15s, background .15s, translate .15s; }
+#results a.result:hover { border-color: var(--gold); background: rgba(34, 26, 12, .82); translate: 0 -2px; }
+#results div.result { border-style: dashed; box-shadow: none; opacity: .7; }
+#results .result > b { font: italic 400 25px/1.2 var(--serif); }
+#results .says { grid-column: 2; color: var(--soft); }
+#results code { grid-column: 2; justify-self: start; margin-top: 6px; }
+#results .open { grid-column: 2; justify-self: end; margin-top: 2px; padding: 5px 15px; border-radius: 999px; background: var(--gold); color: #1c1403; font-weight: 600; }
+#results .open::after { content: " \203A"; }
+/* each door has its picture: the map's orbits, the plan's waves */
+.pic { grid-row: 1 / 5; position: relative; width: 76px; height: 76px; border-radius: 50%; }
+.map .pic { background: radial-gradient(circle closest-side, #ffe2a4, #f7a531 16%, rgba(247, 165, 49, .2) 26%, transparent 38%); }
+.map .pic::before, .map .pic::after { content: ""; position: absolute; inset: 14px 2px; border: 1px solid rgba(242, 200, 119, .6); border-radius: 50%; transform: rotate(-18deg); }
+.map .pic::after { inset: 25px 14px; border-color: rgba(242, 200, 119, .4); box-shadow: 27px -4px 0 -19px #8fc3ff; }
+.tasks .pic { border-radius: 0; background: linear-gradient(var(--gold), var(--gold)) 4px 12px / 30px 9px, linear-gradient(var(--gold), var(--gold)) 40px 12px / 30px 9px, linear-gradient(rgba(242, 200, 119, .6), rgba(242, 200, 119, .6)) 4px 33px / 20px 9px, linear-gradient(rgba(242, 200, 119, .6), rgba(242, 200, 119, .6)) 30px 33px / 20px 9px, linear-gradient(rgba(242, 200, 119, .6), rgba(242, 200, 119, .6)) 56px 33px / 14px 9px, linear-gradient(rgba(242, 200, 119, .32), rgba(242, 200, 119, .32)) 4px 54px / 66px 9px; background-repeat: no-repeat; }
+#kept { margin: 0; text-align: center; font-size: 13px; }
+#kept code { overflow-wrap: anywhere; }
+/* a plain link to a result, where a screen has one */
+div > a.result:only-child { display: flex; justify-content: space-between; padding: 11px 12px; border: 1px solid var(--hair); border-radius: 10px; font: 17px/1.3 var(--serif); }
+/* a result, opened inside the site: its own page under a thin head with the way back */
+#result-view { display: flex; flex-direction: column; height: 100%; }
+#result-view header { flex: none; display: flex; align-items: center; gap: 16px; padding: 7px 14px; background: rgba(40, 28, 6, .5); border-bottom: 1px solid var(--line); }
+#result-view h2 { flex: 1; min-width: 0; margin: 0; font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#result-back { padding: 5px 15px; white-space: pre; }
+#result-alone { font-size: 13px; white-space: nowrap; }
+#main #result { flex: 1; min-height: 0; height: auto; background: var(--bg); }
 label:has(> input[type=radio]) { margin-right: 14px; cursor: pointer; }
 
 /* what went wrong: fades by itself, or the x closes it */

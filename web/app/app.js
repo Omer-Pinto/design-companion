@@ -179,7 +179,7 @@ const copyBtn = (cmd) => h("button", { class: "copy", text: "Copy", onclick: asy
 // Back asks first: it drops the current step's session and stops using its rounds.
 const label = (k) => (k === "idea" ? "Idea" : STEPS.find(([x]) => x === k)[1]);
 // Looking at a passed step asks the server for nothing but reads.
-function see(e) { const k = e.currentTarget.dataset.step; look = k === state.step ? null : k; strip(); render(); }
+function see(e) { const k = e.currentTarget.dataset.step; look = k === state.step ? null : k; leave(); strip(); render(); }
 function askBack(e) {
   e.stopPropagation();
   closeBack();
@@ -196,15 +196,16 @@ const closeBack = () => $("back-box")?.remove();
 window.addEventListener("blur", closeBack); // a click inside the map leaves this page: the question is withdrawn, like Sessions
 document.addEventListener("click", (e) => { if (!e.target.closest?.("#back-box")) closeBack(); });
 
-// What only opens and closes has one look: a toggle that says whether it is open. Each opens a column of the drawer under
-// the bar's row, which pushes the page down and so never covers the map's own buttons.
+// What only opens and closes has one look: a toggle that says whether it is open. Each opens a panel that floats over the
+// page, so the page under it keeps its size and its place. Changes may stay open while he works, so it sits where the map
+// has nothing of its own: on the left, under the map's title and over its key. The log and Sessions drop from their toggles.
 const open = { changes: false, log: false, sessions: false }; // kept across a redraw of the bar
 const tog = (id, opens, isOpen, onclick, props, ...kids) => h("button", { id, class: "tog", "aria-expanded": String(!!isOpen), "aria-controls": opens, onclick, ...props }, ...kids);
 const col = (id, ...kids) => h("section", { id, hidden: open[id] ? null : "" }, ...kids);
 function show(k, on) {
   open[k] = on;
   $(`${k}-box`)?.setAttribute("aria-expanded", String(on));
-  if ($(k)) $(k).hidden = !on;
+  if ($(k)) { $(k).hidden = !on; $(k).classList.toggle("in", on); }
   const r = onScreen();
   if (k === "changes" && on && r?.latest) { markRead(r.step, r.round.round); $("changes-box")?.classList.remove("unread"); }
 }
@@ -221,7 +222,7 @@ function help(on) {
   if (on) $("help-x").focus(); else if (was) $("help")?.focus();
 }
 $("help-box").addEventListener("click", (e) => e.target === e.currentTarget && help(false)); // a click beside the sheet closes it
-// Escape closes what is open, the newest kind first: the question, the help, then the drawer.
+// Escape closes what is open, the newest kind first: the question, the help, then the panels.
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if ($("back-box")) return closeBack();
@@ -242,7 +243,7 @@ function strip() {
   shown = status.session_id;
   const el = $("strip"), cur = state.step, i = ORDER.indexOf(cur), s = status.state;
   // A passed step is a button to look at it; the current one too, while another is looked at.
-  const step = (k) => { const past = ORDER.indexOf(k) < i, on = past || (k === cur && look);
+  const step = (k) => { const past = ORDER.indexOf(k) < i, on = past || (k === cur && (look || asked()));
     return h(on ? "button" : "span", { class: `step ${k === cur ? "now" : past ? "past" : ""}${k === look ? " look" : ""}`, "data-step": k, "aria-current": k === cur ? "step" : null, text: label(k),
       title: on ? (k === cur ? `Return to ${label(k)}` : `Look at ${label(k)}`) : null, onclick: on ? see : null }); };
   const busy = s === "running", blocked = busy || s === "failed", working = ["zones", "map", "tasks"].includes(cur);
@@ -270,17 +271,22 @@ function strip() {
     tog("sessions-box", "sessions", open.sessions, () => show("sessions", !open.sessions), { title: "The agents' sessions, and the command to open each in a terminal", text: "Sessions" }),
     tog("help", "help-box", helpOpen, () => help(!helpOpen), { title: "The map, explained", text: "Help" }));
   const says = (busy && status.live_line) || "";
-  const row = h("div", { class: "row" }, h("a", { id: "home", href: `?project=${enc(project)}`, title: "All the designs of this project" }, h("img", { class: "logo", src: "logo.svg", alt: "Design Companion" })), h("b", { text: state.title, title: state.title }),
+  const row = h("div", { class: "row" }, h("a", { id: "home", href: "/app/", title: "Home: the opening page, with the folders opened lately" }, h("img", { class: "logo", src: "logo.svg", alt: "Design Companion" })), h("b", { text: state.title, title: state.title }),
     h("nav", { class: "steps", "aria-label": "Steps" }, ["idea", ...ORDER].map(step)), acts, h("span", { id: "live", class: "muted", text: says, title: says }), views);
+  // A round that was brought back carries the list of the round it came from: the heading says so.
+  const from = on?.round.restored_from?.round;
   const drawer = h("div", { id: "drawer" },
-    points.length ? col("changes", h("h3", {}, `Round ${n}: what changed`, h("span", { class: "cap", text: `${points.length} point${points.length > 1 ? "s" : ""}` })),
+    points.length ? col("changes", h("button", { id: "changes-x", class: "x", "aria-label": "Close the list of changes", title: "Close (Esc)", text: "×", onclick: () => show("changes", false) }),
+      h("h3", {}, from ? `Round ${n} is round ${from} brought back` : `Round ${n}: what changed`, h("span", { class: "cap", text: `${points.length} point${points.length > 1 ? "s" : ""}` })),
+      from ? h("p", { id: "brought", text: `These were round ${from}'s changes.` }) : null,
       lead ? h("p", { class: "lead", text: lead }) : null, // the agent's own words on the round, before its points
-      h("ul", {}, points.map((p) => h("li", {}, h("b", { text: p.text }), p.sub?.length ? h("ul", {}, p.sub.map((t) => h("li", { text: t }))) : null)))) : null, col("log"),
-    col("sessions", h("h4", { class: "cap", text: "Sessions" }), ["zones", "map", "tasks"].map((k) => { const v = state.steps[k];
-      return h("div", {}, h("b", { text: `${k} (${v.status})` }), // the command names the session, so the id is not written twice
-        v.reattach_command ? [h("code", { class: "reattach", text: v.reattach_command }), copyBtn(v.reattach_command)] : v.session_id ? h("code", { text: v.session_id }) : h("span", { class: "muted", text: "no session yet" })); })));
+      h("ul", {}, points.map((p) => h("li", {}, h("b", { text: p.text }), p.sub?.length ? h("ul", {}, p.sub.map((t) => h("li", { text: t }))) : null)))) : null,
+    h("div", { class: "pops" }, col("log"),
+      col("sessions", h("h4", { class: "cap", text: "Sessions" }), ["zones", "map", "tasks"].map((k) => { const v = state.steps[k];
+        return h("div", {}, h("b", { text: `${k} (${v.status})` }), // the command names the session, so the id is not written twice
+          v.reattach_command ? [h("code", { class: "reattach", text: v.reattach_command }), copyBtn(v.reattach_command)] : v.session_id ? h("code", { text: v.session_id }) : h("span", { class: "muted", text: "no session yet" })); }))));
   el.dataset.state = s;
-  const at = Object.keys(open).map((k) => [k, $(k)?.scrollTop]); // where he had scrolled each column of the drawer
+  const at = Object.keys(open).map((k) => [k, $(k)?.scrollTop]); // where he had scrolled each panel
   el.replaceChildren(row, drawer);
   // What must be seen without opening anything: a band under the row.
   if (s === "failed") el.append(h("div", { id: "failed", class: "band", role: "status" }, h("b", { class: "bad", text: "The round failed" }), h("ul", { id: "faults" }, status.faults.map((f) => h("li", { text: f }))),
@@ -646,23 +652,70 @@ function verdict(n, v, names = {}) {
   box.append(h("div", {}, h("a", { id: "plan-link", href: `/result-pages/${enc(design)}/tasks.html?project=${enc(project)}&round=latest`, target: "_blank", text: "Read the whole plan" })));
   return box;
 }
-function resultLink(step, label) { return h("div", {}, h("a", { class: "result", "data-step": step, href: "#", text: label, onclick: async (e) => { e.preventDefault(); const r = await call("GET", `${D}/steps/${step}/result`); r.url ? (location.href = r.url) : toast("No result yet."); } })); }
-function done() {
-  return h("div", { class: "box stack" }, h("h2", { text: "Done" }), resultLink("map", "Design map result"), resultLink("tasks", "Task breakdown result"));
+// ---------- done, and the results ----------
+// A result opens inside the site: the bar stays, the result's own page shows under it. The address says which one
+// (#result=map, #result=tasks, #result=plan: the plan as it stands, before Accept), so the browser's Back leaves it and a bookmark opens it.
+const RESULTS = { map: "Design map result", tasks: "Task breakdown result", plan: "The whole plan, as it stands" };
+function asked() {
+  const k = new URLSearchParams(location.hash.slice(1)).get("result");
+  if (!state || !Object.hasOwn(RESULTS, k || "")) return null;
+  return (k === "plan" ? state.steps.tasks.rounds.length : state.steps[k].has_result) ? k : null;
+}
+const leave = () => { if (location.hash) history.pushState(null, "", location.pathname + location.search); };
+window.addEventListener("hashchange", () => { if (state) { strip(); render(); } });
+// "Read the whole plan" on the task breakdown screen opens here too; with Ctrl or Cmd it still opens in a tab of its own.
+document.addEventListener("click", (e) => { if (e.target.closest?.("#plan-link") && !(e.metaKey || e.ctrlKey || e.shiftKey || e.button)) { e.preventDefault(); location.hash = "result=plan"; } });
+async function resultView(k) {
+  const old = $("result-view"), key = `${k}:${look || state.step}:${state.steps.tasks.rounds.length}`; // a new round of the plan is another page
+  if (old?.dataset.k === key) return old; // the polling draws the screen again: the page he reads is not loaded again
+  const url = k === "plan" ? `/result-pages/${enc(design)}/tasks.html?project=${enc(project)}&round=latest` : (await call("GET", `${D}/steps/${k}/result`)).url;
+  return h("div", { id: "result-view", "data-k": key },
+    h("header", {}, h("button", { id: "result-back", text: `‹  Back to ${label(look || state.step)}`, onclick: () => { leave(); strip(); render(); } }), h("h2", { text: RESULTS[k] }),
+      h("a", { id: "result-alone", href: url, target: "_blank", title: "The same page, without this site around it", text: "Open in its own tab" })),
+    h("iframe", { id: "result", src: url, title: RESULTS[k] }));
+}
+function resultLink(step, label) { return h("div", {}, h("a", { class: "result", "data-step": step, href: `#result=${step}`, text: label })); }
+async function latestOf(step) {
+  for (const i of [...state.steps[step].rounds].reverse()) { const r = await call("GET", `${D}/steps/${step}/rounds/${i}`); if (!r.failed) return r.content; }
+  return null;
+}
+// The end of the process. Every number is counted from the accepted map and plan, every time is the log's own line: nothing is made up.
+async function done() {
+  const m = mapRound || {}, plan = (await latestOf("tasks")) || {}, many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const zs = m.zones || [], ds = m.decisions || [], ok = ds.filter((d) => d.status === "approved").length;
+  const ts = plan.tasks || (plan.waves || []).flatMap((w) => w.tasks || []), ws = plan.plan?.waves || plan.waves || [];
+  const when = (k) => { const at = Date.parse(logLines.findLast((l) => l.step === k && / accepted$/.test(l.text))?.at); return isNaN(at) ? null : new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+  const count = (id, n, word, under) => h("div", { id }, h("b", { text: n }), h("span", { text: word }), under ? h("small", { text: under }) : null);
+  const card = (k, name, says, file) => h(state.steps[k].has_result ? "a" : "div", { class: `result ${k}`, "data-step": k, href: state.steps[k].has_result ? `#result=${k}` : null },
+    h("i", { class: "pic", "aria-hidden": "true" }), h("b", { text: name }), h("span", { class: "says", text: state.steps[k].has_result ? says : "Its page was not written." }), h("code", { text: file }),
+    state.steps[k].has_result ? h("span", { class: "open", text: "Open" }) : null);
+  return h("div", { class: "done" },
+    h("div", { class: "hero" }, h("img", { class: "logo", src: "logo.svg", alt: "" }), h("p", { class: "cap", text: "The design is done" }), h("h1", { id: "done-title", text: state.title }),
+      h("p", { class: "tag", text: "Every step was accepted. Here is what the design holds, and its two results." })),
+    h("div", { id: "counts" }, count("n-zones", zs.length, zs.length === 1 ? "zone" : "zones"),
+      count("n-decisions", ds.length, ds.length === 1 ? "decision" : "decisions", ds.length ? (ok === ds.length ? "all approved" : `${ok} approved`) : null),
+      count("n-tasks", ts.length, ts.length === 1 ? "task" : "tasks"), ws.length ? count("n-waves", ws.length, ws.length === 1 ? "wave" : "waves") : null),
+    h("ol", { id: "accepted", "aria-label": "The steps, as they were accepted" }, [["zones", "Zones"], ["map", "Design map"], ["tasks", "Task breakdown"]].map(([k, name]) =>
+      h("li", { "data-step": k }, h("b", { text: name }), h("span", { text: when(k) ? `accepted ${when(k)}` : "accepted" })))),
+    h("div", { id: "results" },
+      card("map", "Design map", `The map as it was accepted, to fly through and read: ${many(zs.length, "zone")}, ${many(ds.length, "decision")}.`, "design-map.html"),
+      card("tasks", "Task breakdown", `The plan to build it: ${many(ts.length, "task")}${ws.length ? ` in ${many(ws.length, "wave")}` : ""}, each with the decisions it covers.`, "task-breakdown.html")),
+    h("p", { id: "kept", class: "muted" }, "Both are files in ", h("code", { text: `${project}/.design-companion/${design}/` }), ": they open from the folder too, without this site."));
 }
 
 // ---------- the loop ----------
 async function render() {
-  const main = $("main"), cur = look || state.step;
+  const main = $("main"), cur = look || state.step, res = asked(), on = () => `${asked()}:${look || state.step}`, mine = on();
   // The map as loaded on this step stays, hidden under an earlier step's screen: it is never reloaded under the human's hands.
   const kept = () => ($("map")?.dataset.at === state.step ? $("map") : null);
   let view;
-  if (cur === "map" && !goodMap) view = h("div", { id: "no-map", class: "box stack" }, h("h2", { text: "Design map" }), h("p", { class: "muted", text: "No map yet. Run Round starts the first round of the map: the code is analysed first, so it takes longer than the others." }));
+  if (res) view = await resultView(res);
+  else if (cur === "map" && !goodMap) view = h("div", { id: "no-map", class: "box stack" }, h("h2", { text: "Design map" }), h("p", { class: "muted", text: "No map yet. Run Round starts the first round of the map: the code is analysed first, so it takes longer than the others." }));
   else if (cur === "map") view = kept() || h("iframe", { id: "map", "data-at": state.step, src: `/map/?project=${enc(project)}&design=${enc(design)}` });
   else view = await { idea, mode, zones, tasks, done }[cur]();
-  if (cur !== (look || state.step)) return; // he may have gone to another step while this one loaded
+  if (mine !== on()) return; // he may have gone to another step, or into a result, while this one loaded
   const map = kept();
-  main.className = cur === "map" && goodMap ? "full" : "";
+  main.className = res || (cur === "map" && goodMap) ? "full" : "";
   [...main.children].forEach((c) => c === map || c === view || c.remove());
   if (map) map.style.display = map === view ? "" : "none";
   if (!view.parentNode) main.append(view);
