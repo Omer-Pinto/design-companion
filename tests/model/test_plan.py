@@ -1,5 +1,5 @@
-"""The check of a tasks hand-in: the wave system's validator rule by rule (a Python port), the flat list, the coverage
-of the map's decisions, the lengths, and the reviewer's verdict."""
+"""The check of a tasks hand-in: the wave system's validator rule by rule (a Python port) and nothing of ours on the plan
+itself; then what this application adds: the flat list, the coverage of the map's decisions, and the reviewer's verdict."""
 import copy
 import json
 import shutil
@@ -74,18 +74,45 @@ def test_what_javascript_would_crash_on_is_a_plain_line():
     assert "earlier version" in P.hand_in_faults({"mode": "flat", "plan": None, "tasks": [], "uncovered": []}, MAP)[0]
 
 
-def test_the_wave_rules_a_program_can_see():
-    lim = limits.read()["tasks"]
-    many = lambda h: W(h).update(parts=[{**copy.deepcopy(PT(h)), "id": f"1{c}"} for c in "ABCDEFG"])
-    assert f"plan wave 1: 7 parts; a wave has at most {lim['parts_per_wave']}" in faults(many, map_=None)
-    assert "plan wave 0: wave 0 is the orchestrator's own setup, done in order: one part" in faults(
-        lambda h: W(h, 0)["parts"].append({**copy.deepcopy(PT(h, 0)), "id": "0B"}), map_=None)
-    both = 'a test task has "test": true and a task cell that starts with [TEST]; it has only one of the two'
-    assert f"plan wave 1 part 1A task 2: {both}" in faults(lambda h: PT(h)["tasks"][1].update(test=False))
-    assert f"plan wave 1 part 1A task 1: {both}" in faults(lambda h: PT(h)["tasks"][0].update(test=True))
-    empty = faults(lambda h: PT(h)["tasks"][1].update(pv=" "))  # the column that tells the product story has no holes
-    assert len(empty) == 1 and empty[0].startswith("plan wave 1 part 1A task 2: the product improvement view is empty")
-    assert faults(lambda h: PT(h)["tasks"][0].update(pv="", pvRef="Not standalone - see 2A task 1.")) == []
+def roomy(h: dict) -> dict:
+    """The sample plan made long and wide, in every way this application once limited: every text of it many times the
+    length, a wave of nine parts, wave 0 in two parts, a product view of six sentences, a product view beside a pvRef, an
+    empty product view, a test task with no [TEST] in its cell, and a long ledger line."""
+    long = lambda text: " ".join([text or "x"] * 12)
+    p = h["plan"]
+    p.update(project=long(p["project"]), inputs=long(p["inputs"]), guidingPrinciple=long(p["guidingPrinciple"]))
+    for w in p["waves"]:
+        w.update({k: long(w.get(k)) for k in ("name", "gives", "decides", "leavesOpen", "afterWave")})
+        for part in w["parts"]:
+            part.update(name=long(part["name"]), scope=long(part["scope"]))
+            for a in part.get("adrLegend", []):
+                a["line"] = long(a["line"])
+            for t in part["tasks"]:
+                t.update(pv=long(t["pv"]), task=long(t["task"]), target=long(t["target"]), notes=long(t.get("notes")))
+    W(h)["parts"] += [{**copy.deepcopy(PT(h)), "id": f"1{c}"} for c in "DEFGHI"]
+    W(h, 0)["parts"].append({**copy.deepcopy(PT(h, 0)), "id": "0B"})
+    one, two, three = PT(h, 2)["tasks"][0], PT(h, 2, 1)["tasks"][0], PT(h, 3)["tasks"][0]
+    one["pv"] = " ".join(f"Thing {i} works." for i in range(6))
+    two.update(pv="It shows with the list.", pvRef="Not standalone - see 2A task 1.")
+    three["pv"] = ""
+    PT(h)["tasks"][1].update(task="Token and hash, tested")
+    for r in h["ledger"]:
+        r["text"] = long(r["text"])
+    return h
+
+
+def test_a_long_and_wide_plan_that_the_wave_systems_validator_accepts_is_accepted(tmp_path):
+    """No limit of this application is on the plan: not on a text's length, not on how many parts a wave has."""
+    h = roomy(good())
+    assert len(W(h)["parts"]) == 9 and len(PT(h)["tasks"][0]["target"]) > 1000
+    assert P.hand_in_faults(h, MAP) == []
+    for name, text in (("plan/plan.json", json.dumps(h["plan"])), ("progress/status.json", json.dumps(P.fresh_status(h["plan"]))),
+                       ("progress/ledger.jsonl", "".join(json.dumps(r) + "\n" for r in P.stamped(h["ledger"])))):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(text)
+    assert P.state_faults(tmp_path) == []
+    if shutil.which("node") and VALIDATOR.exists():  # the wave system's own gate says the same
+        assert subprocess.run(["node", str(VALIDATOR), str(tmp_path)], capture_output=True).returncode == 0
 
 
 def test_a_flat_list_is_one_wave_with_one_part_and_runs_as_a_plain_ordered_list():
@@ -119,24 +146,19 @@ def test_every_decision_of_the_map_is_accounted_for():
     assert faults(lambda h: h["coverage"].pop(0), map_=rejected) == []  # a rejected decision needs no mention
 
 
-def test_the_plans_texts_are_held_to_the_limits_file(tmp_path):
+def test_of_the_hand_in_only_the_coverages_why_is_held_to_the_limits_file(tmp_path):
     lim = limits.read()["tasks"]
-    long = lambda h: (PT(h)["tasks"][0].update(target="x" * 900, pv="y" * 400), W(h).update(gives="z" * 300), h["coverage"][1].update(why="w" * 300),
-                      h["ledger"][0].update(text="l" * 400))
-    assert faults(long) == [
-        f"plan wave 1 gives: 300 characters; what a wave gives is one line, at most {lim['wave_gives']}",
-        f"plan wave 1 part 1A task 1 pv: 400 characters; the product improvement view is a few short sentences, at most {lim['task_pv']}",
-        f"plan wave 1 part 1A task 1 target: 900 characters; the target is readable prose, not the whole design, at most {lim['task_target']}",
-        f"ledger line 1: 400 characters; a ledger line is one plain sentence or two, at most {lim['ledger_text']}",
+    assert set(lim) == {"coverage_why", "verdict_summary", "verdict_sentences", "verdict_note", "verdict_where", "verdict_fault", "verdict_fix", "verdict_fixed"}
+    assert faults(lambda h: h["coverage"][1].update(why="w" * 300)) == [
         f"coverage sec-lifetime why: 300 characters; why a decision is not fully covered is one short line, at most {lim['coverage_why']}"]
     content = json.loads(limits.FILE.read_text())
-    content["tasks"]["task_cell"] = 5  # a changed number holds at the next check
+    content["tasks"]["coverage_why"] = 5  # a changed number holds at the next check
     (tmp_path / "limits.json").write_text(json.dumps(content))
-    assert any("task cell is short, at most 5" in f for f in P.hand_in_faults(good(), MAP, tmp_path / "limits.json"))
-    del content["tasks"]["task_pv"]  # a file that cannot be used is never "no limit", and is not the builder's fault
+    assert any("one short line, at most 5" in f for f in P.hand_in_faults(good(), MAP, tmp_path / "limits.json"))
+    del content["tasks"]["coverage_why"]  # a file that cannot be used is never "no limit", and is not the builder's fault
     (tmp_path / "limits.json").write_text(json.dumps(content))
     only = P.hand_in_faults(good(), MAP, tmp_path / "limits.json")
-    assert len(only) == 1 and isinstance(only[0], limits.LimitsFault) and '"tasks.task_pv" is missing' in only[0]
+    assert len(only) == 1 and isinstance(only[0], limits.LimitsFault) and '"tasks.coverage_why" is missing' in only[0]
 
 
 def test_the_ledger_lines():
@@ -156,11 +178,18 @@ def test_a_fresh_status_follows_from_the_plan_and_the_whole_folder_passes_the_re
     broken["waves"].pop()
     assert P.status_faults(h["plan"], broken) == ["status.json: 3 waves vs 4 in plan.json", 'status wave 1 part 1A: illegal status "finished"',
                                                   "status wave 1 part 1A: done 1 != 0 tasks marked done"]
-    for name, text in (("plan/plan.json", json.dumps(h["plan"])), ("progress/status.json", json.dumps(st)), ("pipeline.json", '{"stage": "done"}'),
+    for name, text in (("plan/plan.json", json.dumps(h["plan"])), ("progress/status.json", json.dumps(st)),
                        ("progress/ledger.jsonl", "".join(json.dumps(r) + "\n" for r in P.stamped(h["ledger"])))):
         (tmp_path / name).parent.mkdir(exist_ok=True)
         (tmp_path / name).write_text(text)
     assert P.state_faults(tmp_path) == []
+    flat = tmp_path / "flat"  # the same three files side by side, as a design's folder holds them
+    flat.mkdir()
+    for name in ("plan/plan.json", "progress/status.json", "progress/ledger.jsonl"):
+        shutil.copy(tmp_path / name, flat / Path(name).name)
+    assert P.files_faults(flat / "plan.json", flat / "status.json", flat / "ledger.jsonl") == []
+    (flat / "status.json").write_text(json.dumps(broken))
+    assert P.files_faults(flat / "plan.json", flat / "status.json", flat / "ledger.jsonl")[0] == "status.json: 3 waves vs 4 in plan.json"
     if shutil.which("node") and VALIDATOR.exists():
         said = subprocess.run(["node", str(VALIDATOR), str(tmp_path)], capture_output=True, text=True)
         assert said.returncode == 0 and "plan/plan.json, progress/status.json, progress/ledger.jsonl" in said.stdout, said.stderr
@@ -224,7 +253,7 @@ def test_an_id_of_the_wrong_kind_is_a_plain_fault_never_a_crash(bad):
               lambda h: h["coverage"][0].update(extent=bad), lambda h: h["ledger"][0].update(kind=bad), lambda h: PT(h)["tasks"][0].update(pv=bad, task=bad)]
     for change in places:
         said = faults(change)
-        assert said and all(isinstance(f, str) for f in said)
+        assert (said or bad is None) and all(isinstance(f, str) for f in said)  # an empty cell is the validator's to allow, and it does
     h = good()
     st = P.fresh_status(h["plan"])
     st["waves"][1]["parts"][0].update(id=bad)
@@ -233,21 +262,3 @@ def test_an_id_of_the_wrong_kind_is_a_plain_fault_never_a_crash(bad):
     assert P.status_faults(h["plan"], st) and P.hand_in_faults(h | {"status": st}, MAP)
     PT(h).update(id=bad)
     assert P.fresh_status(h["plan"]) and P.counts(h["plan"])["tasks"] == 14  # what follows from a plan does not crash on it either
-
-
-def test_the_product_view_is_a_few_sentences_and_empty_beside_a_pvref():
-    lim = limits.read()["tasks"]
-    many = " ".join(f"Thing {i} works." for i in range(lim["task_pv_sentences"] + 1))
-    assert faults(lambda h: PT(h)["tasks"][0].update(pv=many)) == [
-        f"plan wave 1 part 1A task 1 pv: {lim['task_pv_sentences'] + 1} sentences; the product improvement view is at most {lim['task_pv_sentences']}"]
-    twice = faults(lambda h: PT(h)["tasks"][0].update(pv="Not standalone - see 2A task 1.", pvRef="Not standalone - see 2A task 1."))
-    assert twice == ["plan wave 1 part 1A task 1: it has a pvRef, so its pv is empty: the page shows both, one after the other"]
-
-
-def test_the_plans_name_its_inputs_line_and_a_pvref_are_short():
-    lim = limits.read()["tasks"]
-    long = lambda h: (h["plan"].update(project="n" * 90, inputs="i" * 300), PT(h)["tasks"][0].update(pv="", pvRef="r" * 200))
-    assert faults(long) == [
-        f"plan project: 90 characters; the plan's name is the project's name, a few words, at most {lim['plan_name']}",
-        f"plan inputs: 300 characters; the inputs line says which map the plan was made from, in one short line, at most {lim['plan_inputs']}",
-        f"plan wave 1 part 1A task 1 pvRef: 200 characters; a pvRef points at one other task in a few words, at most {lim['task_pv_ref']}"]

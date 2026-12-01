@@ -6,12 +6,12 @@
 <title>{{title}}</title>
 <!--
   The task breakdown of a design, as the wave system shows a plan. One file, no server: the plan's JSON is inside the page.
+  Its other page is the progress (progress.html), as in the wave system.
 
-  The styles and the three drawing functions (the plan, the progress, the ledger) are copied from the owner's wave system,
-  ~/.claude/skills/devflow-visual-planning/app-template/ (task_breakdown.html, progress.html, progress_report.html), so that
-  a plan looks here exactly as it looks there. What changed in the copy: the data is read from this page and not fetched,
-  each page's styles are held to its own view (.tb, .pg, .rp), and a flat list is drawn as one table. The coverage view
-  (.cv) is this application's own, in the same look. When the wave system's pages change, copy them again.
+  The styles and the drawing function of the plan are copied from the owner's wave system,
+  ~/.claude/skills/devflow-visual-planning/app-template/task_breakdown.html, so that a plan looks here exactly as it looks
+  there. What changed in the copy: the data is read from this page and not fetched, and a flat list is drawn as one table.
+  The coverage view (.cv) is this application's own, in the same look. When the wave system's page changes, copy it again.
 -->
 <style>
   :root{
@@ -26,7 +26,7 @@
   .meta{color:var(--ink2);font-size:13px}
   .empty{color:var(--muted);padding:60px;text-align:center}
 
-  /* the bar on top: the wave system's shell bar, with the views in place of the session's state */
+  /* the bar on top: the wave system's shell bar, with the plan's pages in place of the session's state */
   #views{position:fixed;top:0;left:0;right:0;z-index:9;display:flex;gap:6px;align-items:center;padding:7px 24px;font:12.5px/1.4 -apple-system,"Segoe UI",Roboto,sans-serif;border-bottom:1px solid var(--line);background:var(--surface)}
   #views a{color:var(--ink2);text-decoration:none;padding:4px 12px;border-radius:6px}
   #views a.on{background:var(--surface2);color:var(--ink);font-weight:600}
@@ -62,9 +62,9 @@
   .after b{color:var(--ink)}
   tr.flash td{background:#3a2d12;transition:background .3s}
 
-  /* ---- progress.html (and the coverage view, which borrows its tiles, chips and headings) ---- */
-  .pg h1,.cv h1,.rp h1{font-size:22px;margin:0 0 2px}
-  .pg .meta,.cv .meta,.rp .meta{margin-bottom:22px}
+  /* ---- from progress.html: the tiles, chips and headings the coverage view borrows ---- */
+  .pg h1,.cv h1{font-size:22px;margin:0 0 2px}
+  .pg .meta,.cv .meta{margin-bottom:22px}
   .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:26px}
   .tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 18px}
   .tile .v{font-size:26px;font-weight:700}
@@ -72,7 +72,7 @@
   .tile .sub{font-size:12.5px;color:var(--ink2);margin-top:4px}
   .barwrap{background:var(--surface2);border-radius:6px;height:10px;overflow:hidden;margin-top:10px}
   .bar{height:100%;background:var(--good);border-radius:6px}
-  .pg h2,.cv h2,.rp h2{font-size:16px;margin:30px 0 10px;color:var(--ink2);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+  .pg h2,.cv h2{font-size:16px;margin:30px 0 10px;color:var(--ink2);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
   .graphcard{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;overflow-x:auto}
   .chain{display:flex;align-items:stretch;gap:0}
   .node{min-width:150px;border-radius:8px;padding:10px 12px;font-size:12.5px;line-height:1.45;border:1.5px solid var(--line);background:var(--surface2);color:var(--ink2)}
@@ -104,17 +104,6 @@
   .mini i{display:block;height:100%;background:var(--good)}
   .heavy{color:var(--accent);font-size:11px;margin-left:6px}
 
-  /* ---- progress_report.html ---- */
-  .rp .row{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:8px;font-size:13.5px;display:flex;gap:12px;align-items:baseline}
-  .rp .row .txt{color:var(--ink2);flex:1}
-  .rp .row .ts{color:var(--muted);font-size:11.5px;white-space:nowrap}
-  .kind{font-size:11px;font-weight:600;border-radius:5px;padding:2px 8px;white-space:nowrap}
-  .k-gate-catch{background:#33150f;color:#f0a08a}
-  .k-deferral{background:#3a2d12;color:#f0d9a8}
-  .k-ruling{background:#122a40;color:#8ec4f5}
-  .k-test-recon{background:#12330f;color:#7fe07f}
-  .k-note{background:var(--surface2);color:var(--muted)}
-
   /* ---- the coverage view: this application's own ---- */
   .cv td.dec{width:30%} .cv td.dec small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
   .cv td.ext{width:120px}
@@ -131,23 +120,23 @@
 <script type="application/json" id="plan-json">{{data}}</script>
 <nav id="views">
   <a href="#plan" data-view="plan">Task breakdown</a>
-  <a href="#progress" data-view="progress">Progress</a>
   <a href="#coverage" data-view="coverage">Coverage of the map</a>
-  <a href="#report" data-view="report">Report</a>
+  <a href="progress.html" data-page="progress">Progress</a>
   <span class="sum" id="sum"></span>
 </nav>
 <div class="doc">
   <div id="oldnote" class="oldnote" hidden></div>
   <div class="view tb" id="v-plan"></div>
-  <div class="view pg" id="v-progress"></div>
   <div class="view cv" id="v-coverage"></div>
-  <div class="view rp" id="v-report"></div>
 </div>
 <script>
 const esc=t=>String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 const DATA=JSON.parse(document.getElementById('plan-json').textContent);
 const plan=DATA.plan||{waves:[]}, st=DATA.status||{waves:[]}, FLAT=DATA.mode==='flat';
-const MARK={done:'✓',active:'▶',pending:'○',blocked:'⛔',review:'◐'};
+// the other page of the plan: a file beside this one, or the same address on the site (the page's own question mark goes along)
+const pageUrl=(page,view)=>((DATA.links||{})[page]||'#')+location.search+(view?'#'+view:'');
+document.querySelectorAll('#views a[data-page]').forEach(a=>{ a.href=pageUrl(a.dataset.page,a.dataset.view); });
+if(DATA.note){ const o=document.getElementById('oldnote'); o.hidden=false; o.textContent=DATA.note; }
 const tid=(w,p,n)=>`t-${w}-${p}-${n}`.replace(/[^\w-]/g,'_');
 const taskRow=(w,p,t)=>{
   const pv=(t.pvRef?`<span class="ref">${esc(t.pvRef)}</span> `:'')+esc(t.pv||'');
@@ -192,95 +181,6 @@ function renderPlan(){
   document.getElementById('v-plan').innerHTML=h.join('\n');
 }
 
-// ---- progress.html's render(), plan and status read from this page ----
-function renderProgress(){
-  const sw=Object.fromEntries((st.waves||[]).map(w=>[String(w.id),w]));
-  const waveTotals={};
-  for(const w of plan.waves||[]){ waveTotals[w.id]=0; for(const p of w.parts||[]) waveTotals[w.id]+=(p.tasks||[]).length; }
-  const total=Object.values(waveTotals).reduce((a,b)=>a+b,0);
-  const doneCount=(st.waves||[]).reduce((n,w)=>n+(w.parts||[]).reduce((m,p)=>m+(p.done||0),0),0);
-  const pct=total?Math.round(doneCount/total*100):0;
-  const wavesDone=(st.waves||[]).filter(w=>w.status==='done').length;
-  const activeW=(st.waves||[]).find(w=>w.status==='active');
-  const blocked=(st.waves||[]).filter(w=>w.status==='blocked').length;
-  const activePlanW=activeW&&(plan.waves||[]).find(w=>String(w.id)===String(activeW.id));
-  const chipOf=s=>s==='done'?'<span class="chip c-done">✓ done</span>':s==='active'?'<span class="chip c-active">▶ running</span>':s==='blocked'?'<span class="chip c-blocked">⛔ blocked</span>':s==='review'?'<span class="chip c-part">◐ to review</span>':'<span class="chip c-pending">○ pending</span>';
-
-  const h=[];
-  h.push(`<h1>${esc(plan.project)} — Progress</h1>`);
-  h.push(`<div class="meta">Last updated ${esc(st.updatedAt||'—')}${st.updatedBy?' by '+esc(st.updatedBy):''} · branch <code>${esc(plan.branch||'—')}</code></div>`);
-  if(FLAT){ // the same tiles, counted in tasks; then every task with its state
-    const rows=(plan.waves||[]).flatMap(w=>(w.parts||[]).flatMap(p=>{
-      const sp=((sw[String(w.id)]||{}).parts||[]).find(x=>x.id===p.id)||{};
-      const ts=Object.fromEntries((sp.tasks||[]).map(t=>[t.n,t.status]));
-      return (p.tasks||[]).map(t=>[t,ts[t.n]||'pending']);
-    }));
-    const now=rows.find(r=>r[1]==='active'), stuck=rows.filter(r=>r[1]==='blocked').length;
-    h.push(`<div class="tiles">
-      <div class="tile"><div class="v">${pct}%</div><div class="l">Overall</div><div class="barwrap"><div class="bar" style="width:${pct}%"></div></div><div class="sub">${doneCount} / ${total} tasks done</div></div>
-      <div class="tile"><div class="v">${doneCount} / ${total}</div><div class="l">Tasks done</div><div class="sub">${doneCount?'':'none yet'}</div></div>
-      <div class="tile"><div class="v">${now?'Task '+esc(now[0].n):'—'}</div><div class="l">Now running</div><div class="sub">${esc(now?now[0].task:'nothing running')}</div></div>
-      <div class="tile"><div class="v">${stuck}</div><div class="l">Blocked</div><div class="sub">${stuck?'see the rows':'nothing blocked'}</div></div>
-    </div>`);
-    h.push('<h2>Per task</h2><div class="waves">');
-    for(const [t,s] of rows) h.push(`<div class="wrow flat ${s==='active'?'active-row':''}">${chipOf(s)}<div class="wgives">${esc(t.n)}</div><div><div class="wname">${t.test?'<span class="testtag">TEST</span>':''}${esc(t.task)}</div><div class="wgives">${esc(t.pv||'')}</div></div></div>`);
-    h.push('</div>');
-    document.getElementById('v-progress').innerHTML=h.join('\n');
-    return;
-  }
-  h.push(`<div class="tiles">
-    <div class="tile"><div class="v">${pct}%</div><div class="l">Overall</div><div class="barwrap"><div class="bar" style="width:${pct}%"></div></div><div class="sub">${doneCount} / ${total} tasks done</div></div>
-    <div class="tile"><div class="v">${wavesDone} / ${(plan.waves||[]).length}</div><div class="l">Waves done</div><div class="sub">${(st.waves||[]).filter(w=>w.status==='done').map(w=>w.id).join(', ')||'none yet'}</div></div>
-    <div class="tile"><div class="v">${activeW?'Wave '+esc(activeW.id):'—'}</div><div class="l">Now running</div><div class="sub">${esc(activePlanW?activePlanW.gives||activePlanW.name:'nothing running')}</div></div>
-    <div class="tile"><div class="v">${blocked}</div><div class="l">Blocked</div><div class="sub">${blocked?'see wave rows':'nothing blocked'}</div></div>
-  </div>`);
-
-  h.push('<h2>The story — waves at a glance</h2><div class="graphcard"><div class="chain">');
-  (plan.waves||[]).forEach((w,i)=>{
-    const s=(sw[String(w.id)]||{}).status||'pending';
-    if(i) h.push('<span class="arrow">→</span>');
-    h.push(`<div class="node ${s}">${MARK[s]||'○'} <b>Wave ${esc(w.id)} — ${esc(w.name)}</b>${(w.parts||[]).length} part${(w.parts||[]).length===1?'':'s'} · ${waveTotals[w.id]} tasks${w.heaviest?' ⚑':''}<br><i>${esc(w.gives||'')}</i></div>`);
-  });
-  h.push('</div><div class="legendrow"><span><span class="dot" style="background:#0ca30c"></span>✓ done</span><span><span class="dot" style="background:#5aa2e8"></span>▶ in progress</span><span><span class="dot" style="background:#3a3a37"></span>○ pending</span><span><span class="dot" style="background:#d03b3b"></span>⛔ blocked</span><span style="color:var(--accent)">⚑ heaviest wave</span></div></div>');
-
-  h.push('<h2>Per wave</h2><div class="waves">');
-  for(const w of plan.waves||[]){
-    const s=sw[String(w.id)]||{status:'pending',parts:[]};
-    const sp=Object.fromEntries((s.parts||[]).map(p=>[p.id,p]));
-    const done=(s.parts||[]).reduce((n,p)=>n+(p.done||0),0);
-    const tot=waveTotals[w.id];
-    const parts=(w.parts||[]).map(p=>{
-      const ps=sp[p.id]||{};
-      const cls=ps.status==='done'?'p-done':ps.status==='active'?'p-active':'';
-      const suffix=ps.status==='done'?' ✓':ps.status==='active'?` ▶ ${ps.done||0}/${(p.tasks||[]).length}`:'';
-      return `<span class="part ${cls}">${esc(p.id)}${suffix}</span>`;
-    }).join('');
-    h.push(`<div class="wrow ${s.status==='active'?'active-row':''}">${chipOf(s.status)}<div><div class="wname">Wave ${esc(w.id)} — ${esc(w.name)}${w.heaviest?'<span class="heavy">⚑ heaviest</span>':''}</div><div class="wgives">${esc(w.gives||'')}</div></div><div class="parts">${parts}</div><div class="tasks">${done} / ${tot}<div class="mini"><i style="width:${tot?Math.round(done/tot*100):0}%"></i></div></div></div>`);
-  }
-  h.push('</div>');
-  document.getElementById('v-progress').innerHTML=h.join('\n');
-}
-
-// ---- progress_report.html's render(), the ledger read from this page ----
-function renderReport(){
-  const rows=(DATA.ledger||[]).filter(Boolean), el=document.getElementById('v-report');
-  if(!rows.length){ el.innerHTML='<div class="empty">Ledger is empty — nothing recorded yet.</div>'; return; }
-  const h=[`<h1>Progress report — the execution ledger</h1>`,
-    `<div class="meta">${rows.length} entries · at plan time: where each flow that crosses parts is tested. During execution: what the gates caught, deferrals, rulings, reconciliations.</div>`];
-  const byWave={};
-  rows.forEach(r=>{ (byWave[r.wave??'—']=byWave[r.wave??'—']||[]).push(r); });
-  const waveOrder=(a,b)=>a==='—'?-1:b==='—'?1:parseFloat(a)-parseFloat(b); // numeric: 3.5 sits between 3 and 4, not after 5
-  for(const w of Object.keys(byWave).sort(waveOrder)){
-    h.push(`<h2>${w==='—'?'Plan-time':'Wave '+esc(w)}</h2>`);
-    for(const r of byWave[w]){
-      h.push(`<div class="row"><span class="kind k-${esc(r.kind||'note')}">${esc(r.kind||'note')}</span>`+
-        `<span class="txt">${r.part?'<b>'+esc(r.part)+'</b> · ':''}${esc(r.text)}</span>`+
-        `<span class="ts">${esc((r.ts||'').slice(0,16).replace('T',' '))}</span></div>`);
-    }
-  }
-  el.innerHTML=h.join('\n');
-}
-
 // ---- the coverage of the map: every decision, the tasks that build it, and how far ----
 function renderCoverage(){
   const cov=Object.fromEntries((DATA.coverage||[]).map(c=>[c.decision,c]));
@@ -316,20 +216,21 @@ function renderCoverage(){
 }
 
 function show(name){
-  const view=['plan','progress','coverage','report'].includes(name)?name:'plan';
+  const view=name==='coverage'?name:'plan';
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+view));
-  document.querySelectorAll('#views a').forEach(a=>a.classList.toggle('on',a.dataset.view===view));
+  document.querySelectorAll('#views a[data-view]').forEach(a=>a.classList.toggle('on',a.dataset.view===view));
 }
-document.addEventListener('click',e=>{ // a task named in the coverage: go to its row in the plan
-  const tab=e.target.closest('#views a'); if(tab) show(tab.dataset.view); // at once; the address follows by itself
-  const go=e.target.closest('[data-go]'); if(!go) return;
-  location.hash='#plan'; show('plan');
-  const row=document.getElementById(go.dataset.go); if(!row) return;
+// A view takes the place of the one before it in the browser's history: inside the site, the way back out stays one step.
+const go=view=>{ location.replace('#'+view); show(view); };
+document.addEventListener('click',e=>{
+  const tab=e.target.closest('#views a[data-view]:not([data-page])'); if(tab){ e.preventDefault(); go(tab.dataset.view); return; }
+  const to=e.target.closest('[data-go]'); if(!to) return; // a task named in the coverage: go to its row in the plan
+  go('plan');
+  const row=document.getElementById(to.dataset.go); if(!row) return;
   row.scrollIntoView({block:'center'}); row.classList.add('flash'); setTimeout(()=>row.classList.remove('flash'),1600);
 });
 window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
-if(DATA.note){ const o=document.getElementById('oldnote'); o.hidden=false; o.textContent=DATA.note; }
-renderPlan(); renderProgress(); renderReport(); renderCoverage(); show(location.hash.slice(1));
+renderPlan(); renderCoverage(); show(location.hash.slice(1));
 </script>
 </body>
 </html>

@@ -1,13 +1,15 @@
 """The task breakdown as the wave system's own files, and the check of a tasks hand-in.
 
 A tasks hand-in is one JSON object: {"mode", "plan", "ledger", "coverage"}.
-  plan      exactly the wave system's plan/plan.json (the devflow DSL: waves -> parts -> tasks)
-  ledger    the lines of progress/ledger.jsonl a fresh plan starts with (the cross-part test verdict), without their time
+  plan      exactly the wave system's plan.json (the devflow DSL: waves -> parts -> tasks)
+  ledger    the lines of ledger.jsonl a fresh plan starts with (the cross-part test verdict), without their time
   coverage  the one thing the map adds: every decision of the map, the tasks that build it, and how far
-progress/status.json is not handed in: a fresh one follows from the plan (fresh_status).
+status.json is not handed in: a fresh one follows from the plan (fresh_status).
 
-The shape rules are a Python port of the wave system's validator (devflow-visual-state-writer/validate.js), so the
-application needs no node; tests/model/test_plan.py runs the real validator beside it when it is installed.
+The plan is the wave system's and is held to nothing of this application's: its rules here are a Python port of the wave
+system's validator (devflow-visual-state-writer/validate.js), so the application needs no node; tests/model/test_plan.py runs
+the real validator beside it when it is installed. What this application adds and checks is its own: the mode, the coverage,
+and the reviewer's verdict.
 
 python -m design_companion.model.plan <hand-in.json> [<map.json>]            one fault per line, or nothing
 python -m design_companion.model.plan --verdict <verdict.json> [<map.json>]  the same for the reviewer's verdict
@@ -27,30 +29,12 @@ from design_companion.model.verdict import Verdict
 WAVE_ST = ("pending", "active", "done", "blocked")
 TASK_ST = ("pending", "active", "done", "blocked", "review")
 KINDS = ("gate-catch", "deferral", "ruling", "test-recon", "note")
-STAGES = ("idea", "analysis-gate", "analysis", "grill", "grill-done", "alternatives", "spec", "plan", "test-plan", "summary", "done")
 EXTENTS = ("full", "part", "none")
 
-# Every text of the tasks step that is held to a length, by its key in the limits file's "tasks" section: what the text is.
-# The numbers are in skills/limits.json only (about a third above the longest in the owner's own plans).
+# The texts of this application's own that are held to a length, by their key in the limits file's "tasks" section: the
+# coverage's why and the reviewer's verdict. The plan's own texts are the wave system's and have no limit here.
 WHAT = {
-    "plan_name": "the plan's name is the project's name, a few words",
-    "plan_inputs": "the inputs line says which map the plan was made from, in one short line",
-    "guiding_principle": "the guiding principle is one or two sentences",
-    "wave_name": "a wave's name is a few words",
-    "wave_gives": "what a wave gives is one line",
-    "wave_decides": "what a wave decides is one or two plain sentences",
-    "wave_leaves_open": "what a wave leaves open is one or two plain sentences",
-    "wave_after": "the check after a wave is one or two lines",
-    "part_name": "a part's name is a few words",
-    "part_scope": "a part's scope is its folders and files",
-    "legend_line": "a legend line is one line",
-    "task_pv": "the product improvement view is a few short sentences",
-    "task_pv_ref": "a pvRef points at one other task in a few words",
-    "task_cell": "the task cell is short",
-    "task_target": "the target is readable prose, not the whole design",
-    "task_notes": "the notes are a reference or a gotcha in one line",
     "coverage_why": "why a decision is not fully covered is one short line",
-    "ledger_text": "a ledger line is one plain sentence or two",
     "verdict_summary": "the summary is short",
     "verdict_note": "a note is one short line",
     "verdict_where": "the place is a task (2A task 3), a part, a wave or a decision's title",
@@ -58,7 +42,7 @@ WHAT = {
     "verdict_fix": "a fix is one short line",
     "verdict_fixed": "a fixed thing is one short line",
 }
-NEEDS = {"tasks": (*WHAT, "parts_per_wave", "task_pv_sentences", "verdict_sentences")}  # a limits file without one of them is refused whole
+NEEDS = {"tasks": (*WHAT, "verdict_sentences")}  # a limits file without one of them is refused whole
 
 
 def _limits(path: Path | None = None) -> dict[str, int]:
@@ -220,16 +204,16 @@ def ledger_faults(lines: list, stamped: bool = True) -> list[str]:
     return E
 
 
-def state_faults(state_dir: Path) -> list[str]:
-    """A whole .devflow-visual folder, as `node validate.js <state-dir>` judges it. Missing files are skipped."""
-    def read(name):
+def files_faults(plan_file: Path, status_file: Path, ledger_file: Path) -> list[str]:
+    """The three files of a plan, wherever they are, as `node validate.js` judges them. Missing files are skipped."""
+    def read(path):
         try:
-            return (Path(state_dir) / name).read_text()
+            return Path(path).read_text()
         except OSError:
             return None
 
     E, plan = [], None
-    if (raw := read("plan/plan.json")) is not None:
+    if (raw := read(plan_file)) is not None:
         try:
             plan = json.loads(raw)
         except ValueError as e:
@@ -237,12 +221,12 @@ def state_faults(state_dir: Path) -> list[str]:
         else:
             E += plan_faults(plan)
             plan = plan if isinstance(plan, dict) else None
-    if (raw := read("progress/status.json")) is not None:
+    if (raw := read(status_file)) is not None:
         try:
             E += status_faults(plan, json.loads(raw))
         except ValueError as e:
             E.append(f"status.json: not valid JSON - {e}")
-    if (raw := read("progress/ledger.jsonl")) is not None:
+    if (raw := read(ledger_file)) is not None:
         rows = []
         for l in filter(None, raw.strip().split("\n")):
             try:
@@ -250,14 +234,13 @@ def state_faults(state_dir: Path) -> list[str]:
             except ValueError:
                 rows.append(None)
         E += ledger_faults(rows)
-    if (raw := read("pipeline.json")) is not None:
-        try:
-            stage = json.loads(raw).get("stage")
-            if stage not in STAGES:
-                E.append(f'pipeline.json: unknown stage "{stage}"')
-        except (ValueError, AttributeError) as e:
-            E.append(f"pipeline.json: not valid JSON - {e}")
     return E
+
+
+def state_faults(state_dir: Path) -> list[str]:
+    """A folder in the wave system's own layout (plan/plan.json, progress/status.json, progress/ledger.jsonl)."""
+    state_dir = Path(state_dir)
+    return files_faults(state_dir / "plan" / "plan.json", state_dir / "progress" / "status.json", state_dir / "progress" / "ledger.jsonl")
 
 
 def fresh_status(plan: dict, at: datetime | None = None) -> dict:
@@ -276,57 +259,13 @@ def stamped(ledger: list, at: datetime | None = None) -> list[dict]:
     return [{"kind": r.get("kind"), "wave": r.get("wave"), "part": r.get("part"), "text": r.get("text"), "ts": r.get("ts") or ts} for r in _dicts(ledger)]
 
 
-# ---------- what the validator does not check: the wave rules a program can see, the mode, the coverage, the lengths ----------
+# ---------- what this application adds: the mode and the coverage ----------
 
-def rule_faults(plan: dict, mode: str, lim: dict[str, int]) -> list[str]:
-    E = []
+def mode_faults(plan: dict, mode: str) -> list[str]:
     waves = _dicts(plan.get("waves"))
-    if mode == "flat":
-        if len(waves) != 1 or len(_dicts(waves[0].get("parts"))) != 1:
-            E.append("plan: a flat list is one wave with one part that holds every task in order")
-    for w in waves:
-        parts = _dicts(w.get("parts"))
-        if len(parts) > lim["parts_per_wave"]:
-            E.append(f"plan wave {w.get('id')}: {len(parts)} parts; a wave has at most {lim['parts_per_wave']}")
-        if mode == "waves" and str(w.get("id")) == "0" and len(parts) > 1:
-            E.append("plan wave 0: wave 0 is the orchestrator's own setup, done in order: one part")
-        for p in parts:
-            for t in _dicts(p.get("tasks")):
-                if not str(t.get("pv") or "").strip() and not str(t.get("pvRef") or "").strip():
-                    E.append(f'plan wave {w.get("id")} part {p.get("id")} task {t.get("n")}: the product improvement view is empty; say what the owner can see or prove '
-                             'once the task is done (a test task: "Proved by test: ..."), or set pvRef for a task that shows nothing by itself')
-                elif str(t.get("pv") or "").strip() and str(t.get("pvRef") or "").strip():
-                    E.append(f'plan wave {w.get("id")} part {p.get("id")} task {t.get("n")}: it has a pvRef, so its pv is empty: the page shows both, one after the other')
-                said = len(SENTENCE.findall(t["pv"].strip())) if isinstance(t.get("pv"), str) else 0
-                if said > lim["task_pv_sentences"]:
-                    E.append(f'plan wave {w.get("id")} part {p.get("id")} task {t.get("n")} pv: {said} sentences; the product improvement view is at most {lim["task_pv_sentences"]}')
-                tagged = isinstance(t.get("task"), str) and t["task"].startswith("[TEST]")
-                if bool(t.get("test")) != tagged:
-                    E.append(f'plan wave {w.get("id")} part {p.get("id")} task {t.get("n")}: a test task has "test": true and a task cell that starts with [TEST]; it has only one of the two')
-    return E
-
-
-def text_faults(plan: dict, ledger: list, coverage: list, lim: dict[str, int]) -> list[str]:
-    E = over("plan project", plan.get("project"), lim, "plan_name") + over("plan inputs", plan.get("inputs"), lim, "plan_inputs")
-    E += over("plan guidingPrinciple", plan.get("guidingPrinciple"), lim, "guiding_principle")
-    for w in _dicts(plan.get("waves")):
-        wtag = f"plan wave {w.get('id')}"
-        for k, key in (("name", "wave_name"), ("gives", "wave_gives"), ("decides", "wave_decides"), ("leavesOpen", "wave_leaves_open"), ("afterWave", "wave_after")):
-            E += over(f"{wtag} {k}", w.get(k), lim, key)
-        for p in _dicts(w.get("parts")):
-            ptag = f"{wtag} part {p.get('id')}"
-            for k in ("name", "scope"):
-                E += over(f"{ptag} {k}", p.get(k), lim, f"part_{k}")
-            for a in _dicts(p.get("adrLegend")):
-                E += over(f"{ptag} legend {a.get('ref')}", a.get("line"), lim, "legend_line")
-            for t in _dicts(p.get("tasks")):
-                for k, key in (("pv", "task_pv"), ("pvRef", "task_pv_ref"), ("task", "task_cell"), ("target", "task_target"), ("notes", "task_notes")):
-                    E += over(f"{ptag} task {t.get('n')} {k}", t.get(k), lim, key)
-    for i, r in enumerate(_dicts(ledger), 1):
-        E += over(f"ledger line {i}", r.get("text"), lim, "ledger_text")
-    for c in _dicts(coverage):
-        E += over(f"coverage {c.get('decision')} why", c.get("why"), lim, "coverage_why")
-    return E
+    if mode == "flat" and (len(waves) != 1 or len(_dicts(waves[0].get("parts"))) != 1):
+        return ["plan: a flat list is one wave with one part that holds every task in order"]
+    return []
 
 
 def coverage_faults(coverage, plan: dict, decisions: list[dict] | None) -> list[str]:
@@ -395,10 +334,11 @@ def hand_in_faults(content: dict, map_: dict | None, limits: Path | None = None)
         return E
     if "status" in content:
         E += status_faults(plan, content["status"])
-    E += rule_faults(plan, mode, lim)
+    E += mode_faults(plan, mode)
     decisions = [d for d in _list(map_.get("decisions")) if isinstance(d, dict) and isinstance(d.get("id"), str)] if isinstance(map_, dict) else None
     E += coverage_faults(coverage, plan, decisions)
-    E += text_faults(plan, _list(ledger), _list(coverage), lim)
+    for c in _dicts(coverage):
+        E += over(f"coverage {c.get('decision')} why", c.get("why"), lim, "coverage_why")
     return E
 
 

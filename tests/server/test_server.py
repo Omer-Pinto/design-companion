@@ -268,8 +268,8 @@ def test_a_tasks_round_of_an_earlier_version_still_opens_and_can_be_accepted(cli
     assert client.get(f"/api/designs/{design}/steps/tasks/rounds/1", params=q(project)).json()["content"] == old
     assert client.post(f"/api/designs/{design}/steps/tasks/accept", params=q(project)).status_code == 200
     assert client.get(url, params=q(project)).status_code == 200
-    assert not (project / ".devflow-visual").exists() and not (d.dir / ".devflow-visual").exists()  # nothing of it is the wave system's
-    assert client.get(f"/api/designs/{design}/handover", params=q(project)).json()["state"] == "none"
+    assert client.get(f"/result-pages/{design}/progress.html", params=q(project)).status_code == 200
+    assert not (d.dir / "plan").exists() and not list(project.rglob(".devflow-visual"))  # nothing of it is the wave system's: no plan files
 
 
 def test_the_plan_can_be_read_as_a_page_before_accept(client, project):
@@ -277,8 +277,12 @@ def test_the_plan_can_be_read_as_a_page_before_accept(client, project):
     url = f"/result-pages/{design}/tasks.html"
     r = client.get(url, params={**q(project), "round": "latest"})
     assert r.status_code == 200 and "Make and hash a token" in r.text and 'id="plan-json"' in r.text
-    assert not d.state()["steps"]["tasks"].get("accepted") and client.get(url, params=q(project)).status_code == 404  # nothing was written
-    assert not (d.dir / ".devflow-visual").exists() and not (project / ".devflow-visual").exists()
+    progress = f"/result-pages/{design}/progress.html"
+    r = client.get(progress, params={**q(project), "round": "latest"})  # its other page, as in the wave system
+    assert r.status_code == 200 and 'id="v-progress"' in r.text and "Make and hash a token" in r.text
+    assert not d.state()["steps"]["tasks"].get("accepted")
+    assert client.get(url, params=q(project)).status_code == 404 and client.get(progress, params=q(project)).status_code == 404  # nothing was written
+    assert not (d.dir / "plan").exists() and not (d.dir / "task-breakdown.html").exists() and not list(project.rglob(".devflow-visual"))
 
 
 def tree(root: Path) -> dict:
@@ -286,126 +290,91 @@ def tree(root: Path) -> dict:
     return {str(f.relative_to(root)): f.read_bytes() for f in sorted(root.rglob("*")) if f.is_file()} if root.exists() else {}
 
 
-HANDED = {"plan/plan.json", "progress/status.json", "progress/ledger.jsonl", "pipeline.json", "coverage.json", "design-companion.json"}
+def outside(project: Path) -> dict:
+    """Every file of the project that is not in the application's own folder: Accept must leave all of it as it was."""
+    return {k: v for k, v in tree(project).items() if not k.startswith(".design-companion/")}
 
 
-def accepted(client, project) -> tuple[Design, str, str]:
-    """A design whose task breakdown was accepted, and the address of its hand-over."""
+def data(html: str) -> dict:
+    return json.loads(re.search(r'<script type="application/json" id="plan-json">(.*?)</script>', html, re.S).group(1))
+
+
+def accepted(client, project) -> tuple[Design, str]:
+    """A design whose task breakdown was accepted."""
     d, design = at_tasks(client, project, SAMPLE_PLAN | {"review": None})
     assert client.post(f"/api/designs/{design}/steps/tasks/accept", params=q(project)).status_code == 200
-    return d, design, f"/api/designs/{design}/handover"
+    return d, design
 
 
-def test_accept_writes_the_wave_systems_files_inside_the_designs_folder_only(client, project):
+def test_accept_writes_the_plans_files_and_the_two_pages_inside_the_designs_folder_and_nothing_anywhere_else(client, project):
     from design_companion.model import plan as P
-    d, design, url = accepted(client, project)
-    mine = d.dir / ".devflow-visual"
-    files = tree(mine)
-    assert set(files) == HANDED and not (project / ".devflow-visual").exists()  # Accept never writes into the project's root
-    assert json.loads(files["plan/plan.json"]) == SAMPLE_PLAN["plan"]  # the plan file is the builder's plan, nothing added
-    status = json.loads(files["progress/status.json"])
+    (project / "README.md").write_text("the project's own")
+    d, design = at_tasks(client, project, SAMPLE_PLAN | {"review": None})
+    theirs, mine = outside(project), set(tree(d.dir))
+    assert client.post(f"/api/designs/{design}/steps/tasks/accept", params=q(project)).status_code == 200
+    assert outside(project) == theirs  # the project's root is untouched
+    assert set(tree(d.dir)) - mine == {"task-breakdown.html", "progress.html", "plan/plan.json", "plan/status.json", "plan/ledger.jsonl", "plan/coverage.json"}
+    assert not list(project.rglob(".devflow-visual")) and not list(project.rglob("pipeline.json")) and not list(project.rglob("design-companion.json"))
+    files = tree(d.dir / "plan")
+    assert json.loads(files["plan.json"]) == SAMPLE_PLAN["plan"]  # the plan file is the builder's plan, nothing added
+    status = json.loads(files["status.json"])
     assert status["updatedBy"] == "wave-planner" and all(p["done"] == 0 and len(p["tasks"]) == p["total"] for w in status["waves"] for p in w["parts"])
-    ledger = [json.loads(l) for l in files["progress/ledger.jsonl"].decode().splitlines()]
+    ledger = [json.loads(l) for l in files["ledger.jsonl"].decode().splitlines()]
     assert [r["kind"] for r in ledger] == ["test-recon", "test-recon", "note"] and all(r["ts"] for r in ledger)
-    assert json.loads(files["coverage.json"])["coverage"] == SAMPLE_PLAN["coverage"] and json.loads(files["pipeline.json"])["stage"] == "done"
-    assert P.state_faults(mine) == []
+    assert json.loads(files["coverage.json"])["coverage"] == SAMPLE_PLAN["coverage"]
+    assert P.files_faults(d.dir / "plan" / "plan.json", d.dir / "plan" / "status.json", d.dir / "plan" / "ledger.jsonl") == []
     if shutil.which("node") and (validator := Path.home() / ".claude/skills/devflow-visual-state-writer/validate.js").exists():
-        assert subprocess.run(["node", str(validator), str(mine)], capture_output=True).returncode == 0  # the wave system's own gate
+        laid = project.parent / "as-the-wave-system-lays-them"  # the same three files where its validator looks for them
+        for name, to in (("plan.json", "plan"), ("status.json", "progress"), ("ledger.jsonl", "progress")):
+            (laid / to).mkdir(parents=True, exist_ok=True)
+            shutil.copy(d.dir / "plan" / name, laid / to / name)
+        said = subprocess.run(["node", str(validator), str(laid)], capture_output=True, text=True)  # the wave system's own gate
+        assert said.returncode == 0 and "plan/plan.json, progress/status.json, progress/ledger.jsonl" in said.stdout, said.stderr
     assert d.read_log()[-1]["text"] == "Task breakdown accepted"
-    h = client.get(url, params=q(project)).json()
-    assert h["state"] == "free" and h["where"] == str(project / ".devflow-visual") and h["run"] == "/devflow-visual-parallel-wave-executor"
-    assert h["said"] == f"Copies the plan into {project / '.devflow-visual'}, where /devflow-visual-parallel-wave-executor runs it."
-    assert h["by_hand"] == f"cp -R {mine} {project}/"
+    assert client.get(f"/api/designs/{design}/handover", params=q(project)).status_code == 404  # there is no such address
+    assert client.post(f"/api/designs/{design}/handover", params=q(project)).status_code == 404 and outside(project) == theirs
 
 
-def test_the_owner_hands_the_plan_over_into_a_free_folder_and_the_page_follows_its_progress(client, project):
-    from design_companion.model import plan as P
-    d, design, url = accepted(client, project)
-    root = project / ".devflow-visual"
-    r = client.post(url, params=q(project))
-    assert r.status_code == 200 and r.json()["state"] == "done" and "Handed over on " in r.json()["said"] and str(root) in r.json()["said"]
-    assert {k: v for k, v in tree(root).items()} == tree(d.dir / ".devflow-visual") and set(tree(root)) == HANDED and P.state_faults(root) == []
-    assert not list(root.rglob(".tmp-*"))
-    assert d.read_log()[-1] | {"at": ""} == {"at": "", "step": "tasks", "text": "The plan was handed over to the wave system"}
-    # the served page shows the plan where it lives now: the progress the executor wrote, and a plan its test plan patched
-    status, plan = json.loads((root / "progress/status.json").read_text()), json.loads((root / "plan/plan.json").read_text())
+def test_the_served_pages_show_the_progress_as_the_designs_status_file_holds_it_at_each_load(client, project):
+    d, design = accepted(client, project)
+    tasks, progress = (f"/result-pages/{design}/{name}.html" for name in ("tasks", "progress"))
+    first = data(client.get(progress, params=q(project)).text)
+    assert first["status"]["waves"][0]["status"] == "pending" and first["links"] == {"tasks": "tasks.html", "progress": "progress.html"}
+    status = json.loads((d.dir / "plan" / "status.json").read_text())
     status["waves"][0].update(status="done")
     status["waves"][0]["parts"][0].update(status="done", done=2, tasks=[{"n": 1, "status": "done"}, {"n": 2, "status": "done"}])
-    plan["waves"][0]["name"] = "ground, patched"
-    (root / "progress/status.json").write_text(json.dumps(status)), (root / "plan/plan.json").write_text(json.dumps(plan))
-    data = lambda html: json.loads(re.search(r'<script type="application/json" id="plan-json">(.*?)</script>', html, re.S).group(1))
-    served = data(client.get(f"/result-pages/{design}/tasks.html", params=q(project)).text)
-    assert served["status"]["waves"][0]["status"] == "done" and served["plan"]["waves"][0]["name"] == "ground, patched"
-    saved = data((d.dir / "task-breakdown.html").read_text())  # the saved file is the plan as accepted
-    assert saved["status"]["waves"][0]["status"] == "pending" and saved["plan"]["waves"][0]["name"] == "ground"
-    # a second hand-over of the same design is refused and changes nothing, even while nothing of the plan has started
-    before = tree(root)
-    again = client.post(url, params=q(project))
-    assert again.status_code == 409 and "Handed over on " in again.json()["error"] and tree(root) == before
+    (d.dir / "plan" / "status.json").write_text(json.dumps(status))
+    for url in (progress, tasks):
+        assert data(client.get(url, params=q(project)).text)["status"]["waves"][0]["status"] == "done"
+    for name in ("task-breakdown.html", "progress.html"):  # the saved files are the plan as accepted, each naming the other beside it
+        saved = data((d.dir / name).read_text())
+        assert saved["status"]["waves"][0]["status"] == "pending" and saved["links"] == {"tasks": "task-breakdown.html", "progress": "progress.html"}
+    state = client.get(f"/api/designs/{design}/state", params=q(project)).json()
+    assert state["step"] == "done" and state["steps"]["tasks"]["has_result"]
 
 
-NOT_FREE = {  # what may sit in the project's .devflow-visual, and how the refusal names it
-    "a planning session of the owner's own": ({"pipeline.json": '{"stage": "grill"}', "grill/qa-log.jsonl": "{}"}, "a planning session"),
-    "a lone status": ({"progress/status.json": "{}"}, "files of the wave system"),
-    "a lone ledger": ({"progress/ledger.jsonl": ""}, "files of the wave system"),
-    "a plan": ({"plan/plan.json": '{"project": "another"}', "progress/status.json": "{}"}, "a plan"),
-    "a coverage file": ({"coverage.json": "{}"}, "files of the wave system"),
-    "the mark of another design": ({"design-companion.json": '{"design": "another"}'}, "files of the wave system"),
-}
-
-
-@pytest.mark.parametrize("there, what", NOT_FREE.values(), ids=list(NOT_FREE))
-def test_a_folder_that_is_not_free_refuses_the_hand_over_and_not_one_byte_changes(client, project, there, what):
-    d, design, url = accepted(client, project)
-    root = project / ".devflow-visual"
-    for name, text in there.items():
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(text)
-    before, log = tree(root), len(d.read_log())
-    r = client.post(url, params=q(project))
-    held = ", ".join(n for n in ("progress/status.json", "progress/ledger.jsonl", "pipeline.json", "coverage.json", "plan/plan.json", "design-companion.json") if n in there)
-    assert r.status_code == 409 and r.json()["error"] == f"Not handed over: this project already holds {what} in .devflow-visual. Nothing was changed."
-    assert tree(root) == before and len(d.read_log()) == log
-    h = client.get(url, params=q(project)).json()
-    assert h["state"] == "taken" and h["said"] == r.json()["error"] and h["by_hand"].startswith("cp -R ")
-
-
-def test_a_folder_with_only_other_things_in_it_is_free(client, project):
-    d, design, url = accepted(client, project)
-    (project / ".devflow-visual" / "app").mkdir(parents=True)
-    (project / ".devflow-visual" / "config.json").write_text("{}")  # the owner's own app was set up there: none of the hand-over's files
-    assert client.post(url, params=q(project)).status_code == 200
-    assert set(tree(project / ".devflow-visual")) == HANDED | {"config.json"}
-
-
-@pytest.mark.parametrize("fails_at", ["progress/status.json", "coverage.json", "plan/plan.json", "design-companion.json"])
-def test_a_write_that_fails_midway_leaves_nothing_behind(client, project, fails_at, monkeypatch):
-    d, design, url = accepted(client, project)
-    root, link = project / ".devflow-visual", os.link
-
-    def failing(src, dst):
-        if str(dst).endswith(fails_at):
-            raise OSError(28, "No space left on device", str(dst))
-        link(src, dst)
-
-    monkeypatch.setattr(os, "link", failing)
-    r = client.post(url, params=q(project))
-    assert r.status_code == 409 and r.json()["error"].startswith("Nothing was handed over: No space left on device")
-    assert not root.exists() and client.get(url, params=q(project)).json()["state"] == "free"  # the files it made, its temp files and its folders are gone
-    monkeypatch.setattr(os, "link", link)
-    (root / "app").mkdir(parents=True)  # a folder that was there before stays, with what it held
-    (root / "app" / "index.html").write_text("x")
-    monkeypatch.setattr(os, "link", failing)
-    assert client.post(url, params=q(project)).status_code == 409 and tree(root) == {"app/index.html": b"x"}
-    monkeypatch.setattr(os, "link", link)
-    assert client.post(url, params=q(project)).status_code == 200 and set(tree(root)) == HANDED | {"app/index.html"}
-
-
-def test_no_hand_over_before_the_plan_is_accepted_or_for_a_plan_of_an_earlier_version(client, project):
-    d, design = at_tasks(client, project, SAMPLE_PLAN | {"review": None})
-    url = f"/api/designs/{design}/handover"
-    assert client.get(url, params=q(project)).json()["state"] == "none"
-    assert client.post(url, params=q(project)).status_code == 409 and not (project / ".devflow-visual").exists()
+def test_a_design_accepted_by_an_earlier_version_still_opens_and_nothing_new_is_written(client, project):
+    """Its plan is in `.devflow-visual/` inside its folder, it has the one page of that version and no progress page."""
+    from design_companion.model import plan as P
+    d, design = accepted(client, project)
+    old = d.dir / ".devflow-visual"
+    status = P.fresh_status(SAMPLE_PLAN["plan"])
+    status["waves"][0].update(status="active")
+    for name, to, text in (("plan.json", "plan", json.dumps(SAMPLE_PLAN["plan"])), ("status.json", "progress", json.dumps(status)),
+                           ("ledger.jsonl", "progress", (d.dir / "plan" / "ledger.jsonl").read_text())):
+        (old / to).mkdir(parents=True, exist_ok=True)
+        (old / to / name).write_text(text)
+    (old / "pipeline.json").write_text('{"stage": "done"}')
+    (old / "design-companion.json").write_text(json.dumps({"design": design}))
+    shutil.rmtree(d.dir / "plan")
+    (d.dir / "progress.html").unlink()
+    before = tree(project)
+    state = client.get(f"/api/designs/{design}/state", params=q(project)).json()
+    assert state["step"] == "done" and state["steps"]["tasks"]["has_result"]
+    for name in ("tasks", "progress"):
+        r = client.get(f"/result-pages/{design}/{name}.html", params=q(project))
+        assert r.status_code == 200 and data(r.text)["status"]["waves"][0]["status"] == "active" and data(r.text)["note"] is None
+    assert tree(project) == before  # opened, and not one byte written
 
 
 def test_accept_of_a_round_that_cannot_be_read_leaves_the_step_open_with_a_plain_reason(client, project):
@@ -413,7 +382,7 @@ def test_accept_of_a_round_that_cannot_be_read_leaves_the_step_open_with_a_plain
     (d.dir / "tasks" / "round-001.json").write_text("{ not json")
     r = client.post(f"/api/designs/{design}/steps/tasks/accept", params=q(project))
     assert r.status_code == 409 and r.json()["error"].startswith("The step was not accepted: its result page could not be written (")
-    assert d.state()["step"] == "tasks" and not d.state()["steps"]["tasks"].get("accepted") and not (d.dir / ".devflow-visual").exists()
+    assert d.state()["step"] == "tasks" and not d.state()["steps"]["tasks"].get("accepted") and not (d.dir / "plan").exists()
     page = client.get(f"/result-pages/{design}/tasks.html", params={**q(project), "round": "latest"})
     assert page.status_code == 409 and page.json()["error"].startswith("The plan cannot be shown: ")
     (d.dir / "tasks" / "round-001.json").write_text(json.dumps(SAMPLE_PLAN | {"plan": SAMPLE_PLAN["plan"] | {"waves": [{"id": "1", "parts": "?"}]}}))

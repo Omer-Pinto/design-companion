@@ -692,33 +692,52 @@ function verdict(n, v, names = {}, round = {}) {
 }
 // ---------- done, and the results ----------
 // A result opens inside the site: the bar stays, the result's own page shows under it. The address says which one
-// (#result=map, #result=tasks, #result=plan: the plan as it stands, before Accept), so the browser's Back leaves it and a bookmark opens it.
-const RESULTS = { map: "Design map result", tasks: "Task breakdown result", plan: "The whole plan, as it stands" };
+// (#result=map, #result=tasks, #result=progress; #result=plan and #result=plan-progress: the plan as it stands, before Accept),
+// so the browser's Back leaves it and a bookmark opens it. The plan has two pages, as in the wave system: the task breakdown and the progress.
+const RESULTS = { map: "Design map result", tasks: "Task breakdown result", progress: "Progress", plan: "The whole plan, as it stands", "plan-progress": "The plan's progress, as it stands" };
+const PLAN_PAGE = { tasks: "tasks", progress: "progress", plan: "tasks", "plan-progress": "progress" }; // which of the plan's two pages a result is
+const early = (k) => k.startsWith("plan"); // before Accept: drawn from the latest round
 function asked() {
   const k = new URLSearchParams(location.hash.slice(1)).get("result");
   if (!state || !Object.hasOwn(RESULTS, k || "")) return null;
-  return (k === "plan" ? state.steps.tasks.rounds.length : state.steps[k].has_result) ? k : null;
+  return (early(k) ? state.steps.tasks.rounds.length : state.steps[k === "map" ? "map" : "tasks"].has_result) ? k : null;
 }
 // Leaving a result goes back to where he came from: one step back when it was opened from the page, so the browser's Back
 // does not open it again; a result opened by its address (a bookmark, a reload) has no such step, and only the address is cleaned.
-let cameIn = false;
+let cameIn = false, swapped = false;
 const leave = () => { if (!location.hash) return; if (cameIn) { cameIn = false; history.back(); } else history.replaceState(null, "", location.pathname + location.search); };
-window.addEventListener("hashchange", () => { cameIn = !!new URLSearchParams(location.hash.slice(1)).get("result"); if (state) { strip(); render(); } });
+window.addEventListener("hashchange", () => { if (swapped) swapped = false; else cameIn = !!new URLSearchParams(location.hash.slice(1)).get("result"); if (state) { strip(); render(); } });
 // A result the server could not give (it answers a line of JSON, not a page) is said in one plain line, never shown raw.
 function resultShown(e) {
   const f = e.target; let doc = null, why = "";
   try { doc = f.contentDocument; } catch {}
-  if (!doc || doc.contentType === "text/html" || f.getAttribute("src") === "about:blank") return;
+  if (!doc || f.getAttribute("src") === "about:blank") return;
+  if (doc.contentType === "text/html") return void follow(doc);
   try { why = String(JSON.parse((doc.querySelector("pre") || doc.body).textContent).error || ""); } catch {}
   if (!/ [a-z]/.test(why)) why = ""; // a bare code of the server ("Not Found") says nothing to him
   f.replaceWith(h("p", { id: "result-none", role: "alert" }, h("b", { text: "This page could not be shown." }), why ? h("span", { class: "muted", text: ` ${why}` }) : null));
 }
+// The plan's two pages lead to each other. Inside the site the other page opens here, in place of this one: the head above
+// names it, its address is the site's, and leaving is still one step back.
+function follow(doc) {
+  const k = asked();
+  if (!k || k === "map") return;
+  doc.querySelectorAll("a[data-page]").forEach((a) => a.addEventListener("click", (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    const to = a.dataset.page === "progress" ? (early(k) ? "plan-progress" : "progress") : early(k) ? "plan" : "tasks";
+    swapped = true;
+    location.replace(`#result=${to}${a.dataset.view ? `&view=${enc(a.dataset.view)}` : ""}`);
+  }));
+}
 // "Read the whole plan" on the task breakdown screen opens here too; with Ctrl or Cmd it still opens in a tab of its own.
 document.addEventListener("click", (e) => { if (e.target.closest?.("#plan-link") && !(e.metaKey || e.ctrlKey || e.shiftKey || e.button)) { e.preventDefault(); location.hash = "result=plan"; } });
 async function resultView(k) {
-  const old = $("result-view"), key = `${k}:${look || state.step}:${state.steps.tasks.rounds.length}`; // a new round of the plan is another page
+  const view = PLAN_PAGE[k] === "tasks" && new URLSearchParams(location.hash.slice(1)).get("view") === "coverage" ? "#coverage" : ""; // the coverage is a view of the task breakdown
+  const old = $("result-view"), key = `${k}${view}:${look || state.step}:${state.steps.tasks.rounds.length}`; // a new round of the plan is another page
   if (old?.dataset.k === key) return old; // the polling draws the screen again: the page he reads is not loaded again
-  const url = k === "plan" ? `/result-pages/${enc(design)}/tasks.html?project=${enc(project)}&round=latest` : (await call("GET", `${D}/steps/${k}/result`)).url;
+  const url = (k === "map" || k === "tasks" ? (await call("GET", `${D}/steps/${k}/result`)).url
+    : `/result-pages/${enc(design)}/${PLAN_PAGE[k]}.html?project=${enc(project)}${early(k) ? "&round=latest" : ""}`) + view;
   return h("div", { id: "result-view", "data-k": key },
     h("header", {}, h("button", { id: "result-back", text: `‹  Back to ${label(look || state.step)}`, onclick: () => { leave(); strip(); render(); } }), h("h2", { text: RESULTS[k] }),
       h("a", { id: "result-alone", href: url, target: "_blank", title: "The same page, alone in a tab", text: "Open in its own tab" })),
@@ -738,30 +757,18 @@ async function latestOf(step) {
   return null;
 }
 // The end of the process. Every number is counted from the accepted map and plan, every time is the log's own line: nothing is made up.
-// The hand-over of the accepted plan to the wave system: the owner's own act, never done for him. One sentence says what
-// the button does; a place that is not free is named and left alone, with the command to copy by hand.
-function handoverBox(ho) {
-  if (!ho || ho.state === "none") return null;
-  const cmd = (label, text) => h("span", { class: "cmd" }, label, h("code", { text }), copyBtn(text));
-  const go = async () => { await call("POST", `${D}/handover`).catch(() => {}); await refresh(true).catch(() => {}); if (!look && !asked()) await render(); };
-  return h("div", { id: "handover", "data-state": ho.state },
-    h("b", { text: "The wave system" }), h("span", { id: "handover-said", class: ho.state === "taken" ? "bad" : null, text: ho.said }),
-    ho.state === "free" ? h("button", { id: "handover-btn", class: "primary", text: "Hand over to the wave system", onclick: go })
-      : ho.state === "done" ? cmd("To run it, type in the project: ", ho.run) : cmd("Once that folder is free, copy it by hand: ", ho.by_hand));
-}
 async function done() {
-  const ho = await call("GET", `${D}/handover`).catch(() => null);
   const m = mapRound || {}, plan = (await latestOf("tasks")) || {}, many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const arr = (x) => (Array.isArray(x) ? x : []), zs = arr(m.zones), ds = arr(m.decisions), ok = ds.filter((d) => d?.status === "approved").length;
   const { tasks: nt, waves: nw } = planCounts(plan);
   const when = (k) => { const at = Date.parse(logLines.findLast((l) => l.step === k && / accepted$/.test(l.text))?.at); return isNaN(at) ? null : new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
   const count = (id, n, word, under) => h("div", { id }, h("b", { text: n }), h("span", { text: word }), under ? h("small", { text: under }) : null);
-  const card = (k, name, says, file) => h(state.steps[k].has_result ? "a" : "div", { class: `result ${k}`, "data-step": k, href: state.steps[k].has_result ? `#result=${k}` : null },
-    h("i", { class: "pic", "aria-hidden": "true" }), h("b", { text: name }), h("span", { class: "says", text: state.steps[k].has_result ? says : "This page was not written. Go back and accept the step again." }), h("code", { text: file }),
-    state.steps[k].has_result ? h("span", { class: "open", text: "Open" }) : null);
+  const card = (k, name, says, file, there = state.steps[k === "map" ? "map" : "tasks"].has_result) => h(there ? "a" : "div", { class: `result ${k}`, "data-step": k, href: there ? `#result=${k}` : null },
+    h("i", { class: "pic", "aria-hidden": "true" }), h("b", { text: name }), h("span", { class: "says", text: there ? says : "This page was not written. Go back and accept the step again." }), h("code", { text: file }),
+    there ? h("span", { class: "open", text: "Open" }) : null);
   return h("div", { class: "done" },
     h("div", { class: "hero" }, h("img", { class: "logo", src: "logo.svg", alt: "" }), h("p", { class: "cap", text: "The design is done" }), h("h1", { id: "done-title", text: state.title }),
-      h("p", { class: "tag", text: "Every step is accepted. Below: what the design holds, and its two results." })),
+      h("p", { class: "tag", text: "Every step is accepted. Below: what the design holds, and its three results." })),
     h("div", { id: "counts" }, count("n-zones", zs.length, zs.length === 1 ? "zone" : "zones"),
       count("n-decisions", ds.length, ds.length === 1 ? "decision" : "decisions", ds.length ? (ok === ds.length ? "all approved" : `${ok} approved`) : null),
       nt == null ? null : count("n-tasks", nt, nt === 1 ? "task" : "tasks"), nw ? count("n-waves", nw, nw === 1 ? "wave" : "waves") : null),
@@ -769,9 +776,9 @@ async function done() {
       h("li", { "data-step": k }, h("b", { text: name }), h("span", { text: when(k) ? `accepted ${when(k)}` : "accepted" })))),
     h("div", { id: "results" },
       card("map", "Design map", `The map as you accepted it: ${many(zs.length, "zone")}, ${many(ds.length, "decision")}.`, "design-map.html"),
-      card("tasks", "Task breakdown", nt == null ? "The plan to build it." : `The plan to build it: ${many(nt, "task")}${nw ? ` in ${many(nw, "wave")}` : ""}.`, "task-breakdown.html")),
-    handoverBox(ho),
-    h("p", { id: "kept", class: "muted" }, "Both are files in ", h("code", { text: `${project}/.design-companion/${design}/` }), "and open without this site too."));
+      card("tasks", "Task breakdown", nt == null ? "The plan to build it." : `The plan to build it: ${many(nt, "task")}${nw ? ` in ${many(nw, "wave")}` : ""}.`, "task-breakdown.html"),
+      card("progress", "Progress", nw ? "How far the build is, wave by wave." : "How far the build is, task by task.", "progress.html")),
+    h("p", { id: "kept", class: "muted" }, "All three are files in ", h("code", { text: `${project}/.design-companion/${design}/` }), " and open without this site too. The plan's own files are in ", h("code", { text: "plan/" }), " there."));
 }
 
 // ---------- the loop ----------

@@ -2,8 +2,8 @@
 `uv run pytest -m real_claude tests/skills/test_task_breakdown.py`.
 
 What is asserted is what the engine and the wave system hold a plan to, never its wording: the check of a tasks hand-in
-(the validator's rules, the wave rules a program can see, every decision accounted for, the lengths), the real
-validate.js when it is installed, the flat list, and the verdict's limits. Each plan and verdict is saved for reading.
+(the wave system's validator, every decision accounted for), the real validate.js when it is installed, the flat list,
+and the verdict's limits. Each plan and verdict is saved for reading.
 """
 import json
 import os
@@ -16,7 +16,7 @@ import pytest
 from design_companion import rounds, runner
 from design_companion.model import plan as P
 from design_companion.rounds import build_instruction
-from design_companion.store.results import state_files, write_page, write_state
+from design_companion.store.results import page_path, plan_files, write_page, write_plan
 
 from skill_helpers import accepted_map, build_tasks, call, new_design, write_review
 
@@ -76,13 +76,19 @@ def test_waves_review_and_flat(setup, tmp_path):
     d.update_state(step="tasks")
     rounds._set(d, "tasks", session_id=a.session_id)
     keep("waves-round-1.html", write_page(d, "tasks").read_text())
-    write_state(d, state_files(d))
-    state = d.dir / ".devflow-visual"  # the files the wave executors read, written as on Accept
-    assert P.state_faults(state) == []
-    if shutil.which("node") and VALIDATOR.exists():
-        v = subprocess.run(["node", str(VALIDATOR), str(state)], capture_output=True, text=True)
+    keep("waves-round-1-progress.html", page_path(d, "progress").read_text())
+    write_plan(d, plan_files(d))  # the plan's files, written as on Accept
+    files = d.dir / "plan"
+    assert P.files_faults(files / "plan.json", files / "status.json", files / "ledger.jsonl") == []
+    if shutil.which("node") and VALIDATOR.exists():  # the wave system's own gate, on the same files where it looks for them
+        laid = tmp_path / "laid"
+        for name, to in (("plan.json", "plan"), ("status.json", "progress"), ("ledger.jsonl", "progress")):
+            (laid / to).mkdir(parents=True, exist_ok=True)
+            shutil.copy(files / name, laid / to / name)
+        v = subprocess.run(["node", str(VALIDATOR), str(laid)], capture_output=True, text=True)
         assert v.returncode == 0, v.stderr
-    shutil.rmtree(state)
+    shutil.rmtree(files)
+    assert not list(p.rglob(".devflow-visual"))
 
     # round 2, the product's own flow: the builder with a comment, the reviewer, the builder again on "fix"
     wave, part, target = next((x for x in build_tasks(one) if "import-empty-title" in x[2]["notes"] or "empty" in x[2]["target"].lower()), build_tasks(one)[0])

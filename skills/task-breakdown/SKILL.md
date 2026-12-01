@@ -22,7 +22,7 @@ The engine's instruction has named lines.
 - `Verdict`: the reviewer's verdict, when the line is there (section 9).
 - `Hand in`: the one file you write (section 7). Write nothing else, and never a `round-*` file.
 - `Check`: the program that checks your hand-in file. Run it before you stop: `<Check> <Hand in> <Start from>`. It prints one fault per line, or nothing.
-- `Limits`: the limits file. Read it before you write, and keep every text of yours that its `tasks` section names within the number given there. Section 7 says which key holds which text.
+- `Limits`: the limits file. Read it before you write. It holds nothing about the plan: the plan is the wave system's, written by the rules below and no others. Of what you write, only one text has a number there: the `why` of a coverage entry (section 6), under `tasks.coverage_why`.
 
 Ignore the `Merge` and `Open work` lines: they are for maps.
 
@@ -50,7 +50,7 @@ Identify:
    - Directory ownership (no two agents touch the same directory)
    - File isolation (no two agents edit the same file)
    - Logical cohesion (related files belong to the same agent)
-3. **Agent sizing.** Each part is a coherent unit of work for one agent: a handful of files, not one line and not half the project. Not too small (overhead), not too large (risk). The most parts in one wave is `tasks.parts_per_wave` in the limits file.
+3. **Agent sizing.** Each agent should have 3-15 files or a coherent unit of work. Not too small (overhead), not too large (risk). Max 6 agents per wave.
 
 ## 3. The plan
 
@@ -58,9 +58,9 @@ The plan is one JSON object in the wave system's own format. Do not add, rename 
 
 ```json
 {
-  "project": "<the project's name, a few words>", "branch": null, "created": "YYYY-MM-DD",
+  "project": "<name>", "branch": null, "created": "YYYY-MM-DD",
   "inputs": "design map <map_id>, round <n> (<how many> decisions in <how many> zones)",
-  "guidingPrinciple": "<one or two sentences: the constraint no agent may break>",
+  "guidingPrinciple": "<one paragraph: the constraint no agent may break>",
   "waves": [
     {
       "id": "1",
@@ -69,7 +69,7 @@ The plan is one JSON object in the wave system's own format. Do not add, rename 
       "decides": "<what this wave decides, plain sentences>",
       "leavesOpen": "<what it deliberately leaves open, and which wave picks it up>",
       "heaviest": false,
-      "afterWave": "<the After-Wave verification steps, one or two prose lines>",
+      "afterWave": "<the After-Wave verification steps, one-two prose lines>",
       "parts": [
         {
           "id": "1A",
@@ -83,7 +83,7 @@ The plan is one JSON object in the wave system's own format. Do not add, rename 
               "pv": "<product improvement view>",
               "pvRef": "<only for a task that shows nothing by itself: 'Not standalone - see 2A task 1.'>",
               "task": "<file or task cell, short>",
-              "target": "<target state as readable prose>",
+              "target": "<target state as readable prose - identifiers allowed, enough context that a reader holding only this part follows>",
               "notes": "<decision ids / gotcha / '-'>",
               "test": false
             }
@@ -99,8 +99,8 @@ Shape: a wave `id` is a string, unique ("0", "1", "5.5" are all legal). A part `
 
 Content rules (owner-approved format, not suggestions):
 
-- **pv**: a few short sentences (the most: `tasks.task_pv_sentences` in the limits file), the OWNER's vocabulary only, each provable false later. Reading the column top to bottom must tell the product story. A task that shows nothing by itself sets `pvRef`, a pointer of a few words to the task that shows it (its most: `tasks.task_pv_ref`), and its `pv` is then empty: the page shows the two one after the other, so a `pv` that repeats the `pvRef` reads twice. No other task has an empty `pv`, in a flat list either. The check refuses both. A [TEST] task's `pv` says what is proved: "Proved by test: a bad row never stops the import."
-- **target / notes**: readable prose, never code dictated as English. Identifiers are allowed. Enough context that a reader holding only this part follows.
+- **pv**: up to 3 sentences, the OWNER's vocabulary only, each provable false later. Reading the column top-to-bottom must tell the product story. Non-standalone tasks set `pvRef` (pv may then be short or empty). A [TEST] task's `pv` says what is proved: "Proved by test: a bad row never stops the import."
+- **target / notes**: readable prose, never code dictated as English.
 - **adrLegend**: one entry per decision of the map the part leans on, so the part stays readable alone. `ref` is the decision's `id`, `line` its statement in one line.
 - **notes**: the ids of the decisions the task builds, then any gotcha. `-` when there is nothing to say.
 
@@ -111,7 +111,7 @@ Content rules (owner-approved format, not suggestions):
 - **Each part gets a clear, concise scope.** Define what the part owns: existing files to modify, new files and directories to create, or a responsibility area. For existing files, list them. For new files, describe what to create and where. Brief context, not essays. You can't anticipate every problem; that's what the uncertainty gate in the executor is for.
 - **Agent type matters.** Pick from the sub-agent types AVAILABLE on the current machine, based on the work, including any custom agents the user has declared, not just installed collections (for example `backend-developer`, `frontend-developer`, `typescript-pro`, `python-pro`, `test-automator`). **Prefer specific over generic:** when a non-generic agent is installed whose declared expertise matches the part's content, assign the specific one. Never assign a type that is not installed. `general-purpose` is always installed.
 - **Numbered tasks.** Every task has a number within its part. These numbers appear in commit messages and progress tracking.
-- **Wave 0 is always sequential** and done by the orchestrator (the main session), not sub-agents: setup that must complete before any agent starts. It has one part. Leave wave 0 out when nothing must be set up first.
+- **Wave 0 is always sequential** and done by the orchestrator (the main session), not sub-agents: setup that must complete before any agent starts. Leave wave 0 out when nothing must be set up first.
 - **`afterWave`**: every wave ends with verification steps for the orchestrator: what to run and what to confirm.
 - **Keep it dense.** Enough detail for autonomous work, but no essays.
 
@@ -138,7 +138,7 @@ Patch TWO testing schemes into the plan, in this order.
 **Test wave(s).** Give every homeless flow a home:
 
 - Usually ONE test wave, placed **near the end of the plan**: after the last wave that builds product behavior, but not necessarily last. A mid-plan test wave is also legitimate when the plan is long and a meaningful milestone exists mid-way.
-- Cut each test wave into parts under the same rules: no two parts touch the same file, each part one clear responsibility, every part a `type` installed on this machine.
+- Cut each test wave into parts under the same rules: no two parts touch the same file, each part one clear responsibility, max 6 parts per wave, every part a `type` installed on this machine.
 - A test-wave part's tasks ARE its tests: all `"test": true`, all `[TEST]`, techniques stated.
 
 ## 5. The ledger
@@ -163,7 +163,7 @@ Tasks and decisions do not match one to one. One decision may need several tasks
 
 - `tasks`: every build task that builds some of the decision, by its place in the plan, each with how much **that task alone** builds: `full` or `part`. If two tasks each build half, both say `part`. A [TEST] task is not listed: it proves, it does not build.
 - `extent`: what the tasks build **together**: `full` (nothing of the decision is left unbuilt), `part` or `none`. It is a judgement about the decision's text, not a count.
-- `why`: empty when `full`. Otherwise one short line that says plainly what is missing: "Open in the map: not approved yet." or "The list shows; cancelling from it has no task."
+- `why`: empty when `full`. Otherwise one short line (within `tasks.coverage_why` of the limits file) that says plainly what is missing: "Open in the map: not approved yet." or "The list shows; cancelling from it has no task."
 - A decision no task builds is listed with `"extent": "none"`, `"tasks": []` and its `why`. Never leave a decision out, and never claim `full` to make the list look whole: a reviewer reads every claim against the tasks.
 
 When the plan is written, walk the map once more, decision by decision, and check its entry against what the tasks' targets really say.
@@ -180,9 +180,7 @@ Do not write `status.json`: the server makes it from the plan, everything pendin
 
 **Flat list** (`"mode": "flat"`). The same tasks with the same fields, and no wave system around them: no waves, no sub-waves, no agent in charge. Write them as **one wave `"1"` with one part `"1A"`** (`"type": "general-purpose"`, `"name": "All tasks"`) that holds every task in one order, numbered 1 to N, so the wave executor can still run it task by task. Order: a task comes after every task it needs, and a [TEST] task comes after the tasks it proves. The flows that cross several tasks get their [TEST] tasks at the end of the list instead of a test wave. The part's `adrLegend` lists every decision the plan builds. When the human changes the layout from one to the other, lay out the same tasks again; do not rewrite them.
 
-Texts are short, each held to its key in the limits file's `tasks` section: `plan_name` (the plan's `project`: a name, not a description), `plan_inputs` (one short line), `guiding_principle`, `wave_name`, `wave_gives`, `wave_decides`, `wave_leaves_open`, `wave_after`, `part_name`, `part_scope`, `legend_line`, `task_pv`, `task_pv_sentences`, `task_pv_ref`, `task_cell`, `task_target`, `task_notes`, `coverage_why`, `ledger_text`. The human reads this plan as a table. A cell that runs long is a cell he does not read.
-
-Before you stop, run the check (`<Check> <Hand in> <Start from>`) and fix every line it prints. The engine runs the same check: a plan with faults comes back to you.
+Before you stop, run the check (`<Check> <Hand in> <Start from>`) and fix every line it prints. It holds the plan to the wave system's own validator and the coverage to the map. The engine runs the same check: a plan with faults comes back to you.
 
 Your last message is three lines: the mode, the counts (waves, parts, tasks, of them tests), and the decisions not fully covered.
 

@@ -17,7 +17,7 @@ from starlette.exceptions import HTTPException as AnyHTTPException
 from design_companion import rounds
 from design_companion.store import STEPS, Design, StoreError, list_designs, results
 
-from .contract import (DesignList, DesignState, DesignSummary, Handover, LiveStatus, Log, ModeChoice, NewDesign, ProjectInfo,
+from .contract import (DesignList, DesignState, DesignSummary, LiveStatus, Log, ModeChoice, NewDesign, ProjectInfo,
                        Restore, Round, Step, StepResult, StepState, Stream)
 from .skeleton import _check_contract, browse
 
@@ -265,30 +265,13 @@ def create_app(**run_kw) -> FastAPI:
             # everything that can fail is built and written before the step is closed: a round that cannot be read
             # (a broken file, a field of the wrong kind) leaves the step open with a plain reason, never half closed
             try:
-                files = results.state_files(d) if step == "tasks" else None
-                results.write_page(d, step)
-                results.write_state(d, files)  # the plan as the wave system's own files, inside the design's folder only
+                files = results.plan_files(d) if step == "tasks" else None
+                results.write_page(d, step)  # the tasks step: its two pages, the task breakdown and the progress
+                results.write_plan(d, files)  # the plan as the wave system's own files, inside the design's folder only
             except UNREADABLE as e:
                 raise HTTPException(409, f"The step was not accepted: its result page could not be written ({why(e)}).") from None
         rounds.accept(project_of(d), d.dir.name, step)
         return state_of(d)
-
-    @app.get("/api/designs/{design}/handover")
-    def get_handover(d: Design = Depends(design_of)) -> Handover:
-        return Handover(**results.handover_state(d))
-
-    @app.post("/api/designs/{design}/handover")
-    def post_handover(d: Design = Depends(design_of)) -> Handover:
-        """The owner's own act, from the Done screen: nothing but this ever writes into the project's .devflow-visual."""
-        if d.state()["step"] != "done":
-            raise HTTPException(409, "There is no accepted plan to hand over yet.")
-        try:
-            with lock:  # two clicks cannot both copy
-                done = results.hand_over(d)
-        except results.Refused as e:
-            raise HTTPException(409, str(e)) from None
-        d.log("tasks", "The plan was handed over to the wave system")
-        return Handover(**done)
 
     @app.post("/api/designs/{design}/steps/{step}/reopen")
     def reopen(step: Step, d: Design = Depends(design_of)) -> DesignState:
@@ -301,20 +284,32 @@ def create_app(**run_kw) -> FastAPI:
         ready = step != "zones" and state_of(d).steps[step].has_result
         return StepResult(step=step, url=f"/result-pages/{d.dir.name}/{step}.html?project={quote(str(project), safe='')}" if ready else None)
 
-    @app.get("/result-pages/{design}/{step}.html")
-    def result_page(step: Step, round: str | None = None, d: Design = Depends(design_of)):
-        if step == "tasks" and round == "latest":  # the plan as it stands, to read before Accept
+    def plan_page(d: Design, page: str, round: str | None):
+        """One of the plan's two pages ("tasks": the task breakdown, "progress")."""
+        if round == "latest":  # the plan as it stands, to read before Accept
             try:
-                return HTMLResponse(results.plan_page(d))
+                return HTMLResponse(results.plan_page(d, page))
             except UNREADABLE as e:  # a round that cannot be read: say so plainly
                 raise HTTPException(409, f"The plan cannot be shown: {why(e)}.") from None
+        if not results.page_path(d, "tasks").is_file():
+            raise HTTPException(404, "This step has no result page yet.")
+        try:  # the accepted plan, with the status and the ledger as the design's files hold them at this very load
+            return HTMLResponse(results.plan_page(d, page, live=True))
+        except UNREADABLE as e:  # the saved file if that fails
+            if not results.page_path(d, page).is_file():
+                raise HTTPException(409, f"The plan cannot be shown: {why(e)}.") from None
+            return FileResponse(results.page_path(d, page))
+
+    @app.get("/result-pages/{design}/progress.html")  # before the address below, which would take "progress" for a step
+    def progress_page(round: str | None = None, d: Design = Depends(design_of)):
+        return plan_page(d, "progress", round)
+
+    @app.get("/result-pages/{design}/{step}.html")
+    def result_page(step: Step, round: str | None = None, d: Design = Depends(design_of)):
+        if step == "tasks":
+            return plan_page(d, "tasks", round)
         if step == "zones" or not results.page_path(d, step).is_file():
             raise HTTPException(404, "This step has no result page yet.")
-        if step == "tasks":  # the accepted plan, with the progress its executors have written since; the saved file if that fails
-            try:
-                return HTMLResponse(results.plan_page(d, live=True))
-            except UNREADABLE:
-                pass
         return FileResponse(results.page_path(d, step))
 
     @app.get("/help")
