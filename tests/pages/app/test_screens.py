@@ -358,7 +358,7 @@ def test_a_failed_round_allows_only_run_round_on_every_screen(page, server_url):
     for design in ("zones-failed", "tasks-failed", "failed-sample"):
         open_design(page, server_url, design)
         page.wait_for_selector("#why-off")
-        word = page.inner_text("#run") if page.locator("#run").count() else "Run Round"  # the sentence names the button by its real label
+        word = page.get_attribute("#run", "aria-label") if page.locator("#run").count() else "Run Round"  # the sentence names the button by its real label
         assert f"Only {word} works." in page.inner_text("#why-off") and page.locator("#why-off").is_visible()
         assert page.locator("#back:not([disabled]), #accept:not([disabled])").count() == 0
         if design != "failed-sample":  # the map step has its own Run Round, inside the map page
@@ -499,7 +499,7 @@ def test_the_tasks_screen_shows_the_reviewers_verdict_in_plain_lines(page, serve
     href = page.get_attribute("#plan-link", "href")
     assert page.inner_text("#plan-link") == "Read the whole plan"
     assert href.startswith("/result-pages/tasks-sample/tasks.html?project=") and href.endswith("&round=latest")
-    assert page.inner_text("#run") == "Send back for fixes" and page.inner_text("#accept") == "Accept"
+    assert page.get_attribute("#run", "aria-label") == "Send back for fixes" and page.inner_text("#accept") == "Accept"
     assert page.locator("input[value=waves]").is_visible() and page.locator("#comments").is_visible()
     shot(page, "5B-tasks-verdict")
     seen = calls(page)
@@ -526,7 +526,7 @@ def test_a_good_verdict_and_a_missing_review_and_no_round_yet(page, server_url):
     page.wait_for_selector("iframe#map")
     page.click("#accept")
     page.wait_for_selector("input[value=waves]")
-    assert page.locator("#verdict").count() == 0 and page.inner_text("#run") == "Run Round"
+    assert page.locator("#verdict").count() == 0 and page.get_attribute("#run", "aria-label") == "Run Round"
 
 
 def test_the_log_is_closed_newest_first_and_follows_the_polling(page, server_url):
@@ -829,7 +829,7 @@ def test_the_page_follows_even_when_its_first_look_fails(page, server_url):
 
 # ---------- the agent terminal ----------
 LINES = "document.querySelectorAll('#glimpse div').length"
-TEXT = "[...document.querySelectorAll('#glimpse .blk > div')].map(e => e.textContent).join('\\n')"  # what the panel shows, line by line
+TEXT = "[...document.querySelectorAll('#glimpse .blk > *')].map(e => e.textContent).join('\\n')"  # what the panel shows, line by line
 FIRST = "#glimpse .blk:nth-child(2)"  # the panel's head is its first child
 GLIMPSE_SHOTS = SHOTS.parent.parent / "c87028e2-c838-4067-9ee8-8df4a565caec" / "scratchpad" / "glimpse"
 
@@ -1232,6 +1232,46 @@ def test_an_unfolded_block_stays_unfolded_while_lines_arrive_and_nothing_jumps(p
     page.wait_for_function(f"(() => {{ const b = document.querySelector('#glimpse'); return b.scrollHeight - b.scrollTop - b.clientHeight < 2; }})()")
 
 
+def test_a_fold_is_a_button_the_keyboard_opens_and_the_clicked_row_stays_put(page, server_url):
+    feed(page, "zones-sample", ["Zones round 9", *(f"word {i}" for i in range(12)), "> Bash", ">   command: ls", ">   timeout: 5",
+                               *(f"  | out {i}" for i in range(30)), *(f"word {i}" for i in range(40))])
+    open_design(page, server_url, "zones-sample")
+    page.click("#glimpse-btn")
+    page.wait_for_selector("#glimpse .blk:has-text('word 39')")
+    tool, out = page.locator("#glimpse .tool .hd"), page.locator("#glimpse .out .hd")
+    assert tool.evaluate("e => [e.tagName, e.type, e.getAttribute('aria-expanded')]") == ["BUTTON", "button", "false"]
+    look = tool.evaluate("e => { const s = getComputedStyle(e); return [s.borderTopWidth, s.backgroundColor, s.textAlign, s.fontFamily === getComputedStyle(e.parentNode).fontFamily, e.offsetWidth === e.parentNode.clientWidth]; }")
+    assert look == ["0px", "rgba(0, 0, 0, 0)", "start", True, True]  # none of a button's look
+    tool.focus()
+    page.keyboard.press("Enter")
+    assert page.locator("#glimpse .tool").inner_text() == "> Bash\n>   command: ls\n>   timeout: 5" and tool.get_attribute("aria-expanded") == "true"
+    assert page.evaluate("document.activeElement.className") == "hd"  # the keyboard stays on it
+    page.keyboard.press("Enter")
+    assert page.locator("#glimpse .tool").evaluate("e => e.textContent") == "> Bash: ls  + 1 line"
+    # the "... more" row of a result sits under its first lines: opened, the row under the pointer is still under the pointer
+    page.locator("#glimpse").evaluate("b => b.scrollTop = 150")
+    top = lambda: out.evaluate("e => e.getBoundingClientRect().top")
+    before = top()
+    out.evaluate("e => e.click()")  # a plain click: playwright's own would scroll the row first
+    assert out.get_attribute("aria-expanded") == "true" and abs(top() - before) < 1
+    assert page.locator("#glimpse .out").inner_text() == "\n".join(f"  | out {i}" for i in range(30))
+    out.evaluate("e => e.click()")
+    assert out.get_attribute("aria-expanded") == "false" and abs(top() - before) < 1
+
+
+def test_a_block_whose_first_line_left_the_page_is_shown_as_it_is(page, server_url):
+    tool = ["> Write", ">   file_path: /p/a.py", ">   content: a = 1", *(f">     line {i}" for i in range(60))]
+    more = feed(page, "zones-sample", [*(str(i) for i in range(19_950)), *tool, "the end"])  # 20,014 lines: the page drops the 14 oldest
+    open_design(page, server_url, "zones-sample")
+    page.click("#glimpse-btn")
+    page.wait_for_selector("#glimpse .blk:has-text('the end')")
+    assert page.locator("#glimpse .tool").evaluate("e => e.textContent") == "> Write: /p/a.py  + 61 lines"  # whole: one line names it
+    more.append([str(i) for i in range(19_960)])  # now the page's oldest line falls inside the tool call
+    page.wait_for_function("document.querySelector('#glimpse .tool').textContent.startsWith('>     line')")
+    block = page.locator("#glimpse .tool")
+    assert block.locator(".hd").count() == 0 and block.inner_text().split("\n")[-1] == ">     line 59" and block.inner_text().count("\n") < 60
+
+
 # ---------- the top bar: three kinds of controls, one row ----------
 TOGGLES = (("#log-box", "#log"), ("#changes-box", "#changes"), ("#glimpse-btn", "#glimpse"), ("#sessions-box", "#sessions"), ("#help", "#help-box"))
 LONG_POINTS = [{"text": "Your comment 'I think this is bad' on 'a review you sent counts as your message': it is now a choice for you, not my decision.",
@@ -1355,7 +1395,7 @@ def test_the_list_of_changes_reads_as_a_short_list_inside_a_measure(page, server
 
 def test_a_failed_round_looked_at_from_a_passed_step_says_where_to_run_it_again(page, server_url):
     open_design(page, server_url, "tasks-failed")
-    word = page.inner_text("#run")
+    word = page.get_attribute("#run", "aria-label")
     page.click("#strip button[data-step=zones]")
     page.wait_for_selector("#looking")
     assert page.locator("#run").count() == 0 and page.inner_text("#why-off").endswith(f"Return to Task breakdown and press {word}.")

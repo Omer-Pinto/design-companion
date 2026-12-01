@@ -228,6 +228,15 @@ document.addEventListener("keydown", (e) => {
   for (const k in open) if (open[k]) show(k, false);
 });
 
+// An action of the bar: one family of compact buttons, an icon and at most a short word; its full name is its label and its tooltip.
+const ICONS = { back: '<path d="M9 4.5 3.5 10 9 15.5M4 10h12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>', run: '<path d="M6.5 4.2v11.6a.7.7 0 0 0 1.1.6l8.7-5.8a.7.7 0 0 0 0-1.2L7.6 3.6a.7.7 0 0 0-1.1.6z" fill="currentColor"/>',
+  accept: '<path d="M4 10.5 8.2 14.5 16 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>', stop: '<rect x="5" y="5" width="10" height="10" rx="2" fill="currentColor"/>' };
+function actBtn(id, icon, name, word, props) {
+  const b = h("button", { id, class: "act", "aria-label": name, title: name, ...props });
+  b.innerHTML = `<svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true">${ICONS[icon]}</svg>`;
+  b.append(h("span", { text: word }));
+  return b;
+}
 function strip() {
   shown = status.session_id;
   const el = $("strip"), cur = state.step, i = ORDER.indexOf(cur), s = status.state;
@@ -241,14 +250,14 @@ function strip() {
   const again = cur === "map" && (s === "stopped" || s === "failed"); // the map page runs the round only after "Send changes"
   const word = cur === "tasks" && state.steps.tasks.rounds.length ? "Send back for fixes" : "Run Round";
   if (!busy) stopping = false;
-  if (busy) acts.append(h("button", { id: "stop", text: "Stop", title: "Stop the round", disabled: stopping ? "" : null, onclick: async (e) => { // a redraw while it still runs must not hand back a Stop that works
+  if (busy) acts.append(actBtn("stop", "stop", "Stop the round", "Stop", { disabled: stopping ? "" : null, onclick: async (e) => { // a redraw while it still runs must not hand back a Stop that works
       e.currentTarget.disabled = stopping = true;
       await call("POST", `${D}/steps/${status.step}/stop`).catch(() => (stopping = false));
       await refresh(true).catch(() => {}); } }));
   else if (!look) {
-    if (i > 1) acts.append(h("button", { id: "back", disabled: blocked ? "" : null, text: "Back", title: "Reopen the step before", onclick: askBack }));
-    if (cur === "zones" || cur === "tasks" || !goodMap || again) acts.append(h("button", { id: "run", text: word, onclick: async (e) => { e.currentTarget.disabled = true; await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
-    if (working && goodMap) acts.append(h("button", { id: "accept", class: "go", disabled: blocked ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async (e) => { e.currentTarget.disabled = true; await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
+    if (i > 1) acts.append(actBtn("back", "back", `Back: reopen ${label(ORDER[i - 1])}`, "Back", { disabled: blocked ? "" : null, onclick: askBack }));
+    if (cur === "zones" || cur === "tasks" || !goodMap || again) acts.append(actBtn("run", "run", word, word === "Run Round" ? "Run" : "Send back", { onclick: async (e) => { e.currentTarget.disabled = true; await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
+    if (working && goodMap) acts.append(actBtn("accept", "accept", ...Array(2).fill({ zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur]), { class: "act go", disabled: blocked ? "" : null, onclick: async (e) => { e.currentTarget.disabled = true; await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
   }
   // The round's list of changes shows with the map only; a round from before the list has no toggle.
   const points = (look || cur) === "map" ? mapRound?.report?.points || [] : [], n = mapRound?.round;
@@ -374,9 +383,16 @@ function glSum(b) {
 function glDraw(b) {
   const open = b.open ?? glAll, n = b.lines.length, shown = GL_SHOWN[b.kind];
   const raw = (from, to) => h("div", { text: b.lines.slice(from, to).join("\n") });
-  const hd = (text, more, sum) => h("div", { class: `hd${sum ? " sum" : ""}`, title: open ? "Click to fold" : "Click to unfold", onclick: () => { b.open = !open; glDraw(b); } }, h("span", { text }), more ? h("span", { class: "more", text: more }) : null);
+  const hd = (text, more, sum) => h("button", { type: "button", class: `hd${sum ? " sum" : ""}`, "aria-expanded": String(open), title: open ? "Click to fold" : "Click to unfold", onclick: (e) => {
+    const box = $("glimpse"), y = e.currentTarget.getBoundingClientRect().top;
+    b.open = !open;
+    glDraw(b);
+    const now = b.el.querySelector(".hd"); // the row he clicked stays under his hand, and keeps the keyboard
+    box.scrollTop += now.getBoundingClientRect().top - y;
+    now.focus({ preventScroll: true });
+  } }, h("span", { text }), more ? h("span", { class: "more", text: more }) : null);
   b.el.className = `blk ${b.kind}`;
-  b.el.replaceChildren(...(b.kind === "text" || n === 1 || (shown && n <= shown + 1) ? [raw(0)] // nothing worth folding
+  b.el.replaceChildren(...(b.kind === "text" || n === 1 || (shown && n <= shown + 1) || b.headless ? [raw(0)] // nothing worth folding, or its first line is gone: no one line can name it
     : open ? [hd(b.lines[0]), raw(1)]
     : shown ? [raw(0, shown), hd("", `${b.pre}    … ${glCount(n - shown).replace(" ", " more ")}`)]
     : [hd(...glSum(b), true)])); // one line, cut with three dots when the command is long: a click shows it whole
@@ -386,12 +402,13 @@ function glTake(box, lines) {
   for (const l of lines) {
     const p = glParse(l), last = gl.blocks.at(-1), head = (p.kind === "tool" || p.kind === "notice") && /^\S/.test(p.rest); // "> Bash", ":: session started": a new block
     if (last && last.kind === p.kind && !head && (p.kind === "text" || last.pre === p.pre)) { last.lines.push(l); dirty.add(last); }
-    else { const b = { kind: p.kind, pre: p.pre, lines: [l], el: h("div") }; gl.blocks.push(b); dirty.add(b); box.append(b.el); }
+    else { const b = { kind: p.kind, pre: p.pre, lines: [l], el: h("div"), headless: (p.kind === "tool" || p.kind === "notice") && !head }; gl.blocks.push(b); dirty.add(b); box.append(b.el); }
   }
   gl.lines += lines.length;
   while (gl.lines > KEEP) { // only the oldest leave the page; the head says so and where they all are
     const b = gl.blocks[0], cut = Math.min(gl.lines - KEEP, b.lines.length);
     b.lines.splice(0, cut);
+    b.headless = b.kind !== "text" && !GL_SHOWN[b.kind];
     gl.lines -= cut;
     gl.cut = true;
     if (b.lines.length) dirty.add(b); else { b.el.remove(); gl.blocks.shift(); dirty.delete(b); }
