@@ -22,8 +22,24 @@ It prints the address to open, for example `http://127.0.0.1:8765/app/`. It neve
 2. Under "Start a new design" give a name and the feature in a few lines. Press Start, then Use Basic.
 3. **Zones:** press Run Round. The zones come back as a table, and beside it as planets on the map (to look at only). In the table delete or edit zones, press "Add zone" to add your own, write a comment, run again if you want; what you changed shows on the map after the next round. Press Accept Zones.
 4. **Design map:** press Run Round for the first map (it reads the code first, so it is the longest). Then mark on the map and press "Send changes" for each next round. Press Accept map when it is good enough; open decisions may stay.
-5. **Task breakdown:** choose the wave system or a flat list and press Run Round. One agent writes the plan and a second reviews it; the page shows each step as it happens. Read the reviewer's verdict, then "Send back for fixes" with a comment, or Accept.
-6. **Done:** two links, the task breakdown page and the design map page.
+5. **Task breakdown:** choose the wave system or a flat list and press Run Round. One agent writes the plan with the wave system's own method (waves, parts, tasks, the test tasks), reading the accepted map where that method reads a spec; a second agent reviews it. The page shows each step as it happens, one short line each. Then read the verdict: one word (Good or Fix), two sentences, and a row for each decision that is not fully covered and each fault of the plan. "Read the whole plan" opens the plan as the wave system shows it, with its progress and with the coverage of every decision of the map. "Send back for fixes" with a comment, or Accept.
+6. **Done:** two links, the task breakdown page and the design map page. The accepted plan is now also in the project as the wave system's own files (see "Run the plan with the wave system").
+
+### Run the plan with the wave system
+
+Accept writes the plan to `<project>/.devflow-visual/` (`plan/plan.json`, `progress/status.json`, `progress/ledger.jsonl`), exactly the files the wave system's own planning leaves. To run it, open Claude Code in the project and type:
+
+```
+/devflow-visual-parallel-wave-executor
+```
+
+It runs the first wave that is not done, one agent per part. `/devflow-visual-wave-executor` runs one task at a time instead; that is also how wave 0 and a flat list are run. While the plan is run, the task breakdown link on the site shows the progress as it stands.
+
+If the project already had a `.devflow-visual/` with another plan, Accept leaves it alone and the log says so. The new plan is then in the design's folder, and one command hands it over once the old one is out of the way:
+
+```
+cp -R .design-companion/<design name>/.devflow-visual .
+```
 
 The top bar is one row. On the left: the logo (back to the project's list of designs), the design's name and the steps (click one you already passed to look at it; nothing changes, also in the middle of a round, and a button brings you back). Then the actions that move the design, as small icon buttons whose full names show on hover: **Back** (an arrow; reopens the step before; the step you are on then starts again from the beginning), **Run Round** (a green play button, "Run") and **Accept** (gold); while a round runs, **Stop** stands in their place, with one line of what the agent is doing now beside it. On the right, the things you only open and close; each shows when it is open: the **Log** (its button says what the design is doing now, for example "Round 4 running 2:14"; open, it lists everything that ran, one line with its time), **Changes** (what the newest round of the map changed, marked until you read it), **Terminal** (a panel under the bar with the agent's session, whole: everything the agent says, every tool it uses with its full input, every result in full, like a terminal you only read. What the agent says is shown whole; a tool's input, a long result and the text given to the agent are folded to a line or a few, open on a click, and **Unfold all** opens everything; on a very long round the page shows the newest lines and names the file that holds all of it; after the round it keeps the last round until the next one starts), **Sessions** and **Help** (the map, explained; it opens over the page and Escape closes it). A round that failed shows its faults under the bar.
 
@@ -45,7 +61,8 @@ Everything is in the project, under `.design-companion/<design name>/`:
 | `analysis/` | what the map's agent learned about the code, as short text files |
 | `scratch/` | small programs an agent wrote for itself |
 | `design-map.html` | the accepted map as one page, with its full JSON inside. Opens from disk, no server needed |
-| `task-breakdown.html` | the accepted task breakdown as one page |
+| `task-breakdown.html` | the accepted task breakdown as one page, drawn as the wave system draws a plan: the tasks, the progress, the coverage of the map, the ledger. Opens from disk, no server needed |
+| `.devflow-visual/` | the accepted plan as the wave system's own files: `plan/plan.json`, `progress/status.json`, `progress/ledger.jsonl`, and `coverage.json` (which tasks build which decision). The same files are put in the project's own `.devflow-visual/` when no other plan is there |
 
 ## The limits on what agents write
 
