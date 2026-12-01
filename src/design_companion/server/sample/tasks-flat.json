@@ -1,0 +1,384 @@
+{
+ "mode": "flat",
+ "plan": {
+  "project": "Team invitations by email",
+  "branch": null,
+  "created": "2026-12-01",
+  "inputs": "design map team-invitations, round 4 (19 decisions in 5 zones)",
+  "guidingPrinciple": "A person joins a team only through a token that was mailed to him, used once. No task may store a raw token, send mail outside the queue, or settle a decision the map leaves open.",
+  "waves": [
+   {
+    "id": "1",
+    "name": "all tasks",
+    "gives": "The owner's side of invitations, built and tested.",
+    "decides": "Everything the approved decisions ask for.",
+    "leavesOpen": "What the map leaves open.",
+    "afterWave": "Run the whole suite once.",
+    "parts": [
+     {
+      "id": "1A",
+      "name": "All tasks",
+      "type": "general-purpose",
+      "scope": "the whole feature",
+      "adrLegend": [
+       {
+        "ref": "db-invites-table",
+        "line": "Invitations live in their own table, not on the user row."
+       },
+       {
+        "ref": "sec-token",
+        "line": "A token is random, used once, and shown only in the mail."
+       },
+       {
+        "ref": "db-token-hash",
+        "line": "Only the token's hash is stored."
+       },
+       {
+        "ref": "api-create",
+        "line": "POST /teams/{id}/invites creates one invitation."
+       },
+       {
+        "ref": "api-rate",
+        "line": "At most 100 invitations per team per hour."
+       },
+       {
+        "ref": "mail-provider",
+        "line": "The existing mail service sends it."
+       },
+       {
+        "ref": "mail-template",
+        "line": "One template for every invitation."
+       },
+       {
+        "ref": "mail-queue",
+        "line": "Mail leaves from the queue, never from the request."
+       },
+       {
+        "ref": "site-invite-form",
+        "line": "A form on the team page: one address, one button."
+       },
+       {
+        "ref": "site-pending-list",
+        "line": "The team page lists invitations not yet accepted."
+       }
+      ],
+      "tasks": [
+       {
+        "n": 1,
+        "pv": "Nothing to see yet. Invitations have a place to live.",
+        "task": "Invites table",
+        "target": "A migration adds the invites table: team, email, token hash, who invited, when. No expiry column yet.",
+        "notes": "db-invites-table",
+        "test": false
+       },
+       {
+        "n": 2,
+        "pv": "Nothing to see yet. A test can reach a clean database.",
+        "task": "Test database",
+        "target": "A fixture gives each test an empty database with the migration applied.",
+        "notes": "-",
+        "test": false
+       },
+       {
+        "n": 3,
+        "pv": "A token can be made that nobody can guess, and only its hash is kept.",
+        "task": "Make and hash a token",
+        "target": "new_token() returns a random token and its hash; find_invite(token) looks an invitation up by the hash only.",
+        "notes": "sec-token, db-token-hash",
+        "test": false
+       },
+       {
+        "n": 4,
+        "pv": "Proved by test: the stored value is never the token itself.",
+        "task": "[TEST] Token and hash",
+        "target": "A made token is found again by its hash, a wrong one is not, and no row holds the raw token. Technique: direct calls on the test database.",
+        "notes": "-",
+        "test": true
+       },
+       {
+        "n": 5,
+        "pv": "An owner can invite one address and gets back that it was sent.",
+        "task": "Create route",
+        "target": "POST /teams/{id}/invites checks the caller owns the team, stores the invitation and puts its mail on the queue.",
+        "notes": "api-create. Bulk is open (api-bulk): one address per call.",
+        "test": false
+       },
+       {
+        "n": 6,
+        "pv": "The hundred-and-first invitation in an hour is refused with a clear message.",
+        "task": "Rate limit",
+        "target": "The route counts the team's invitations of the last hour and answers 429 above the limit.",
+        "notes": "api-rate",
+        "test": false
+       },
+       {
+        "n": 7,
+        "pv": "Proved by test: a non-owner is refused and the limit holds.",
+        "task": "[TEST] Create and limit",
+        "target": "An owner creates one; a member gets 403; call 101 in an hour gets 429. Technique: through the route, with the real test database.",
+        "notes": "-",
+        "test": true
+       },
+       {
+        "n": 8,
+        "pv": "The invited person gets one mail with a link that holds his token.",
+        "task": "Template and send job",
+        "target": "One text template with the team's name and the link; a queue job renders it and sends it through the existing mail service.",
+        "notes": "mail-provider, mail-template, mail-queue",
+        "test": false
+       },
+       {
+        "n": 9,
+        "pv": "Proved by test: the mail holds the link and leaves from the queue.",
+        "task": "[TEST] Invitation mail",
+        "target": "The job renders the link with the token; the route only queues. Technique: the mail service is faked at its send call.",
+        "notes": "-",
+        "test": true
+       },
+       {
+        "n": 10,
+        "pv": "On the team page I type an address, press Invite and see it was sent.",
+        "task": "Invite form",
+        "target": "A form on the team page posts one address to the create route and shows the answer, the refusal of the rate limit included.",
+        "notes": "site-invite-form",
+        "test": false
+       },
+       {
+        "n": 11,
+        "pv": "Proved by test: the form shows a sent invitation and a refusal.",
+        "task": "[TEST] Invite form",
+        "target": "The form is filled in a headless browser against the test server: a good address, then a refused one. Technique: headless browser, real routes.",
+        "notes": "-",
+        "test": true
+       },
+       {
+        "n": 12,
+        "pv": "On the team page I see every invitation that is still waiting, newest first.",
+        "task": "Pending list",
+        "target": "GET /teams/{id}/invites returns the open invitations; the team page lists address and date, newest first.",
+        "notes": "site-pending-list",
+        "test": false
+       },
+       {
+        "n": 13,
+        "pv": "Proved by test: a new invitation shows in the list.",
+        "task": "[TEST] Pending list",
+        "target": "After a create call the list holds the address; another team's owner does not see it. Technique: through the routes.",
+        "notes": "-",
+        "test": true
+       },
+       {
+        "n": 14,
+        "pv": "Proved by test: an address typed in the form ends as one mail in the queue and one row in the list.",
+        "task": "[TEST] Invite, end to end",
+        "target": "A headless browser invites an address; the queue then holds one mail with a link, the table one hashed row, the list one line. Technique: real server, faked mail send.",
+        "notes": "-",
+        "test": true
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "ledger": [
+  {
+   "kind": "note",
+   "wave": null,
+   "part": null,
+   "text": "Test plan: 6 [TEST] tasks in the list, each after the tasks it proves."
+  }
+ ],
+ "coverage": [
+  {
+   "decision": "sec-token",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1A",
+     "n": 3,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "sec-lifetime",
+   "extent": "none",
+   "tasks": [],
+   "why": "Open in the map: the lifetime is not approved yet."
+  },
+  {
+   "decision": "mail-provider",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1A",
+     "n": 8,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "mail-template",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1A",
+     "n": 8,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "mail-queue",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1A",
+     "n": 8,
+     "extent": "part"
+    },
+    {
+     "wave": "1",
+     "part": "1A",
+     "n": 5,
+     "extent": "part"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "db-invites-table",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1A",
+     "n": 1,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "db-token-hash",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1A",
+     "n": 3,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "db-expiry",
+   "extent": "none",
+   "tasks": [],
+   "why": "Back for approval: no expiry column until it is approved."
+  },
+  {
+   "decision": "db-cleanup",
+   "extent": "none",
+   "tasks": [],
+   "why": "Open in the map."
+  },
+  {
+   "decision": "api-create",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1A",
+     "n": 5,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "api-accept",
+   "extent": "none",
+   "tasks": [],
+   "why": "Open in the map: the accept route is not approved."
+  },
+  {
+   "decision": "api-bulk",
+   "extent": "none",
+   "tasks": [],
+   "why": "An open fork: the create route takes one address until it is chosen."
+  },
+  {
+   "decision": "api-rate",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1A",
+     "n": 6,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "api-resend",
+   "extent": "none",
+   "tasks": [],
+   "why": "Open in the map."
+  },
+  {
+   "decision": "site-invite-form",
+   "extent": "full",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1A",
+     "n": 10,
+     "extent": "full"
+    }
+   ],
+   "why": ""
+  },
+  {
+   "decision": "site-accept-page",
+   "extent": "none",
+   "tasks": [],
+   "why": "Back for approval."
+  },
+  {
+   "decision": "site-pending-list",
+   "extent": "part",
+   "tasks": [
+    {
+     "wave": "1",
+     "part": "1A",
+     "n": 12,
+     "extent": "part"
+    }
+   ],
+   "why": "The list shows; cancelling an invitation from it has no task."
+  },
+  {
+   "decision": "site-expired",
+   "extent": "none",
+   "tasks": [],
+   "why": "Open in the map."
+  },
+  {
+   "decision": "site-proto",
+   "extent": "none",
+   "tasks": [],
+   "why": "A prototype still open: nothing to build."
+  }
+ ]
+}

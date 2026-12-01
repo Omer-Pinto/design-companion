@@ -18,50 +18,53 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from pydantic import ValidationError
+
+from design_companion.model.limits import LimitsError, LimitsFault
+from design_companion.model.limits import read as read_limits
+from design_companion.model.verdict import Verdict
+
 WAVE_ST = ("pending", "active", "done", "blocked")
 TASK_ST = ("pending", "active", "done", "blocked", "review")
 KINDS = ("gate-catch", "deferral", "ruling", "test-recon", "note")
 STAGES = ("idea", "analysis-gate", "analysis", "grill", "grill-done", "alternatives", "spec", "plan", "test-plan", "summary", "done")
 EXTENTS = ("full", "part", "none")
 
-# Every limit of the tasks step, in one place (to move to skills/limits.json, section "tasks"). Characters unless said.
-LIMITS = {
-    "parts_per_wave": 6,
-    # the plan's texts: (most characters, what the text is). About a third above the longest in the owner's own plans.
-    "plan": {
-        "guidingPrinciple": (700, "the guiding principle is one paragraph"),
-        "wave.name": (50, "a wave's name is a few words"),
-        "wave.gives": (160, "what a wave gives is one line"),
-        "wave.decides": (260, "what a wave decides is one or two plain sentences"),
-        "wave.leavesOpen": (200, "what a wave leaves open is one or two plain sentences"),
-        "wave.afterWave": (260, "the check after a wave is one or two lines"),
-        "part.name": (60, "a part's name is a few words"),
-        "part.scope": (200, "a part's scope is its folders and files"),
-        "legend.line": (180, "a legend line is one line"),
-        "task.pv": (260, "the product improvement view is at most three short sentences"),
-        "task.task": (70, "the task cell is short"),
-        "task.target": (600, "the target is readable prose, not the whole design"),
-        "task.notes": (160, "the notes are a reference or a gotcha in one line"),
-    },
-    "coverage.why": (140, "why a decision is not fully covered is one short line"),
-    "ledger.text": (240, "a ledger line is one plain sentence or two"),
-    # the reviewer's verdict
-    "verdict": {
-        "summary": (220, "the summary is at most two short sentences"),
-        "summary_sentences": 2,
-        "note": (110, "a note is one short line"),
-        "where": (40, "the place is a task (2A task 3), a part, a wave or a decision"),
-        "fault": (110, "a fault is one short line"),
-        "fix": (110, "a fix is one short line"),
-        "fixed": (110, "a fixed thing is one short line"),
-    },
+# Every text of the tasks step that is held to a length, by its key in the limits file's "tasks" section: what the text is.
+# The numbers are in skills/limits.json only (about a third above the longest in the owner's own plans).
+WHAT = {
+    "guiding_principle": "the guiding principle is one paragraph",
+    "wave_name": "a wave's name is a few words",
+    "wave_gives": "what a wave gives is one line",
+    "wave_decides": "what a wave decides is one or two plain sentences",
+    "wave_leaves_open": "what a wave leaves open is one or two plain sentences",
+    "wave_after": "the check after a wave is one or two lines",
+    "part_name": "a part's name is a few words",
+    "part_scope": "a part's scope is its folders and files",
+    "legend_line": "a legend line is one line",
+    "task_pv": "the product improvement view is at most three short sentences",
+    "task_cell": "the task cell is short",
+    "task_target": "the target is readable prose, not the whole design",
+    "task_notes": "the notes are a reference or a gotcha in one line",
+    "coverage_why": "why a decision is not fully covered is one short line",
+    "ledger_text": "a ledger line is one plain sentence or two",
+    "verdict_summary": "the summary is two short sentences at most",
+    "verdict_note": "a note is one short line",
+    "verdict_where": "the place is a task (2A task 3), a part, a wave or a decision's title",
+    "verdict_fault": "a fault is one short line",
+    "verdict_fix": "a fix is one short line",
+    "verdict_fixed": "a fixed thing is one short line",
 }
+NEEDS = {"tasks": (*WHAT, "parts_per_wave", "verdict_sentences")}  # a limits file without one of them is refused whole
 
 
-def over(place: str, text, limit: tuple[int, str]) -> list[str]:
-    """One fault line when a text is over its length."""
-    most, what = limit
-    return [f"{place}: {len(text)} characters; {what}, at most {most}"] if isinstance(text, str) and len(text) > most else []
+def _limits(path: Path | None = None) -> dict[str, int]:
+    return read_limits(path, NEEDS)["tasks"]
+
+
+def over(place: str, text, lim: dict[str, int], key: str) -> list[str]:
+    """One fault line when a text is over its length in the limits file."""
+    return [f"{place}: {len(text)} characters; {WHAT[key]}, at most {lim[key]}"] if isinstance(text, str) and len(text) > lim[key] else []
 
 
 def _list(x) -> list:
@@ -261,7 +264,7 @@ def stamped(ledger: list, at: datetime | None = None) -> list[dict]:
 
 # ---------- what the validator does not check: the wave rules a program can see, the mode, the coverage, the lengths ----------
 
-def rule_faults(plan: dict, mode: str) -> list[str]:
+def rule_faults(plan: dict, mode: str, lim: dict[str, int]) -> list[str]:
     E = []
     waves = _dicts(plan.get("waves"))
     if mode == "flat":
@@ -269,8 +272,8 @@ def rule_faults(plan: dict, mode: str) -> list[str]:
             E.append("plan: a flat list is one wave with one part that holds every task in order")
     for w in waves:
         parts = _dicts(w.get("parts"))
-        if len(parts) > LIMITS["parts_per_wave"]:
-            E.append(f"plan wave {w.get('id')}: {len(parts)} parts; a wave has at most {LIMITS['parts_per_wave']}")
+        if len(parts) > lim["parts_per_wave"]:
+            E.append(f"plan wave {w.get('id')}: {len(parts)} parts; a wave has at most {lim['parts_per_wave']}")
         if mode == "waves" and str(w.get("id")) == "0" and len(parts) > 1:
             E.append("plan wave 0: wave 0 is the orchestrator's own setup, done in order: one part")
         for p in parts:
@@ -281,26 +284,25 @@ def rule_faults(plan: dict, mode: str) -> list[str]:
     return E
 
 
-def text_faults(plan: dict, ledger: list, coverage: list) -> list[str]:
-    L, E = LIMITS["plan"], []
-    E += over("plan guidingPrinciple", plan.get("guidingPrinciple"), L["guidingPrinciple"])
+def text_faults(plan: dict, ledger: list, coverage: list, lim: dict[str, int]) -> list[str]:
+    E = over("plan guidingPrinciple", plan.get("guidingPrinciple"), lim, "guiding_principle")
     for w in _dicts(plan.get("waves")):
         wtag = f"plan wave {w.get('id')}"
-        for k in ("name", "gives", "decides", "leavesOpen", "afterWave"):
-            E += over(f"{wtag} {k}", w.get(k), L[f"wave.{k}"])
+        for k, key in (("name", "wave_name"), ("gives", "wave_gives"), ("decides", "wave_decides"), ("leavesOpen", "wave_leaves_open"), ("afterWave", "wave_after")):
+            E += over(f"{wtag} {k}", w.get(k), lim, key)
         for p in _dicts(w.get("parts")):
             ptag = f"{wtag} part {p.get('id')}"
             for k in ("name", "scope"):
-                E += over(f"{ptag} {k}", p.get(k), L[f"part.{k}"])
+                E += over(f"{ptag} {k}", p.get(k), lim, f"part_{k}")
             for a in _dicts(p.get("adrLegend")):
-                E += over(f"{ptag} legend {a.get('ref')}", a.get("line"), L["legend.line"])
+                E += over(f"{ptag} legend {a.get('ref')}", a.get("line"), lim, "legend_line")
             for t in _dicts(p.get("tasks")):
-                for k in ("pv", "task", "target", "notes"):
-                    E += over(f"{ptag} task {t.get('n')} {k}", t.get(k), L[f"task.{k}"])
+                for k, key in (("pv", "task_pv"), ("task", "task_cell"), ("target", "task_target"), ("notes", "task_notes")):
+                    E += over(f"{ptag} task {t.get('n')} {k}", t.get(k), lim, key)
     for i, r in enumerate(_dicts(ledger), 1):
-        E += over(f"ledger line {i}", r.get("text"), LIMITS["ledger.text"])
+        E += over(f"ledger line {i}", r.get("text"), lim, "ledger_text")
     for c in _dicts(coverage):
-        E += over(f"coverage {c.get('decision')} why", c.get("why"), LIMITS["coverage.why"])
+        E += over(f"coverage {c.get('decision')} why", c.get("why"), lim, "coverage_why")
     return E
 
 
@@ -347,8 +349,13 @@ def coverage_faults(coverage, plan: dict, decisions: list[dict] | None) -> list[
     return E
 
 
-def hand_in_faults(content: dict, map_: dict | None) -> list[str]:
-    """Every fault of a tasks hand-in (none = good). `map_` is the accepted map, or None when there is none to hold it to."""
+def hand_in_faults(content: dict, map_: dict | None, limits: Path | None = None) -> list[str]:
+    """Every fault of a tasks hand-in (none = good). `map_` is the accepted map, or None when there is none to hold it to.
+    A limits file that cannot be used is the only fault then, and it is not the builder's (LimitsFault)."""
+    try:
+        lim = _limits(limits)
+    except LimitsError as e:
+        return [LimitsFault(e)]
     old = [k for k in ("tasks", "uncovered") if k in content]
     if old:
         return [f'the hand-in file has "{old[0]}": that is the shape of an earlier version. Write {{"mode", "plan", "ledger", "coverage"}} as the skill says']
@@ -365,24 +372,39 @@ def hand_in_faults(content: dict, map_: dict | None) -> list[str]:
         return E
     if "status" in content:
         E += status_faults(plan, content["status"])
-    E += rule_faults(plan, mode)
+    E += rule_faults(plan, mode, lim)
     decisions = [d for d in _list(map_.get("decisions")) if isinstance(d, dict) and "id" in d] if isinstance(map_, dict) else None
     E += coverage_faults(coverage, plan, decisions)
-    E += text_faults(plan, _list(ledger), _list(coverage))
+    E += text_faults(plan, _list(ledger), _list(coverage), lim)
     return E
 
 
-def verdict_faults(raw: bytes, map_: dict | None) -> list[str]:
-    """The reviewer's verdict file, by the Verdict class; with the map, also that every decision it names exists."""
-    from pydantic import ValidationError
-
-    from design_companion.model.verdict import Verdict
+def verdict_faults(raw: bytes, map_: dict | None, limits: Path | None = None) -> list[str]:
+    """The reviewer's verdict file: its shape by the Verdict class, its texts by their lengths (the human reads it on one screen),
+    and with the map, that every decision it names exists."""
+    try:
+        lim = _limits(limits)
+    except LimitsError as e:
+        return [LimitsFault(e)]
     try:
         v = Verdict.model_validate_json(raw)
     except ValidationError as e:
         return [(".".join(map(str, x["loc"])) or "the file") + ": " + x["msg"].removeprefix("Value error, ") for x in e.errors()]
+    E = over("summary", v.summary, lim, "verdict_summary")
+    n = len(re.findall(r"[.!?](?=\s+[A-Z]|\s*$)", v.summary.strip()))
+    if n > lim["verdict_sentences"]:
+        E.append(f"summary: {n} sentences; the summary is at most {lim['verdict_sentences']} short sentences")
     ids = {d.get("id") for d in _dicts(map_.get("decisions"))} if isinstance(map_, dict) else None
-    return [f"decisions.{i}.decision: no decision {x.decision} in the map" for i, x in enumerate(v.decisions) if ids is not None and x.decision not in ids]
+    for i, x in enumerate(v.decisions):
+        if ids is not None and x.decision not in ids:
+            E.append(f"decisions.{i}.decision: no decision {x.decision} in the map")
+        E += over(f"decisions.{i}.note", x.note, lim, "verdict_note")
+    for i, f in enumerate(v.plan_faults):
+        for k in ("where", "fault", "fix"):
+            E += over(f"plan_faults.{i}.{k}", getattr(f, k), lim, f"verdict_{k}")
+    for i, line in enumerate(v.fixed):
+        E += over(f"fixed.{i}", line, lim, "verdict_fixed")
+    return E
 
 
 def main(argv: list[str]) -> int:

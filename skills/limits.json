@@ -21,5 +21,29 @@
     "title": 24,
     "summary": 90
   },
-  "tasks": {}
+  "tasks": {
+    "parts_per_wave": 6,
+    "guiding_principle": 700,
+    "wave_name": 50,
+    "wave_gives": 160,
+    "wave_decides": 260,
+    "wave_leaves_open": 200,
+    "wave_after": 260,
+    "part_name": 60,
+    "part_scope": 200,
+    "legend_line": 180,
+    "task_pv": 260,
+    "task_cell": 70,
+    "task_target": 600,
+    "task_notes": 160,
+    "coverage_why": 140,
+    "ledger_text": 240,
+    "verdict_summary": 220,
+    "verdict_sentences": 2,
+    "verdict_note": 110,
+    "verdict_where": 40,
+    "verdict_fault": 110,
+    "verdict_fix": 110,
+    "verdict_fixed": 110
+  }
 }

@@ -24,7 +24,7 @@ from design_companion import runner
 from design_companion.model import limits
 from design_companion.model.check import NEEDS, hand_in_faults, load
 from design_companion.model.compare import compare_rounds, limit_faults
-from design_companion.model.plan import counts, hand_in_faults as plan_faults, verdict_faults
+from design_companion.model.plan import NEEDS as TASK_NEEDS, counts, hand_in_faults as plan_faults, verdict_faults
 from design_companion.model.verdict import RANK, Verdict
 from design_companion.store import NAMES, STEPS, Design, list_designs
 
@@ -87,7 +87,7 @@ def _programs(step: str = "map") -> tuple[str, str]:
 def limits_ready() -> None:
     """A round does not start on a limits file that cannot be used: the refusal says which file and what is wrong in it."""
     try:
-        limits.read(needs=NEEDS)
+        limits.read(needs=NEEDS | TASK_NEEDS)
     except limits.LimitsError as e:
         raise RoundError(str(e)) from None
 
@@ -188,7 +188,8 @@ def _to_fix(v: dict, map_: dict | None = None) -> list[str]:
 
 def _handed_in(plan: dict, fixed: bool = False) -> str:
     c = counts(plan.get("plan") or {})
-    shape = f"{c['tasks']} tasks in one list" if plan.get("mode") == "flat" else f"{c['waves']} waves, {c['parts']} parts, {c['tasks']} tasks"
+    n = lambda k: f"{c[k + 's']} {k}{'' if c[k + 's'] == 1 else 's'}"
+    shape = f"{n('task')} in one list" if plan.get("mode") == "flat" else f"{n('wave')}, {n('part')}, {n('task')}"
     return f"The builder handed in the {'fixed ' * fixed}plan: {shape}"
 
 

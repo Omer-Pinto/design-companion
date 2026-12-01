@@ -24,4 +24,26 @@
 | `map` | `removed_why` | characters in a removed entry's `why` |
 | `zones` | `title` | characters in a zone's name, when the agent wrote it |
 | `zones` | `summary` | characters in a zone's description, when the agent wrote it |
-| `tasks` | | the task breakdown's texts |
+| `tasks` | `parts_per_wave` | parts in one wave of the plan |
+| `tasks` | `guiding_principle` | characters in the plan's `guidingPrinciple` |
+| `tasks` | `wave_name` | characters in a wave's `name` |
+| `tasks` | `wave_gives` | characters in a wave's `gives` |
+| `tasks` | `wave_decides` | characters in a wave's `decides` |
+| `tasks` | `wave_leaves_open` | characters in a wave's `leavesOpen` |
+| `tasks` | `wave_after` | characters in a wave's `afterWave` |
+| `tasks` | `part_name` | characters in a part's `name` |
+| `tasks` | `part_scope` | characters in a part's `scope` |
+| `tasks` | `legend_line` | characters in the `line` of a part's legend entry |
+| `tasks` | `task_pv` | characters in a task's `pv`, the product improvement view |
+| `tasks` | `task_cell` | characters in a task's `task` cell |
+| `tasks` | `task_target` | characters in a task's `target` |
+| `tasks` | `task_notes` | characters in a task's `notes` |
+| `tasks` | `coverage_why` | characters in the `why` of a decision's coverage |
+| `tasks` | `ledger_text` | characters in a ledger line's `text` |
+| `tasks` | `verdict_summary` | characters in the reviewer's `summary` |
+| `tasks` | `verdict_sentences` | sentences in the reviewer's `summary` |
+| `tasks` | `verdict_note` | characters in the `note` of a decision in the verdict |
+| `tasks` | `verdict_where` | characters in a plan fault's `where` |
+| `tasks` | `verdict_fault` | characters in a plan fault's `fault` |
+| `tasks` | `verdict_fix` | characters in a plan fault's `fix` |
+| `tasks` | `verdict_fixed` | characters in one line of the verdict's `fixed` |

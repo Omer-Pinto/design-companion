@@ -1,27 +1,14 @@
-"""The reviewer's verdict on a task breakdown (skills/CONTRACT.md): checked by class, like the map.
+"""The reviewer's verdict on a task breakdown (skills/CONTRACT.md): its shape, checked by class like the map.
 
 The human reads it on one screen, so it is short by rule: one word, two sentences, and one line per thing that is wrong.
-A verdict over its lengths is a fault like any other, and goes back to the reviewer once.
+The lengths of its texts are in the limits file and are checked with the shape by model/plan.py (verdict_faults).
 """
-import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
-
-from design_companion.model.plan import LIMITS, over
+from pydantic import BaseModel, ConfigDict, model_validator
 
 Extent = Literal["full", "part", "none"]
 RANK = {"none": 0, "part": 1, "full": 2}
-L = LIMITS["verdict"]
-
-
-def _short(name: str):
-    """A validator that holds the field `name` to its length in LIMITS."""
-    def check(cls, v: str) -> str:
-        if faults := over("", v, L[name]):
-            raise ValueError(faults[0].removeprefix(": "))
-        return v
-    return check
 
 
 class Lenient(BaseModel):
@@ -35,17 +22,11 @@ class DecisionVerdict(Lenient):
     found: Extent  # what the reviewer finds
     note: str = ""
 
-    _note = field_validator("note")(_short("note"))
-
 
 class PlanFault(Lenient):
     where: str
     fault: str
     fix: str
-
-    _where = field_validator("where")(_short("where"))
-    _fault = field_validator("fault")(_short("fault"))
-    _fix = field_validator("fix")(_short("fix"))
 
 
 class Verdict(Lenient):
@@ -54,24 +35,6 @@ class Verdict(Lenient):
     decisions: list[DecisionVerdict] = []  # only the decisions where something is wrong or partial
     plan_faults: list[PlanFault] = []
     fixed: list[str] = []
-
-    _summary = field_validator("summary")(_short("summary"))
-
-    @field_validator("summary")
-    @classmethod
-    def _two_sentences(cls, v: str) -> str:
-        n = len(re.findall(r"[.!?](?=\s+[A-Z]|\s*$)", v.strip()))
-        if n > L["summary_sentences"]:
-            raise ValueError(f"{n} sentences; the summary is at most {L['summary_sentences']} short sentences")
-        return v
-
-    @field_validator("fixed")
-    @classmethod
-    def _fixed_lines(cls, v: list[str]) -> list[str]:
-        for i, line in enumerate(v):
-            if faults := over(str(i), line, L["fixed"]):
-                raise ValueError(faults[0])
-        return v
 
     @model_validator(mode="after")
     def _the_word_agrees_with_the_lists(self):
