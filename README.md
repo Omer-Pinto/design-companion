@@ -25,7 +25,7 @@ It prints the address to open, for example `http://127.0.0.1:8765/app/`. It neve
 5. **Task breakdown:** choose the wave system or a flat list and press Run Round. One agent writes the plan and a second reviews it; the page shows each step as it happens. Read the reviewer's verdict, then "Send back for fixes" with a comment, or Accept.
 6. **Done:** two links, the task breakdown page and the design map page.
 
-The top bar has the logo (back to the project's list of designs), the steps (click one you already passed to look at it; nothing changes, also in the middle of a round, and a button brings you back), **Back** (reopens the step before; the step you are on then starts again from the beginning), **Help** (the map, explained), **Sessions** and the **Log** (one line with its time for everything that ran). While a round runs, **Show the agent working** opens a panel under the bar with the session's stream, whole: everything the agent says, every tool it uses with its full input, every result in full, like a terminal you only read (on a very long round the page shows the newest lines and names the file that holds all of it); after the round it keeps the last round until the next one starts.
+The top bar is one row. On the left: the logo (back to the project's list of designs), the design's name and the steps (click one you already passed to look at it; nothing changes, also in the middle of a round, and a button brings you back). Then the actions that move the design: **Back** (reopens the step before; the step you are on then starts again from the beginning), **Run Round** and **Accept**; while a round runs, **Stop** stands in their place, with one line of what the agent is doing now beside it. On the right, the things you only open and close; each shows when it is open: the **Log** (its button says what the design is doing now, for example "Round 4 running 2:14"; open, it lists everything that ran, one line with its time), **Changes** (what the newest round of the map changed, marked until you read it), **Terminal** (a panel under the bar with the agent's session, whole: everything the agent says, every tool it uses with its full input, every result in full, like a terminal you only read; on a very long round the page shows the newest lines and names the file that holds all of it; after the round it keeps the last round until the next one starts), **Sessions** and **Help** (the map, explained; it opens over the page and Escape closes it). A round that failed shows its faults under the bar.
 
 The address in the browser holds the project's folder and the design's name (`/app/?project=<folder>&design=<name>`), so it can be kept as a bookmark or opened from another machine.
 
@@ -49,7 +49,7 @@ Everything is in the project, under `.design-companion/<design name>/`:
 
 ## Reattach to a session
 
-Each agent is one Claude Code session (zones, map, and two for the task breakdown), and its id stays visible under **Sessions** in the top bar, with the command beside it. To talk to that session yourself, run the command in the project's folder:
+Each agent is one Claude Code session (zones, map, and two for the task breakdown), and the command that opens it, with its id, stays under **Sessions** in the top bar. To talk to that session yourself, run the command in the project's folder:
 
 ```
 cd /path/of/the/project

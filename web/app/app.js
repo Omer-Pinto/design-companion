@@ -42,7 +42,7 @@ let typed = {};
 const typedOn = (key) => (typed.key === key ? typed : (typed = { key }));
 const DEFAULT_SETTINGS = { agent_runway: 3 }; // the map's default runway, used when no round exists yet
 // While a round runs the server refuses edits, so the screen is read-only.
-const elapsed = (s) => s.started_at ? `${Math.max(0, Math.round((Date.now() - Date.parse(s.started_at)) / 1000))} s` : "";
+const elapsed = (s) => { const t = Math.max(0, Math.round((Date.now() - Date.parse(s.started_at)) / 1000)); return s.started_at ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}` : ""; };
 // A failed round allows only Run Round, like a running one allows only Stop: the rest of the screen is read-only.
 const lock = (box) => { if (status.state === "running" || status.state === "failed") box.querySelectorAll("input,textarea,button").forEach((e) => (e.disabled = true)); return box; };
 
@@ -179,7 +179,7 @@ const copyBtn = (cmd) => h("button", { class: "copy", text: "Copy", onclick: asy
 // Back asks first: it drops the current step's session and stops using its rounds.
 const label = (k) => (k === "idea" ? "Idea" : STEPS.find(([x]) => x === k)[1]);
 // Looking at a passed step asks the server for nothing but reads.
-function see(e) { e.preventDefault(); const k = e.target.dataset.step; look = k === state.step ? null : k; strip(); render(); }
+function see(e) { const k = e.currentTarget.dataset.step; look = k === state.step ? null : k; strip(); render(); }
 function askBack(e) {
   e.stopPropagation();
   closeBack();
@@ -188,65 +188,119 @@ function askBack(e) {
   const says = cur === "done" ? "It will be open again; nothing is lost."
     : !n ? "Nothing is lost: this step has no round yet."
     : `The ${label(cur).toLowerCase()} will start again from the beginning: its ${n} round${n > 1 ? "s" : ""} will no longer be used.`;
-  $("strip").append(h("div", { id: "back-box", class: "box" }, h("span", { text: first + says }), " ",
+  $("strip").firstChild.after(h("div", { id: "back-box", class: "band" }, h("span", { text: first + says }),
     h("button", { id: "back-yes", text: "Go back", onclick: async () => { closeBack(); typed = {}; await act("POST", `${D}/steps/${before}/reopen`); } }), // the step starts again: what was typed on it must not come back
     h("button", { id: "back-no", text: "Stay", onclick: closeBack })));
 }
 const closeBack = () => $("back-box")?.remove();
-document.addEventListener("keydown", (e) => e.key === "Escape" && closeBack());
 window.addEventListener("blur", closeBack); // a click inside the map leaves this page: the question is withdrawn, like Sessions
 document.addEventListener("click", (e) => { if (!e.target.closest?.("#back-box")) closeBack(); });
 
+// What only opens and closes has one look: a toggle that says whether it is open. Each opens a column of the drawer under
+// the bar's row, which pushes the page down and so never covers the map's own buttons.
+const open = { changes: false, log: false, sessions: false }; // kept across a redraw of the bar
+const tog = (id, opens, isOpen, onclick, props, ...kids) => h("button", { id, class: "tog", "aria-expanded": String(!!isOpen), "aria-controls": opens, onclick, ...props }, ...kids);
+const col = (id, ...kids) => h("section", { id, hidden: open[id] ? null : "" }, ...kids);
+function show(k, on) {
+  open[k] = on;
+  $(`${k}-box`)?.setAttribute("aria-expanded", String(on));
+  if ($(k)) $(k).hidden = !on;
+  if (k === "changes" && on && mapRound) { markRead(mapRound.round); $("changes-box")?.classList.remove("unread"); }
+}
+// Help lies over the page, under the bar: the page below is not touched, so the map keeps its place and a typed comment stays.
+let helpOpen = false;
+function help(on) {
+  const box = $("help-box"), was = helpOpen;
+  helpOpen = on;
+  if (on && !box.firstChild) box.append(h("div", { class: "sheet", role: "dialog", "aria-label": "Help: the map, explained" },
+    h("header", {}, h("span", { class: "cap", text: "Help" }), h("button", { id: "help-x", class: "x", "aria-label": "Close the help", title: "Close (Esc)", text: "×", onclick: () => help(false) })),
+    h("iframe", { id: "help-page", src: "/help", title: "The map, explained", onload: (e) => e.target.contentDocument?.addEventListener("keydown", (k) => k.key === "Escape" && help(false)) }))); // Escape typed inside the help page never reaches this one
+  box.hidden = !on;
+  $("help")?.setAttribute("aria-expanded", String(on));
+  if (on) $("help-x").focus(); else if (was) $("help")?.focus();
+}
+$("help-box").addEventListener("click", (e) => e.target === e.currentTarget && help(false)); // a click beside the sheet closes it
+// Escape closes what is open, the newest kind first: the question, the help, then the drawer.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if ($("back-box")) return closeBack();
+  if (helpOpen) return help(false);
+  for (const k in open) if (open[k]) show(k, false);
+});
+
 function strip() {
   shown = status.session_id;
-  const el = $("strip"), cur = state.step, i = ORDER.indexOf(cur);
-  // A passed step is a link to look at it; the current one too, while another is looked at.
-  const step = (k) => { const past = ORDER.indexOf(k) < i, link = past || (k === cur && look) ? { href: "#", onclick: see } : {};
-    return h(link.href ? "a" : "span", { class: `step ${k === cur ? "now" : past ? "past" : ""}${k === look ? " look" : ""}`, "data-step": k, text: label(k), ...link }); };
-  const steps = h("div", { class: "steps" }, ["idea", ...ORDER].map(step));
-  const busy = status.state === "running", blocked = busy || status.state === "failed", working = ["zones", "map", "tasks"].includes(cur);
-  const row = h("div", { class: "row" }, h("a", { id: "home", href: `?project=${enc(project)}`, title: "All the designs of this project" }, h("img", { class: "logo", src: "logo.svg", alt: "Design Companion" })), h("b", { text: state.title }), steps);
-  if (i > 1 && !look) row.append(h("button", { id: "back", disabled: blocked ? "" : null, text: "Back", title: "Reopen the step before", onclick: askBack }));
-  const again = cur === "map" && (status.state === "stopped" || status.state === "failed"); // the map page runs the round only after "Send changes"
+  const el = $("strip"), cur = state.step, i = ORDER.indexOf(cur), s = status.state;
+  // A passed step is a button to look at it; the current one too, while another is looked at.
+  const step = (k) => { const past = ORDER.indexOf(k) < i, on = past || (k === cur && look);
+    return h(on ? "button" : "span", { class: `step ${k === cur ? "now" : past ? "past" : ""}${k === look ? " look" : ""}`, "data-step": k, "aria-current": k === cur ? "step" : null, text: label(k),
+      title: on ? (k === cur ? `Return to ${label(k)}` : `Look at ${label(k)}`) : null, onclick: on ? see : null }); };
+  const busy = s === "running", blocked = busy || s === "failed", working = ["zones", "map", "tasks"].includes(cur);
+  // The actions that move the design stand together. While a round runs Stop is the only one, and takes their place.
+  const acts = h("div", { class: "acts", role: "group", "aria-label": "Move the design" });
+  const again = cur === "map" && (s === "stopped" || s === "failed"); // the map page runs the round only after "Send changes"
   const word = cur === "tasks" && state.steps.tasks.rounds.length ? "Send back for fixes" : "Run Round";
-  if (!look && (cur === "zones" || cur === "tasks" || !goodMap || again)) row.append(h("button", { id: "run", disabled: busy ? "" : null, text: word, onclick: async () => { await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
-  if (!look && working && goodMap) row.append(h("button", { id: "accept", class: "go", disabled: blocked ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
-  if (status.state === "idle" && i > 0) row.append(glimpseBtn()); // no running row to hold it: the last round stays readable from here
-  row.append(h("a", { id: "help", href: "/help", target: "_blank", text: "Help", title: "The map, explained" }));
-  const ids = ["zones", "map", "tasks"].map((s) => [s, state.steps[s]]);
-  const wasOpen = $("log-box")?.open;
-  row.append(h("details", { id: "sessions-box" }, h("summary", { text: "Sessions" }), h("div", { id: "sessions" }, ids.map(([s, v]) =>
-    h("div", {}, h("b", { text: `${s} (${v.status}) ` }), v.session_id ? h("code", { text: v.session_id }) : h("span", { class: "muted", text: "no session yet" }), " ", v.reattach_command ? [h("code", { class: "reattach", text: v.reattach_command }), " ", copyBtn(v.reattach_command)] : null)))));
-  // The log opens inside the bar (pushing the page down) so it never covers the map's own buttons.
-  const panel = h("div", { id: "log", hidden: wasOpen ? null : "" });
-  row.append(h("details", { id: "log-box", class: "pop", open: wasOpen ? "" : null, ontoggle: (e) => (panel.hidden = !e.target.open) }, h("summary", { text: "Log" })), h("span", { id: "log-last", class: "muted" }));
-  el.replaceChildren(row, panel);
-  drawChanges();
-  if (look) el.append(h("div", { id: "looking", class: "row" }, h("span", { text: `You are looking at ${label(look)}, a step already passed. Nothing can be changed here.` }),
+  if (busy) acts.append(h("button", { id: "stop", text: "Stop", title: "Stop the round", onclick: (e) => { e.currentTarget.disabled = true; act("POST", `${D}/steps/${status.step}/stop`); } }));
+  else if (!look) {
+    if (i > 1) acts.append(h("button", { id: "back", disabled: blocked ? "" : null, text: "Back", title: "Reopen the step before", onclick: askBack }));
+    if (cur === "zones" || cur === "tasks" || !goodMap || again) acts.append(h("button", { id: "run", text: word, onclick: async () => { await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
+    if (working && goodMap) acts.append(h("button", { id: "accept", class: "go", disabled: blocked ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
+  }
+  // The round's list of changes shows with the map only; a round from before the list has no toggle.
+  const points = (look || cur) === "map" ? mapRound?.report?.points || [] : [], n = mapRound?.round;
+  if (points.length && open.changes) markRead(n);
+  const views = h("div", { class: "views", role: "group", "aria-label": "Open and close" },
+    tog("log-box", "log", open.log, () => show("log", !open.log), { title: "The log: everything that ran, with its time" }, h("span", { class: "cap", text: "Log" }), h("span", { id: "status" })),
+    points.length ? tog("changes-box", "changes", open.changes, () => show("changes", !open.changes), { class: `tog${isRead(n) ? "" : " unread"}`, title: `Round ${n}: what changed`, text: "Changes" }) : null,
+    cur !== "mode" ? glimpseBtn() : null, // no round can have run on the mode step
+    tog("sessions-box", "sessions", open.sessions, () => show("sessions", !open.sessions), { title: "The agents' sessions, and the command to open each in a terminal", text: "Sessions" }),
+    tog("help", "help-box", helpOpen, () => help(!helpOpen), { title: "The map, explained", text: "Help" }));
+  const says = (busy && status.live_line) || "";
+  const row = h("div", { class: "row" }, h("a", { id: "home", href: `?project=${enc(project)}`, title: "All the designs of this project" }, h("img", { class: "logo", src: "logo.svg", alt: "Design Companion" })), h("b", { text: state.title, title: state.title }),
+    h("nav", { class: "steps", "aria-label": "Steps" }, ["idea", ...ORDER].map(step)), acts, h("span", { id: "live", class: "muted", text: says, title: says }), views);
+  const drawer = h("div", { id: "drawer" },
+    points.length ? col("changes", h("h3", {}, `Round ${n}: what changed`, h("span", { class: "cap", text: `${points.length} point${points.length > 1 ? "s" : ""}` })),
+      h("ul", {}, points.map((p) => h("li", {}, h("b", { text: p.text }), p.sub?.length ? h("ul", {}, p.sub.map((t) => h("li", { text: t }))) : null)))) : null, col("log"),
+    col("sessions", h("h4", { class: "cap", text: "Sessions" }), ["zones", "map", "tasks"].map((k) => { const v = state.steps[k];
+      return h("div", {}, h("b", { text: `${k} (${v.status})` }), // the command names the session, so the id is not written twice
+        v.reattach_command ? [h("code", { class: "reattach", text: v.reattach_command }), copyBtn(v.reattach_command)] : v.session_id ? h("code", { text: v.session_id }) : h("span", { class: "muted", text: "no session yet" })); })));
+  el.dataset.state = s;
+  el.replaceChildren(row, drawer);
+  // What must be seen without opening anything: a band under the row.
+  if (s === "failed") el.append(h("div", { id: "failed", class: "band", role: "status" }, h("b", { class: "bad", text: "The round failed" }), h("ul", { id: "faults" }, status.faults.map((f) => h("li", { text: f }))),
+    h("span", { id: "why-off", class: "muted", text: "Nothing can be changed until the round runs again. Only Run Round works." })));
+  if (look) el.append(h("div", { id: "looking", class: "band" }, h("span", { text: `You are looking at ${label(look)}, a step already passed. Nothing can be changed here.` }),
     h("button", { id: "look-back", class: "go", "data-step": cur, text: `Return to ${label(cur)}`, onclick: see })));
   drawLog();
-  if (status.state !== "idle") el.append(running());
   el.hidden = false;
 }
 
-// The log: newest line first with its time; the newest line also stays beside the box.
+// The log: newest line first with its time. Its toggle says, in a few whole words, what the design is doing now.
 const clock = (at) => (isNaN(Date.parse(at)) ? "" : new Date(at).toTimeString().slice(0, 8));
 const STEP_WORDS = { zones: "Zones", map: "Map", tasks: "Task breakdown" };
 // A line says its step when its own words do not ("The reviewer started" belongs to the task breakdown).
 const said = (l) => (!STEP_WORDS[l.step] || l.text.startsWith(STEP_WORDS[l.step]) ? l.text : `${STEP_WORDS[l.step]}: ${l.text}`);
+function drawStatus() {
+  const el = $("status"), s = status.state, last = logLines.at(-1);
+  if (!el) return;
+  const n = logLines.findLast((l) => l.step === status.step && /round \d+/.test(l.text))?.text.match(/round (\d+)/)[1]; // the round is named by the log, never counted here
+  const text = s === "idle" ? (last ? `${said(last).replace(/^(Zones|Map|Task breakdown) round/, "Round")} ${clock(last.at).slice(0, 5)}` : "No round yet")
+    : n ? `Round ${n} ${s}` : { running: "Running", failed: "The round failed", stopped: "Stopped" }[s];
+  if (el.dataset.k !== text) { el.dataset.k = text; el.title = s === "stopped" ? `${text}. Run Round to continue.` : text; el.replaceChildren(text, ...(s === "running" ? [" ", h("span", { id: "elapsed" })] : [])); }
+  if ($("elapsed")) $("elapsed").textContent = elapsed(status);
+}
 function drawLog() {
-  const box = $("log"), last = $("log-last"), newest = [...logLines].reverse();
+  drawStatus();
+  const box = $("log"), newest = [...logLines].reverse();
   if (!box || box.dataset.k === JSON.stringify(logLines)) return; // the open box keeps its scroll while nothing is new
   box.dataset.k = JSON.stringify(logLines);
-  box.replaceChildren(...(newest.length ? newest.map((l) => h("div", {}, h("span", { class: "muted", text: `${clock(l.at)}  ` }), said(l))) : [h("span", { class: "muted", text: "Nothing yet." })]));
-  last.textContent = newest.length ? `${clock(newest[0].at)}  ${said(newest[0])}` : "";
-  last.title = last.textContent;
+  box.replaceChildren(h("h4", { class: "cap", text: "Log" }), ...(newest.length ? newest.map((l) => h("div", {}, h("span", { class: "muted", text: `${clock(l.at)}  ` }), said(l))) : [h("span", { class: "muted", text: "Nothing yet." })]));
 }
 
 // ---------- what the round changed ----------
-// The agent's list of the latest good map round, behind a button of the bar. Like the log it opens inside the bar and
-// pushes the page down; unlike it, it stays open while he works on the map, so he can read a point and go look.
-let mapRound = null, changesOpen = false; // mapRound: the latest good map round, or null
+// The agent's list of the latest good map round, behind a toggle of the bar. Unlike the log it stays open while he
+// works on the map, so he can read a point and go look.
+let mapRound = null; // the latest good map round, or null
 const readKey = `read:${project}:${design}`; // the last round whose list he opened, kept by the browser
 const readMark = (n) => `${state.steps.map.session_id}:${n}`; // with its session: a map that started again has a round 1 he has not read
 const isRead = (n) => { try { return localStorage.getItem(readKey) === readMark(n); } catch { return false; } };
@@ -254,19 +308,6 @@ const markRead = (n) => { try { localStorage.setItem(readKey, readMark(n)); } ca
 async function latestMap() {
   for (const i of [...state.steps.map.rounds].reverse()) { const r = await call("GET", `${D}/steps/map/rounds/${i}`); if (!r.failed) return r.content; }
   return null;
-}
-function drawChanges() {
-  const points = mapRound?.report?.points || [], n = mapRound?.round;
-  if ((look || state.step) !== "map" || !points.length) return; // a round from before the list has no button
-  if (changesOpen) markRead(n);
-  const panel = h("div", { id: "changes", hidden: changesOpen ? null : "" }, h("ul", {}, points.map((p) =>
-    h("li", { text: p.text }, p.sub?.length ? h("ul", {}, p.sub.map((s) => h("li", { text: s }))) : null))));
-  const box = h("details", { id: "changes-box", class: isRead(n) ? null : "unread", open: changesOpen ? "" : null, ontoggle: (e) => {
-    panel.hidden = !(changesOpen = e.target.open);
-    if (changesOpen) { markRead(n); e.target.classList.remove("unread"); }
-  } }, h("summary", { text: `Round ${n}: what changed` }));
-  $("sessions-box").before(box);
-  $("log").before(panel);
 }
 
 // The task breakdown's lines of one run: from the last "round N started" or "round N run again" (the reviewer's own "started" lines do not count).
@@ -287,28 +328,17 @@ function drawNow() {
   box.replaceChildren(runList(run.lines, true));
 }
 
-function running() {
-  const s = status, box = h("div", { id: "running", class: `row${status.state === "running" ? " one" : ""}` });
-  if (s.state === "running") {
-    box.append(...[h("b", { class: "ok", text: "Running" }), h("span", { id: "elapsed", text: elapsed(s) }), s.session_id ? h("code", { text: s.session_id }) : null, s.reattach_command ? h("code", { class: "reattach", text: s.reattach_command }) : null, s.reattach_command ? copyBtn(s.reattach_command) : null, h("span", { id: "live", class: "muted", text: s.live_line || "" }), h("button", { id: "stop", text: "Stop", onclick: (e) => { e.target.disabled = true; act("POST", `${D}/steps/${s.step}/stop`); } })].filter((x) => x != null)); // DOM append writes "null" for a null
-  } else if (s.state === "failed") {
-    box.append(h("b", { class: "bad", text: "The round failed:" }), h("ul", { id: "faults", style: "margin:0" }, s.faults.map((f) => h("li", { text: f }))), h("span", { id: "why-off", class: "muted", text: "Nothing can be changed until the round runs again. Only Run Round works." }));
-  } else box.append(h("b", { class: "muted", text: "Stopped. Run Round to continue." }));
-  box.append(glimpseBtn());
-  return box;
-}
-
-// ---------- the agent working ----------
+// ---------- the terminal ----------
 // The session of the running round (or of the last one) as the server saw it, like a terminal to read.
 // The panel is under the bar, outside it, so a redraw of the bar leaves its lines and its scroll alone.
 const KEEP = 20000; // lines kept on the page: a long round must not freeze it
 let glOpen = false, gl = { start: null, n: 0 };
 try { glOpen = localStorage["dc-glimpse"] === "1"; } catch {}
 function glimpseBtn() {
-  return h("button", { id: "glimpse-btn", text: glOpen ? "Hide the agent working" : "Show the agent working", onclick: (e) => {
+  return h("button", { id: "glimpse-btn", class: "tog", "aria-expanded": String(glOpen), "aria-controls": "glimpse", text: "Terminal", title: "What the agent says and does, line by line, to read only", onclick: (e) => {
     glOpen = !glOpen;
     try { localStorage["dc-glimpse"] = glOpen ? "1" : ""; } catch {}
-    e.target.textContent = glOpen ? "Hide the agent working" : "Show the agent working";
+    e.currentTarget.setAttribute("aria-expanded", String(glOpen));
     glimpse().catch(() => {});
   } });
 }
@@ -334,8 +364,8 @@ async function glimpse() {
   if (follow) box.scrollTop = box.scrollHeight;
 }
 
-// Sessions stays shut unless clicked; any click elsewhere, leaving it, or focus going to the map iframe closes it.
-const closeSessions = (e) => document.querySelectorAll("details.pop, #sessions-box").forEach((d) => { if (!(e && e.target instanceof Node && (d.contains(e.target) || (d.id === "log-box" && $("log").contains(e.target))))) d.open = false; });
+// The log and Sessions stay shut unless clicked; any click elsewhere, leaving the page, or focus going to the map iframe closes them.
+const closeSessions = (e) => ["log", "sessions"].forEach((k) => { if (open[k] && !(e && e.target instanceof Element && e.target.closest(`#${k}, #${k}-box`))) show(k, false); });
 document.addEventListener("click", closeSessions);
 window.addEventListener("blur", () => closeSessions());
 document.addEventListener("mouseleave", () => closeSessions());
@@ -523,8 +553,7 @@ async function refresh(force) {
     } catch (e) { seen = ""; throw e; } // a call failed: the next look draws it again, or the page would stay on "Running"
   } else if (status.state === "running") {
     if (status.session_id !== shown) { state = await call("GET", `${D}/state`); strip(); } // the session names itself a moment after the round starts; Sessions shows it from `state`
-    $("elapsed").textContent = elapsed(status);
-    $("live").textContent = status.live_line || "";
+    $("live").textContent = $("live").title = status.live_line || "";
   }
   drawNow();
   glimpse().catch(() => {});
