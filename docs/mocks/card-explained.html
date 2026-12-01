@@ -341,7 +341,7 @@
 
   <section class="row">
     <h3>What is in the sky</h3>
-    <p class="eg">Fifteen things, each with one meaning. The <b>key</b> button at the bottom left of the map shows the same list.</p>
+    <p class="eg">Fifteen things, each with one meaning. The <b>key</b> button at the bottom left of the map lists the colours and shapes.</p>
     <ol class="tiles sky">
       <li class="step">
         <svg width="160" height="70" viewBox="0 0 160 70" aria-hidden="true"><g transform="translate(47 12) scale(.44)"><circle cx="75" cy="50" r="42" fill="#ff9d2e" filter="url(#glow)" opacity=".55"/><circle cx="75" cy="50" r="40" fill="url(#sun)"/><circle cx="75" cy="50" r="51" fill="none" stroke="rgba(3,4,12,.55)" stroke-width="5"/><circle cx="75" cy="50" r="51" fill="none" stroke="#2fd97a" stroke-width="5" pathLength="19" stroke-dasharray="9.7 19" stroke-dashoffset="-0.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#c9f59b" stroke-width="5" pathLength="19" stroke-dasharray="1.7 19" stroke-dashoffset="-10.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#fff" stroke-width="5" pathLength="19" stroke-dasharray="5.7 19" stroke-dashoffset="-12.15" transform="rotate(-90 75 50)"/><circle cx="75" cy="50" r="51" fill="none" stroke="#a984ff" stroke-width="5" pathLength="19" stroke-dasharray="0.7 19" stroke-dashoffset="-18.15" transform="rotate(-90 75 50)"/><text x="76" y="38" text-anchor="middle" font-size="12" font-weight="600" letter-spacing="2" fill="#3d1c02" font-family="Avenir Next, Avenir, Segoe UI, sans-serif">ROUND</text><text x="75" y="70" text-anchor="middle" font-size="32" fill="#3d1c02" font-family="Iowan Old Style, Palatino, Georgia, serif">4</text></g></svg>
@@ -624,7 +624,7 @@
     </figure>
 
     <figure>
-      <figcaption><h3>A prototype that worked</h3><p><b>Worked</b> turns the satellite blue. <b>Failed</b> turns it red. <b>Don't prototype</b> makes it a black hole, like any rejection. All three ask for a comment: where the prototype is and what it showed, or why it is not needed. When a prototype ends, the agents replace it with the real decisions that came out of it, or with nothing.</p></figcaption>
+      <figcaption><h3>A prototype that worked</h3><p><b>Worked</b> turns the satellite blue. <b>Failed</b> turns it red. <b>Don't prototype</b> makes it a black hole, like any rejection. All three ask for a comment: where the prototype is and what it showed, or why it is not needed. Afterwards the agents replace the prototype with the real decisions it led to, or with nothing.</p></figcaption>
       <div class="card">
         <button class="x" tabindex="-1" aria-hidden="true">×</button>
         <p class="meta"><span class="zc">Site</span><i class="dot" style="background:#5aa9ff"></i>prototype worked · prototype</p>
@@ -698,7 +698,7 @@
             <span class="t-hh">Round by round</span><span class="t-wait" style="color:var(--soft)">round 1 · 2 · 3 · <b class="pen">4</b></span><span class="t-counts" style="margin-top:4px"><span><i class="sq ok"></i>approved</span><span><i class="sq"></i>not approved yet</span></span>
           </div>
         </div>
-        <p class="note">It opens and shows counts, chips and bars. One bar per round: its full height is all the decisions, the green part is what is approved; the dots under it are the zones done. Current changes add one last bar, “✎ current”. Point at a bar to read its numbers: “10 of 19 approved”. The chips are links: <b>5 new</b> starts a walk through the new decisions, and <b>1 approved</b> flies to the decision you approved.</p>
+        <p class="note">It opens and shows counts, chips and bars. One bar per round. Its full height is all the decisions; the green part is what is approved. The dots under it are the zones done. Current changes add one last bar, “✎ current”. Point at a bar to read its numbers: “10 of 19 approved”. The chips are links: <b>5 new</b> starts a walk through the new decisions, and <b>1 approved</b> flies to the decision you approved.</p>
       </li>
     </ol>
   </section>
@@ -764,9 +764,10 @@
           </span>
           <span class="t-row" style="flex-wrap:nowrap;gap:8px"><span class="t-field" style="flex:1;margin:0">Say something about this zone…</span><span class="donebtn">Done ↵</span></span>
         </div>
-        <p class="note">It opens like the sun: its state, its name, its description whole (under the planet a long one is cut to two lines), counts, <b>Your marks so far</b> when there are any, one bar per round, what waits for you with <b>walk them</b>, the zones it needs and that need it, and a comment for the zone with <b>Done</b>. Click a zone chip to fly to that zone.</p>
+        <p class="note">It opens like the sun. On top: its state, its name and its whole description. Then its counts, <b>Your marks so far</b>, and one bar per round.</p>
+        <p class="note">Below: what waits for you, with <b>walk them</b>. The zones it needs, and the zones that need it: click one to fly there. A comment for the zone, with <b>Done</b>.</p>
         <p class="note"><b>Rename</b>: click the name and type a new one. The old name stays beside it, “was API”, and the agents apply the new one in the next round. <b>Comment</b>: anything about the zone as a whole; the planet then sends out rings. A comment on a done zone reopens it.</p>
-        <p class="note">In a frozen round the waiting list and the comment give way to the word for the round and what the zone came with: “Growing”, “2 new”, “1 changed”.</p>
+        <p class="note">A frozen round has no waiting list and no comment. It shows the word for the round and what the zone came with: “Growing”, “2 new”, “1 changed”. When the agents wrote a sentence about the zone, it stands in place of the word: it is also their answer to your comment on the zone.</p>
       </li>
     </ol>
   </section>
@@ -1065,7 +1066,7 @@
 
   <section class="row">
     <h3>Moving around</h3>
-    <p class="eg">The same list opens on the map from the <b>?</b> button at the bottom left.</p>
+    <p class="eg">A shorter list opens on the map from the <b>?</b> button at the bottom left.</p>
     <ol class="tiles" style="grid-template-columns:1fr">
       <li class="step"><div class="keys"><b>drag</b><span>turn the sky</span><b>shift + drag</b><span>move sideways</span><b>scroll</b><span>zoom; + and − do the same</span><b>click</b><span>fly to a planet; click again to open it</span><b>click the sun</b><span>open it</span><b>click a moon</b><span>open its card</span><b>Esc</b><span>one step back</span><b>/</b><span>search</span><b>E</b><span>links between planets on / off</span><b>P</b><span>percent approved on / off</span><b>Ctrl / Cmd + Z</b><span>undo</span><b>Enter</b><span>done; Shift + Enter: new line</span><b>point</b><span>everything stops</span></div>
         <p class="note">Esc always goes one step back: it closes a box, then the card, then the opened planet, then returns to the whole system. At the top left, <span class="btn">← Whole system</span> does the same in one click. Inside an opened planet it reads <span class="btn">← API</span>.</p>
@@ -1120,7 +1121,7 @@
       </li>
       <li class="step">
         <span class="dist">Draft saved</span><div class="fig"><span style="font-size:12px;color:var(--muted)">draft saved</span></div>
-        <p class="note">These words appear beside Undo once you have marked something. Your marks, comments and settings are kept in this browser, so a reload brings them back.</p>
+        <p class="note">These words appear beside Undo once you have marked something. Your marks, comments and settings are saved as you go. A reload brings them back.</p>
       </li>
     </ol>
   </section>
