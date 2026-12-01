@@ -16,7 +16,7 @@ import pytest
 from design_companion import rounds, runner
 from design_companion.model import plan as P
 from design_companion.rounds import build_instruction
-from design_companion.store.results import hand_over, write_page
+from design_companion.store.results import state_files, write_page, write_state
 
 from skill_helpers import accepted_map, build_tasks, call, new_design, write_review
 
@@ -76,8 +76,8 @@ def test_waves_review_and_flat(setup, tmp_path):
     d.update_state(step="tasks")
     rounds._set(d, "tasks", session_id=a.session_id)
     keep("waves-round-1.html", write_page(d, "tasks").read_text())
-    print("HAND OVER:", hand_over(d))
-    state = p / ".devflow-visual"  # the files the wave executors read, written as on Accept
+    write_state(d, state_files(d))
+    state = d.dir / ".devflow-visual"  # the files the wave executors read, written as on Accept
     assert P.state_faults(state) == []
     if shutil.which("node") and VALIDATOR.exists():
         v = subprocess.run(["node", str(VALIDATOR), str(state)], capture_output=True, text=True)

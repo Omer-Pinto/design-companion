@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as AnyHTTPException
 
-from .contract import (ROUTES, DesignList, DesignState, DesignSummary, Folder, FolderEntry, LiveStatus, Log, ModeChoice,
+from .contract import (ROUTES, DesignList, DesignState, DesignSummary, Folder, FolderEntry, Handover, LiveStatus, Log, ModeChoice,
                        NewDesign, ProjectInfo, Restore, Round, Step, StepResult, StepState, Stream)
 
 WEB = Path(__file__).resolve().parents[3] / "web"
@@ -153,6 +153,8 @@ def _samples() -> dict[str, dict]:
         # a design whose tasks round an earlier version made: it must still open
         at("tasks-old", "tasks", "accepted accepted open", rounds={**_sample()["rounds"], "tasks": [OLD_TASKS]}, log=EARLIER + RUN_GOOD),
         at("done-sample", "done", "accepted accepted accepted"),
+        # a finished design in a project whose .devflow-visual already holds another plan: the hand-over is refused
+        at("done-taken", "done", "accepted accepted accepted", taken=True),
         at("failed-sample", "map", "accepted open not_started", state="failed",
            faults=["decisions.3.depends_on: depends on db-cache, which does not exist",
                    "decisions.7: api-rate changed, but the report does not list it as changed"]),
@@ -438,6 +440,32 @@ def create_app() -> FastAPI:
         d = get(design)
         ready = d["status"][step] == "accepted" and step != "zones"
         return StepResult(step=step, url=f"/results/{design}/{step}.html" if ready else None)
+
+    def handover(d: dict, project: str) -> Handover:
+        where = f"{project}/.devflow-visual"
+        run, copy = "/devflow-visual-parallel-wave-executor", f"cp -R {project}/.design-companion/{d['id']}/.devflow-visual {project}/"
+        if d["step"] != "done":
+            return Handover(state="none", where=where, said="", by_hand=copy, run=run)
+        if d.get("handed"):
+            return Handover(state="done", where=where, said=f"This plan was already handed over on {d['handed']}. It lives in {where}.", by_hand=copy, run=run)
+        if d.get("taken"):
+            return Handover(state="taken", where=where, by_hand=copy, run=run,
+                            said="This project already holds a plan in .devflow-visual (plan/plan.json, progress/status.json). Nothing was changed.")
+        return Handover(state="free", where=where, said=f"Copies the plan, its progress and its ledger into {where}, so that {run} can run it.", by_hand=copy, run=run)
+
+    @app.get("/api/designs/{design}/handover")
+    def get_handover(design: str, project: str) -> Handover:
+        return handover(get(design), project)
+
+    @app.post("/api/designs/{design}/handover")
+    def post_handover(design: str, project: str) -> Handover:
+        d = get(design)
+        now = handover(d, project)
+        if now.state != "free":
+            raise HTTPException(409, now.said or "There is no accepted plan of the wave system to hand over.")
+        d["handed"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+        d["log"].append({"at": datetime.now(timezone.utc).isoformat(), "step": "tasks", "text": f"The plan was handed over to the wave system: {now.where}"})
+        return handover(d, project)
 
     @app.get("/result-pages/{design}/tasks.html")
     def plan_page(design: str):

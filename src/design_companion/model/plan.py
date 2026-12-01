@@ -42,20 +42,20 @@ WHAT = {
     "part_name": "a part's name is a few words",
     "part_scope": "a part's scope is its folders and files",
     "legend_line": "a legend line is one line",
-    "task_pv": "the product improvement view is at most three short sentences",
+    "task_pv": "the product improvement view is a few short sentences",
     "task_cell": "the task cell is short",
     "task_target": "the target is readable prose, not the whole design",
     "task_notes": "the notes are a reference or a gotcha in one line",
     "coverage_why": "why a decision is not fully covered is one short line",
     "ledger_text": "a ledger line is one plain sentence or two",
-    "verdict_summary": "the summary is two short sentences at most",
+    "verdict_summary": "the summary is short",
     "verdict_note": "a note is one short line",
     "verdict_where": "the place is a task (2A task 3), a part, a wave or a decision's title",
     "verdict_fault": "a fault is one short line",
     "verdict_fix": "a fix is one short line",
     "verdict_fixed": "a fixed thing is one short line",
 }
-NEEDS = {"tasks": (*WHAT, "parts_per_wave", "verdict_sentences")}  # a limits file without one of them is refused whole
+NEEDS = {"tasks": (*WHAT, "parts_per_wave", "task_pv_sentences", "verdict_sentences")}  # a limits file without one of them is refused whole
 
 
 def _limits(path: Path | None = None) -> dict[str, int]:
@@ -73,6 +73,14 @@ def _list(x) -> list:
 
 def _dicts(x) -> list[dict]:
     return [i for i in _list(x) if isinstance(i, dict)]
+
+
+def _k(x):
+    """A value as a key of a set or a dict: a list or an object where an id should be must not crash the check."""
+    return x if isinstance(x, (str, int, float, type(None))) and not isinstance(x, bool) else json.dumps(x, default=str)  # true is not task 1
+
+
+SENTENCE = re.compile(r"[.!?](?=\s+[A-Z]|\s*$)")  # the end of a sentence; a dot inside a file name or "e.g." is not one
 
 
 def plan_tasks(plan: dict) -> list[tuple[dict, dict, dict]]:
@@ -116,9 +124,11 @@ def plan_faults(plan) -> list[str]:
                 E.append(f"{wtag}: a part must be an object")
                 continue
             ptag = f"{wtag} part {p.get('id')}"
-            if p.get("id") in part_ids:
+            if _k(p.get("id")) in part_ids:
                 E.append(f"{ptag}: duplicate part id")
-            part_ids.add(p.get("id"))
+            part_ids.add(_k(p.get("id")))
+            if "id" in p and not isinstance(p["id"], str):
+                E.append(f"{ptag}: the id must be a string")
             E += [f'{ptag}: missing "{k}"' for k in ("id", "name", "type", "scope", "tasks") if k not in p]
             if "tasks" in p and (not isinstance(p["tasks"], list) or not p["tasks"]):
                 E.append(f'{ptag}: "tasks" must be a list with at least one task')
@@ -132,10 +142,11 @@ def plan_faults(plan) -> list[str]:
                 if not isinstance(t, dict):
                     E.append(f"{ptag}: a task must be an object")
                     continue
-                if t.get("n") in ns:
+                if _k(t.get("n")) in ns:
                     E.append(f"{ptag}: duplicate task n={t.get('n')}")
-                ns.add(t.get("n"))
+                ns.add(_k(t.get("n")))
                 E += [f'{ptag} task {t.get("n")}: missing "{k}"' for k in ("n", "pv", "task", "target") if k not in t]
+                E += [f'{ptag} task {t.get("n")}: "{k}" must be text' for k in ("pv", "pvRef", "task", "target", "notes") if t.get(k) is not None and not isinstance(t[k], str)]
                 if "n" in t and (not isinstance(t["n"], int) or isinstance(t["n"], bool)):
                     E.append(f"{ptag} task {t.get('n')}: n must be a whole number")
     if heaviest > 1:
@@ -160,7 +171,7 @@ def status_faults(plan: dict | None, st) -> list[str]:
         if plan_waves is not None and pw is None:
             E.append(f"{wtag}: not in plan.json")
             continue
-        plan_parts = {p.get("id"): p for p in _dicts(pw.get("parts"))} if pw else None
+        plan_parts = {_k(p.get("id")): p for p in _dicts(pw.get("parts"))} if pw else None
         parts = _dicts(w.get("parts"))
         if plan_parts is not None and len(plan_parts) != len(parts):
             E.append(f"{wtag}: {len(parts)} parts vs {len(plan_parts)} in plan.json")
@@ -168,7 +179,7 @@ def status_faults(plan: dict | None, st) -> list[str]:
             ptag = f"{wtag} part {p.get('id')}"
             if p.get("status") not in TASK_ST:
                 E.append(f'{ptag}: illegal status "{p.get("status")}"')
-            pp = plan_parts.get(p.get("id")) if plan_parts is not None else None
+            pp = plan_parts.get(_k(p.get("id"))) if plan_parts is not None else None
             if plan_parts is not None and pp is None:
                 E.append(f"{ptag}: not in plan.json")
                 continue
@@ -281,6 +292,11 @@ def rule_faults(plan: dict, mode: str, lim: dict[str, int]) -> list[str]:
                 if not str(t.get("pv") or "").strip() and not str(t.get("pvRef") or "").strip():
                     E.append(f'plan wave {w.get("id")} part {p.get("id")} task {t.get("n")}: the product improvement view is empty; say what the owner can see or prove '
                              'once the task is done (a test task: "Proved by test: ..."), or set pvRef for a task that shows nothing by itself')
+                elif str(t.get("pv") or "").strip() and str(t.get("pvRef") or "").strip():
+                    E.append(f'plan wave {w.get("id")} part {p.get("id")} task {t.get("n")}: it has a pvRef, so its pv is empty: the page shows both, one after the other')
+                said = len(SENTENCE.findall(t["pv"].strip())) if isinstance(t.get("pv"), str) else 0
+                if said > lim["task_pv_sentences"]:
+                    E.append(f'plan wave {w.get("id")} part {p.get("id")} task {t.get("n")} pv: {said} sentences; the product improvement view is at most {lim["task_pv_sentences"]}')
                 tagged = isinstance(t.get("task"), str) and t["task"].startswith("[TEST]")
                 if bool(t.get("test")) != tagged:
                     E.append(f'plan wave {w.get("id")} part {p.get("id")} task {t.get("n")}: a test task has "test": true and a task cell that starts with [TEST]; it has only one of the two')
@@ -314,7 +330,7 @@ def coverage_faults(coverage, plan: dict, decisions: list[dict] | None) -> list[
     if not isinstance(coverage, list):
         return ["coverage: must be a list, one entry per decision of the map"]
     E, seen = [], set()
-    real = {(str(w.get("id")), p.get("id"), t.get("n")) for w, p, t in plan_tasks(plan)}
+    real = {(str(w.get("id")), _k(p.get("id")), _k(t.get("n"))) for w, p, t in plan_tasks(plan)}
     status = {d["id"]: d.get("status") for d in decisions} if decisions is not None else None
     for i, c in enumerate(coverage):
         if not isinstance(c, dict) or not isinstance(c.get("decision"), str):
@@ -335,7 +351,7 @@ def coverage_faults(coverage, plan: dict, decisions: list[dict] | None) -> list[
             E.append(f"{tag}: tasks must be a list (empty when no task builds the decision)")
             continue
         for t in tasks:
-            if not isinstance(t, dict) or (str(t.get("wave")), t.get("part"), t.get("n")) not in real:
+            if not isinstance(t, dict) or (str(t.get("wave")), _k(t.get("part")), _k(t.get("n"))) not in real:
                 at = f"{t.get('part')} task {t.get('n')} of wave {t.get('wave')}" if isinstance(t, dict) else str(t)
                 E.append(f"{tag}: names {at}, which is not a task of the plan")
             elif t.get("extent") not in ("full", "part"):
@@ -376,7 +392,7 @@ def hand_in_faults(content: dict, map_: dict | None, limits: Path | None = None)
     if "status" in content:
         E += status_faults(plan, content["status"])
     E += rule_faults(plan, mode, lim)
-    decisions = [d for d in _list(map_.get("decisions")) if isinstance(d, dict) and "id" in d] if isinstance(map_, dict) else None
+    decisions = [d for d in _list(map_.get("decisions")) if isinstance(d, dict) and isinstance(d.get("id"), str)] if isinstance(map_, dict) else None
     E += coverage_faults(coverage, plan, decisions)
     E += text_faults(plan, _list(ledger), _list(coverage), lim)
     return E
@@ -394,7 +410,7 @@ def verdict_faults(raw: bytes, map_: dict | None, limits: Path | None = None) ->
     except ValidationError as e:
         return [(".".join(map(str, x["loc"])) or "the file") + ": " + x["msg"].removeprefix("Value error, ") for x in e.errors()]
     E = over("summary", v.summary, lim, "verdict_summary")
-    n = len(re.findall(r"[.!?](?=\s+[A-Z]|\s*$)", v.summary.strip()))
+    n = len(SENTENCE.findall(v.summary.strip()))
     if n > lim["verdict_sentences"]:
         E.append(f"summary: {n} sentences; the summary is at most {lim['verdict_sentences']} short sentences")
     ids = {d.get("id") for d in _dicts(map_.get("decisions"))} if isinstance(map_, dict) else None

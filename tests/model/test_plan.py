@@ -125,7 +125,7 @@ def test_the_plans_texts_are_held_to_the_limits_file(tmp_path):
                       h["ledger"][0].update(text="l" * 400))
     assert faults(long) == [
         f"plan wave 1 gives: 300 characters; what a wave gives is one line, at most {lim['wave_gives']}",
-        f"plan wave 1 part 1A task 1 pv: 400 characters; the product improvement view is at most three short sentences, at most {lim['task_pv']}",
+        f"plan wave 1 part 1A task 1 pv: 400 characters; the product improvement view is a few short sentences, at most {lim['task_pv']}",
         f"plan wave 1 part 1A task 1 target: 900 characters; the target is readable prose, not the whole design, at most {lim['task_target']}",
         f"ledger line 1: 400 characters; a ledger line is one plain sentence or two, at most {lim['ledger_text']}",
         f"coverage sec-lifetime why: 300 characters; why a decision is not fully covered is one short line, at most {lim['coverage_why']}"]
@@ -189,7 +189,7 @@ def test_the_verdict_is_short_by_rule_and_names_only_what_is_not_whole():
     long = verdict(verdict="fix", summary="s" * 300, decisions=[{"decision": "api-rate", "claimed": "full", "found": "none", "note": "n" * 400}],
                    plan_faults=[{"where": "w" * 50, "fault": "f" * 600, "fix": "x" * 300}], fixed=["d" * 300])
     assert P.verdict_faults(long, MAP) == [
-        f"summary: 300 characters; the summary is two short sentences at most, at most {lim['verdict_summary']}",
+        f"summary: 300 characters; the summary is short, at most {lim['verdict_summary']}",
         f"decisions.0.note: 400 characters; a note is one short line, at most {lim['verdict_note']}",
         f"plan_faults.0.where: 50 characters; the place is a task (2A task 3), a part, a wave or a decision's title, at most {lim['verdict_where']}",
         f"plan_faults.0.fault: 600 characters; a fault is one short line, at most {lim['verdict_fault']}",
@@ -210,3 +210,35 @@ def test_the_check_program(tmp_path, capsys):
     (tmp_path / "v.json").write_bytes(verdict(summary="One. Two. Three."))
     assert P.main(["--verdict", str(tmp_path / "v.json"), str(tmp_path / "map.json")]) == 1 and "3 sentences" in capsys.readouterr().out
     assert P.main([str(tmp_path / "nowhere.json")]) == 1 and "nowhere.json" in capsys.readouterr().out
+
+
+WRONG = [[1], {"a": 1}, None, 1.5, True]  # what an agent may put where an id belongs
+
+
+@pytest.mark.parametrize("bad", WRONG, ids=repr)
+def test_an_id_of_the_wrong_kind_is_a_plain_fault_never_a_crash(bad):
+    """A list or an object as a part id, a task number, a coverage place or a status key used to end the round with no message."""
+    places = [lambda h: PT(h).update(id=bad), lambda h: PT(h)["tasks"][0].update(n=bad), lambda h: W(h).update(id=bad),
+              lambda h: h["coverage"][0]["tasks"][0].update(part=bad), lambda h: h["coverage"][0]["tasks"][0].update(n=bad),
+              lambda h: h["coverage"][0]["tasks"][0].update(wave=bad), lambda h: h["coverage"][0].update(decision=bad),
+              lambda h: h["coverage"][0].update(extent=bad), lambda h: h["ledger"][0].update(kind=bad), lambda h: PT(h)["tasks"][0].update(pv=bad, task=bad)]
+    for change in places:
+        said = faults(change)
+        assert said and all(isinstance(f, str) for f in said)
+    h = good()
+    st = P.fresh_status(h["plan"])
+    st["waves"][1]["parts"][0].update(id=bad)
+    st["waves"][1]["parts"][1]["tasks"][0].update(n=bad, status=bad)
+    st["waves"][2].update(id=bad, status=bad)
+    assert P.status_faults(h["plan"], st) and P.hand_in_faults(h | {"status": st}, MAP)
+    PT(h).update(id=bad)
+    assert P.fresh_status(h["plan"]) and P.counts(h["plan"])["tasks"] == 14  # what follows from a plan does not crash on it either
+
+
+def test_the_product_view_is_a_few_sentences_and_empty_beside_a_pvref():
+    lim = limits.read()["tasks"]
+    many = " ".join(f"Thing {i} works." for i in range(lim["task_pv_sentences"] + 1))
+    assert faults(lambda h: PT(h)["tasks"][0].update(pv=many)) == [
+        f"plan wave 1 part 1A task 1 pv: {lim['task_pv_sentences'] + 1} sentences; the product improvement view is at most {lim['task_pv_sentences']}"]
+    twice = faults(lambda h: PT(h)["tasks"][0].update(pv="Not standalone - see 2A task 1.", pvRef="Not standalone - see 2A task 1."))
+    assert twice == ["plan wave 1 part 1A task 1: it has a pvRef, so its pv is empty: the page shows both, one after the other"]

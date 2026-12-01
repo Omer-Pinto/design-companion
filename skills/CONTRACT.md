@@ -88,7 +88,7 @@ The verdict file is one JSON object:
 The human reads the verdict on one screen, so it is short by rule. No text of it is a paragraph.
 
 - `verdict`: one word, `"good"` or `"fix"`. `"fix"` when at least one decision is found below what the plan claims, or there is a plan fault.
-- `summary`: two short sentences at most.
+- `summary`: short sentences, as few as `tasks.verdict_sentences` of the limits file allows.
 - `decisions`: only the decisions where something is wrong or partial. `claimed` is what the plan's coverage says (`"full"`, `"part"`, `"none"`), `found` is what the reviewer finds, `note` is one short line. A decision claimed full and found full is not listed; listing one is a fault.
 - `plan_faults`: what is wrong with the plan itself: where, the fault, the fix, one short line each. A task is named by its place (`2A task 3`). Empty when nothing is.
 - `fixed`: on a second or third pass, what the builder fixed since the last verdict, one short line each. Empty on the first.

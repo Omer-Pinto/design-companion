@@ -17,13 +17,21 @@ from starlette.exceptions import HTTPException as AnyHTTPException
 from design_companion import rounds
 from design_companion.store import STEPS, Design, StoreError, list_designs, results
 
-from .contract import (DesignList, DesignState, DesignSummary, LiveStatus, Log, ModeChoice, NewDesign, ProjectInfo,
+from .contract import (DesignList, DesignState, DesignSummary, Handover, LiveStatus, Log, ModeChoice, NewDesign, ProjectInfo,
                        Restore, Round, Step, StepResult, StepState, Stream)
 from .skeleton import _check_contract, browse
 
 ROOT = Path(__file__).resolve().parents[3]
 WEB = ROOT / "web"
 HELP = ROOT / "docs" / "mocks" / "card-explained.html"
+
+
+# what reading a round and building its page can raise when the round's file is broken or of an unknown shape
+UNREADABLE = (StoreError, KeyError, ValueError, TypeError, AttributeError, OSError)
+
+
+def why(e: Exception) -> str:
+    return f"the round has no {e}" if isinstance(e, KeyError) else str(e) or type(e).__name__
 
 
 def create_app(**run_kw) -> FastAPI:
@@ -254,17 +262,33 @@ def create_app(**run_kw) -> FastAPI:
         # the page first, so a page that cannot be built leaves the step open; a wrong step or a running round
         # skips it, and the engine refuses with its usual words
         if step != "zones" and d.state()["step"] == step and not is_running(d):
+            # everything that can fail is built and written before the step is closed: a round that cannot be read
+            # (a broken file, a field of the wrong kind) leaves the step open with a plain reason, never half closed
             try:
+                files = results.state_files(d) if step == "tasks" else None
                 results.write_page(d, step)
-            except (KeyError, StoreError) as e:
-                raise HTTPException(409, f"the result page cannot be built: {e}")
+                results.write_state(d, files)  # the plan as the wave system's own files, inside the design's folder only
+            except UNREADABLE as e:
+                raise HTTPException(409, f"the result cannot be written, so the step stays open: {why(e)}") from None
         rounds.accept(project_of(d), d.dir.name, step)
-        if step == "tasks":  # the accepted plan becomes the wave system's own files; the log says where they are
-            try:
-                d.log(step, results.hand_over(d))
-            except OSError as e:
-                d.log(step, f"The plan's files for the wave system could not be written: {e.strerror or e}")
         return state_of(d)
+
+    @app.get("/api/designs/{design}/handover")
+    def get_handover(d: Design = Depends(design_of)) -> Handover:
+        return Handover(**results.handover_state(d))
+
+    @app.post("/api/designs/{design}/handover")
+    def post_handover(d: Design = Depends(design_of)) -> Handover:
+        """The owner's own act, from the Done screen: nothing but this ever writes into the project's .devflow-visual."""
+        if d.state()["step"] != "done":
+            raise HTTPException(409, "The task breakdown is not accepted yet: there is no plan to hand over.")
+        try:
+            with lock:  # two clicks cannot both copy
+                done = results.hand_over(d)
+        except results.Refused as e:
+            raise HTTPException(409, str(e)) from None
+        d.log("tasks", f"The plan was handed over to the wave system: {done['where']}")
+        return Handover(**done)
 
     @app.post("/api/designs/{design}/steps/{step}/reopen")
     def reopen(step: Step, d: Design = Depends(design_of)) -> DesignState:
@@ -282,14 +306,14 @@ def create_app(**run_kw) -> FastAPI:
         if step == "tasks" and round == "latest":  # the plan as it stands, to read before Accept
             try:
                 return HTMLResponse(results.plan_page(d))
-            except KeyError as e:  # a plan missing a field: say so plainly
-                raise HTTPException(409, f"the plan cannot be shown: it has no {e}")
+            except UNREADABLE as e:  # a round that cannot be read: say so plainly
+                raise HTTPException(409, f"the plan cannot be shown: {why(e)}") from None
         if step == "zones" or not results.page_path(d, step).is_file():
             raise HTTPException(404, f"no result page for {step}")
         if step == "tasks":  # the accepted plan, with the progress its executors have written since; the saved file if that fails
             try:
                 return HTMLResponse(results.plan_page(d, live=True))
-            except (KeyError, StoreError):
+            except UNREADABLE:
                 pass
         return FileResponse(results.page_path(d, step))
 

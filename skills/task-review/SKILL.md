@@ -86,7 +86,7 @@ Write one JSON object to `Hand in`:
 ```
 
 - `verdict`: one word. `"fix"` when at least one decision is found below what the plan claims, or there is a plan fault. Otherwise `"good"`.
-- `summary`: two short sentences at most, for the human. What is not covered, or that all is; whether the plan is sound. No ids, no lists.
+- `summary`: short sentences for the human, as few as `tasks.verdict_sentences` in the limits file allows, within `tasks.verdict_summary`. What is not covered, or that all is; whether the plan is sound. No ids, no lists.
 - `decisions`: **only the decisions where something is wrong or partial.** One entry when you found less than the plan claims, and one when the claim is honest but not `full` (an open decision, a half-built one). A decision claimed `full` and found `full` is left out: the human reads this list to see what is not whole. `claimed` is the entry's `extent` in `coverage` (`none` when it has no entry), `found` is yours, `note` is one short line that says what is missing.
 - `plan_faults`: `where` (a task by its place, a part, a wave, or `the comment`), `fault` and `fix`, one short line each. Empty when there are none.
 - `fixed`: one short line per thing the builder fixed since your last verdict. Empty on the first pass.

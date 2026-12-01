@@ -89,11 +89,24 @@ def _root(d: Design) -> Path:
     return d.dir.parents[1] / STATE_DIR
 
 
-def _ours(d: Design) -> bool:
+def _mark(d: Design) -> dict | None:
+    """The mark of a hand-over of this very design in the project's folder, or None."""
     try:
-        return json.loads((_root(d) / MARK).read_text()).get("design") == d.dir.name
+        mark = json.loads((_root(d) / MARK).read_text())
+        return mark if mark.get("design") == d.dir.name else None
     except (OSError, ValueError, AttributeError):
-        return False
+        return None
+
+
+def _state_files(root: Path) -> tuple[dict, dict, list] | None:
+    """The plan, the status and the ledger of a wave-system folder, when all three are there and hold together."""
+    try:
+        if planlib.state_faults(root):
+            return None
+        return (json.loads((root / "plan" / "plan.json").read_text()), json.loads((root / "progress" / "status.json").read_text()),
+                [json.loads(l) for l in (root / "progress" / "ledger.jsonl").read_text().splitlines() if l.strip()])
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        return None  # a file is missing, or an executor is in the middle of a write
 
 
 def _data(d: Design, live: bool = False) -> dict:
@@ -113,14 +126,12 @@ def page_data(m: dict, t: dict, d: Design | None = None) -> dict:
             t = {"mode": "waves", "plan": {"project": m.get("title", ""), "waves": []}, "ledger": [], "coverage": [], "review": None}
     plan = t["plan"]
     status, ledger = planlib.fresh_status(plan), planlib.stamped(t.get("ledger") or [])
-    if live and _ours(d):
-        try:
-            mine = json.loads((_root(d) / "progress" / "status.json").read_text())
-            if json.loads((_root(d) / "plan" / "plan.json").read_text()) == plan and not planlib.status_faults(plan, mine):
-                status = mine
-                ledger = [json.loads(l) for l in (_root(d) / "progress" / "ledger.jsonl").read_text().splitlines() if l.strip()]
-        except (OSError, ValueError):
-            pass  # the executor is in the middle of a write, or the files are gone: the fresh ones show
+    if live and note is None:
+        # where the plan lives now: the project's folder once it was handed over (its executors write there, and its
+        # test plan may have patched the plan), else the design's own copy; the round's own when neither can be read
+        found = _state_files(_root(d) if _mark(d) else d.dir / STATE_DIR)
+        if found:
+            plan, status, ledger = found
     zone = {z.get("id"): z.get("title") for z in m.get("zones") or []}
     decisions = [{"id": x["id"], "title": x.get("title") or x["id"], "zone": x.get("zone"), "zoneTitle": zone.get(x.get("zone")) or x.get("zone"),
                   "status": x.get("status")} for x in m.get("decisions") or []]
@@ -139,47 +150,96 @@ def plan_page(d: Design, live: bool = False) -> str:
     return tasks_page(_data(d, live))
 
 
-def hand_over(d: Design) -> str:
-    """Write the accepted plan as the wave system's own files, and say in one line where they are.
+# The files of a plan in the wave system's layout. The mark and the plan come last: a folder with a plan in it is a whole one.
+FILES = ("progress/status.json", "progress/ledger.jsonl", "pipeline.json", "coverage.json", "plan/plan.json", MARK)
+RUN = "/devflow-visual-parallel-wave-executor"  # what the owner types in the project to run the plan
 
-    Always into the design's folder (`<design>/.devflow-visual/`). Also into the project's own `.devflow-visual/`, where the
-    wave executors look, when that place is free: no plan there yet, or the plan this design put there and no task of it started.
-    """
+
+class Refused(Exception):
+    """The hand-over was not done and nothing changed; the text is one plain sentence for the owner."""
+
+
+def state_files(d: Design) -> dict[str, str] | None:
+    """The accepted plan as the wave system's own files, name -> text; None for a round an earlier version made."""
     t = _good(d, "tasks")
     if is_old(t):
-        return "The plan was made by an earlier version: nothing was handed to the wave system"
-    plan = t["plan"]
-    now = datetime.now(timezone.utc)
-    files = {
-        "plan/plan.json": json.dumps(plan, indent=2),
+        return None
+    plan, now = t["plan"], datetime.now(timezone.utc)
+    return {
         "progress/status.json": json.dumps(planlib.fresh_status(plan), indent=2),
         "progress/ledger.jsonl": "".join(json.dumps(r) + "\n" for r in planlib.stamped(t.get("ledger") or [], now)),
         "pipeline.json": json.dumps({"stage": "done", "app": d.state()["title"], "updatedAt": now.strftime("%Y-%m-%dT%H:%M:%SZ")}),
         "coverage.json": json.dumps({"map": d.dir.name, "mode": t.get("mode"), "coverage": t.get("coverage") or []}, indent=2),
-        MARK: json.dumps({"design": d.dir.name, "from": str(d.dir)}),
+        "plan/plan.json": json.dumps(plan, indent=2),
+        MARK: json.dumps({"design": d.dir.name, "from": str(d.dir), "at": now.astimezone().strftime("%Y-%m-%d %H:%M")}),
     }
 
-    def write(root: Path) -> None:
-        for name, text in files.items():
-            (root / name).parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(dir=(root / name).parent, prefix=".tmp-")
-            with os.fdopen(fd, "w") as f:
-                f.write(text)
-            os.replace(tmp, root / name)
 
-    write(d.dir / STATE_DIR)
-    root = _root(d)
-    if (root / "plan" / "plan.json").exists():
-        try:
-            started = any(x.get("status") != "pending" for w in json.loads((root / "progress" / "status.json").read_text())["waves"]
-                          for p in w["parts"] for x in [w, p, *p.get("tasks", [])])
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            started = True  # it cannot be read: it is not ours to replace
-        if not _ours(d) or started:
-            whose = "this design's, already started" if _ours(d) else "another one"
-            return f"The project already holds a plan in {STATE_DIR}/ ({whose}): it was left alone. The new plan is in {d.dir / STATE_DIR}"
-    write(root)
-    return f"The plan is in {root}: the wave executor runs it from the project"
+def write_state(d: Design, files: dict[str, str] | None) -> None:
+    """On Accept: the plan's files inside the design's folder (`<design>/.devflow-visual/`), and nowhere else."""
+    for name, text in (files or {}).items():
+        path = d.dir / STATE_DIR / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        os.replace(tmp, path)
+
+
+def handover_state(d: Design) -> dict:
+    """Where the hand-over to the wave system stands, in the owner's words (the Handover of contract.py)."""
+    root, mine = _root(d), d.dir / STATE_DIR
+    copy = f"cp -R {mine} {root.parent}/"
+    out = {"state": "none", "where": str(root), "said": "", "by_hand": copy, "run": RUN}
+    if not all((mine / name).is_file() for name in FILES):
+        return out  # not accepted yet, or a plan of an earlier version: there is nothing to hand over
+    mark = _mark(d)
+    there = [name for name in FILES if (root / name).exists()]
+    if mark:
+        return out | {"state": "done", "said": f"This plan was already handed over on {mark.get('at') or 'an earlier day'}. It lives in {root}."}
+    if there:
+        what = "a plan" if "plan/plan.json" in there else "a planning session" if "pipeline.json" in there else "files of the wave system"
+        return out | {"state": "taken", "said": f"This project already holds {what} in {STATE_DIR} ({', '.join(there)}). Nothing was changed."}
+    return out | {"state": "free", "said": f"Copies the plan, its progress and its ledger into {root}, so that {RUN} can run it."}
+
+
+def hand_over(d: Design) -> dict:
+    """The owner's own act: copy the plan's files from the design's folder into the project's `.devflow-visual/`.
+
+    Only when that place is free, and never over a file that exists. All or nothing: on any failure the files this call made
+    are removed again. Raises Refused with one plain sentence; nothing changed then.
+    """
+    state = handover_state(d)
+    if state["state"] == "none":
+        raise Refused("There is no accepted plan of the wave system to hand over.")
+    if state["state"] != "free":
+        raise Refused(state["said"])
+    root, mine, made, dirs = _root(d), d.dir / STATE_DIR, [], []
+    try:
+        for name in FILES:
+            path = root / name
+            for folder in [p for p in reversed(path.parents) if p == root or root in p.parents]:
+                if not folder.exists():
+                    folder.mkdir()
+                    dirs.append(folder)
+            fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
+            made.append(Path(tmp))
+            with os.fdopen(fd, "w") as f:
+                f.write((mine / name).read_text())
+            os.link(tmp, path)  # fails when the file exists: a file that is there is never replaced
+            made.append(path)
+            Path(tmp).unlink()
+            made.remove(Path(tmp))
+    except OSError as e:
+        for path in made:
+            path.unlink(missing_ok=True)
+        for folder in reversed(dirs):  # only the folders this call made, and only when nothing else is in them
+            try:
+                folder.rmdir()
+            except OSError:
+                pass
+        raise Refused(f"Nothing was handed over: {e.strerror or e} ({e.filename or root}).") from None
+    return handover_state(d)
 
 
 def write_page(d: Design, step: str) -> Path:

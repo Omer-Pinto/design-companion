@@ -156,6 +156,15 @@ def _map(d: Design) -> dict | None:
     return d.read_round("map", n) if n else None
 
 
+def _limits_fault() -> list:
+    """The one fault line of a limits file that cannot be used, marked as not an agent's to fix; nothing when the file is fine."""
+    try:
+        limits.read(needs=NEEDS | TASK_NEEDS)
+        return []
+    except limits.LimitsError as e:
+        return [limits.LimitsFault(e)]
+
+
 def _read_verdict(path: Path, map_: dict | None = None) -> tuple[dict | None, str]:
     """The verdict and "", or None and what is wrong with the file, as the Verdict class says it."""
     try:
@@ -328,6 +337,8 @@ def _review(d: Design, plan: dict, ask: Callable, stopped: Callable, base: str, 
                 stopped(result)
                 return None
             last, why = _read_verdict(verdict, map_)
+            if broken := _limits_fault():  # the limits file broke: nobody's verdict can be judged, and no agent can fix that
+                return _publish(d, "tasks", plan, broken, _get(d, "tasks", "session_id"))
             if last or again:
                 break
             d.log("tasks", "The reviewer's verdict could not be used: it is asked to write it again")
@@ -353,6 +364,8 @@ def _review(d: Design, plan: dict, ask: Callable, stopped: Callable, base: str, 
                 stopped(result)
                 return None
             fixed, faults = _faults_of(d, "tasks", hand_in)
+            if any(isinstance(f, limits.LimitsFault) for f in faults):  # the limits file broke: nothing the builder can fix, the round fails at once
+                return _publish(d, "tasks", fixed, faults, _get(d, "tasks", "session_id"))
             if not faults or again:
                 break
             d.log("tasks", "The fixed plan failed its checks and went back to the builder")

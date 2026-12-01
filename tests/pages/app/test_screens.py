@@ -248,13 +248,13 @@ def test_done_says_what_was_made_with_counts_from_the_accepted_map_and_plan(page
     count = lambda k: page.locator(f"#n-{k}").inner_text().lower().split("\n")
     assert count("zones") == [str(len(m["zones"])), "zones"]
     assert count("decisions") == [str(len(m["decisions"])), "decisions", f"{approved} approved"]
-    assert count("tasks") == ["1", "task"] and count("waves") == ["1", "wave"]  # the sample plan: one wave with one task
+    assert count("tasks") == ["14", "tasks"] and count("waves") == ["4", "waves"]  # the sample plan: the wave system's own shape
     # the log has no "accepted" line in this sample: the steps are named, and no time is made up
     assert [t.replace("\n", " ") for t in page.locator("#accepted li").all_inner_texts()] == ["Zones accepted", "Design map accepted", "Task breakdown accepted"]
     cards = page.locator("#results a.result")
     assert cards.count() == 2 and page.locator("a.result").count() == 2
     assert f"{len(m['zones'])} zones, {len(m['decisions'])} decisions" in cards.nth(0).inner_text() and "design-map.html" in cards.nth(0).inner_text()
-    assert "1 task in 1 wave" in cards.nth(1).inner_text() and "task-breakdown.html" in cards.nth(1).inner_text()
+    assert "14 tasks in 4 waves" in cards.nth(1).inner_text() and "task-breakdown.html" in cards.nth(1).inner_text()
     assert "/tmp/.design-companion/done-sample/" in page.inner_text("#kept")
     a, b = cards.nth(0).bounding_box(), cards.nth(1).bounding_box()
     assert a["y"] == b["y"] and a["width"] == b["width"] > 300 and a["height"] == b["height"]  # two doors, side by side

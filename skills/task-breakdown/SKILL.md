@@ -99,7 +99,7 @@ Shape: a wave `id` is a string, unique ("0", "1", "5.5" are all legal). A part `
 
 Content rules (owner-approved format, not suggestions):
 
-- **pv**: up to 3 sentences, the OWNER's vocabulary only, each provable false later. Reading the column top to bottom must tell the product story. A task that shows nothing by itself sets `pvRef` (its `pv` may then be short or empty). No other task has an empty `pv`, in a flat list either: the check refuses it. A [TEST] task's `pv` says what is proved: "Proved by test: a bad row never stops the import."
+- **pv**: a few short sentences (the most: `tasks.task_pv_sentences` in the limits file), the OWNER's vocabulary only, each provable false later. Reading the column top to bottom must tell the product story. A task that shows nothing by itself sets `pvRef`, and its `pv` is then empty: the page shows the two one after the other, so a `pv` that repeats the `pvRef` reads twice. No other task has an empty `pv`, in a flat list either. The check refuses both. A [TEST] task's `pv` says what is proved: "Proved by test: a bad row never stops the import."
 - **target / notes**: readable prose, never code dictated as English. Identifiers are allowed. Enough context that a reader holding only this part follows.
 - **adrLegend**: one entry per decision of the map the part leans on, so the part stays readable alone. `ref` is the decision's `id`, `line` its statement in one line.
 - **notes**: the ids of the decisions the task builds, then any gotcha. `-` when there is nothing to say.
@@ -180,7 +180,7 @@ Do not write `status.json`: the server makes it from the plan, everything pendin
 
 **Flat list** (`"mode": "flat"`). The same tasks with the same fields, and no wave system around them: no waves, no sub-waves, no agent in charge. Write them as **one wave `"1"` with one part `"1A"`** (`"type": "general-purpose"`, `"name": "All tasks"`) that holds every task in one order, numbered 1 to N, so the wave executor can still run it task by task. Order: a task comes after every task it needs, and a [TEST] task comes after the tasks it proves. The flows that cross several tasks get their [TEST] tasks at the end of the list instead of a test wave. The part's `adrLegend` lists every decision the plan builds. When the human changes the layout from one to the other, lay out the same tasks again; do not rewrite them.
 
-Texts are short, each held to its key in the limits file's `tasks` section: `guiding_principle`, `wave_name`, `wave_gives`, `wave_decides`, `wave_leaves_open`, `wave_after`, `part_name`, `part_scope`, `legend_line`, `task_pv`, `task_cell`, `task_target`, `task_notes`, `coverage_why`, `ledger_text`. The human reads this plan as a table. A cell that runs long is a cell he does not read.
+Texts are short, each held to its key in the limits file's `tasks` section: `guiding_principle`, `wave_name`, `wave_gives`, `wave_decides`, `wave_leaves_open`, `wave_after`, `part_name`, `part_scope`, `legend_line`, `task_pv`, `task_pv_sentences`, `task_cell`, `task_target`, `task_notes`, `coverage_why`, `ledger_text`. The human reads this plan as a table. A cell that runs long is a cell he does not read.
 
 Before you stop, run the check (`<Check> <Hand in> <Start from>`) and fix every line it prints. The engine runs the same check: a plan with faults comes back to you.
 

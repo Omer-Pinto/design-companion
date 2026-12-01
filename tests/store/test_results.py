@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from design_companion.store import Design
-from design_companion.store.results import hand_over, page_path, write_page
+from design_companion.store.results import Refused, hand_over, handover_state, page_path, state_files, write_page
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_ROUNDS = json.loads((ROOT / "src/design_companion/server/sample/rounds.json").read_text())
@@ -97,7 +97,9 @@ def test_a_round_of_an_earlier_version_is_shown_as_far_as_it_goes_with_a_note(de
     by = {c["decision"]: c for c in data["coverage"]}
     assert by["api-format"]["extent"] == "full" and by["api-bad-rows"]["extent"] == "part" and len(by["api-bad-rows"]["tasks"]) == 2
     assert by["api-ui"] == {"decision": "api-ui", "extent": "none", "tasks": [], "why": "Prototype: nothing to build."}
-    assert hand_over(design) == "The plan was made by an earlier version: nothing was handed to the wave system"
+    assert state_files(design) is None and handover_state(design)["state"] == "none"
+    with pytest.raises(Refused):
+        hand_over(design)
 
 
 def test_a_round_that_is_no_plan_at_all_is_a_page_with_the_note_alone(design):

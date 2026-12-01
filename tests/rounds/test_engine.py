@@ -298,7 +298,7 @@ def test_a_long_verdict_goes_back_to_the_reviewer_with_a_plain_line(design):
     call = two_agents([plan(1)], [long, verdict("good")])
     assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "reviewer", "reviewer"]
     lim, why = limits.read()["tasks"], call.calls[2]["prompt"].splitlines()[-1]
-    assert f"summary: 300 characters; the summary is two short sentences at most, at most {lim['verdict_summary']}" in why
+    assert f"summary: 300 characters; the summary is short, at most {lim['verdict_summary']}" in why
     assert f"plan_faults.0.fix: 200 characters; a fix is one short line, at most {lim['verdict_fix']}" in why
     assert f"fixed.0: 200 characters; a fixed thing is one short line, at most {lim['verdict_fixed']}" in why
 
@@ -380,6 +380,30 @@ def test_a_fix_that_fails_its_checks_goes_back_once_then_the_plan_the_reviewer_r
     call = two_agents([plan(1), [1], plan(2)], [fix, verdict("good")])
     assert run_round(d2.dir.parents[1], "e", "tasks", plugin=TEST_PLUGIN, call=call) == 1
     assert d2.read_round("tasks", 1)["plan"]["project"] == "p2" and d2.read_round("tasks", 1)["review"]["verdict"] == "good"
+
+
+@pytest.mark.parametrize("breaks_at", ["the reviewer's verdict", "the builder's fix"])
+def test_a_limits_file_that_breaks_in_the_middle_of_the_two_agents_fails_the_round_at_once(design, tmp_path, monkeypatch, breaks_at):
+    """It is nobody's to fix: not sent back to the reviewer, not sent back to the builder, and never read as "no limit"."""
+    tasks_design(design)
+    path = tmp_path / "limits.json"
+    path.write_text(limits.FILE.read_text())
+    monkeypatch.setattr(limits, "FILE", path)
+    fix = verdict("fix", plan_faults=[{"where": "1A task 1", "fault": "f", "fix": "x"}])
+    inner = two_agents([plan(1), plan(2), plan(3)], [fix, fix, fix])
+
+    def call(*a, **kw):
+        result = inner(*a, **kw)
+        who = [c["who"] for c in inner.calls]
+        if who == (["builder", "reviewer"] if breaks_at == "the reviewer's verdict" else ["builder", "reviewer", "builder"]):
+            path.write_text("not json")  # edited badly while the agent worked
+        return result
+
+    assert go(design, call, "tasks") == 1
+    assert [c["who"] for c in inner.calls] == (["builder", "reviewer"] if breaks_at == "the reviewer's verdict" else ["builder", "reviewer", "builder"])
+    faults = design.read_faults("tasks", 1)
+    assert len(faults) == 1 and faults[0].startswith(f"the limits file {path} cannot be read: it is not JSON")
+    assert design.state()["steps"]["tasks"]["status"] == "failed" and texts(design)[-1] == "Task breakdown round 1 is shown as failed"
 
 
 def test_stop_during_the_reviewer_leaves_the_step_stopped(design):

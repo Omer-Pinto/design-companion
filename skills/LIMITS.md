@@ -35,6 +35,7 @@
 | `tasks` | `part_scope` | characters in a part's `scope` |
 | `tasks` | `legend_line` | characters in the `line` of a part's legend entry |
 | `tasks` | `task_pv` | characters in a task's `pv`, the product improvement view |
+| `tasks` | `task_pv_sentences` | sentences in a task's `pv` |
 | `tasks` | `task_cell` | characters in a task's `task` cell |
 | `tasks` | `task_target` | characters in a task's `target` |
 | `tasks` | `task_notes` | characters in a task's `notes` |

@@ -33,6 +33,7 @@
     "part_scope": 200,
     "legend_line": 180,
     "task_pv": 260,
+    "task_pv_sentences": 3,
     "task_cell": 70,
     "task_target": 600,
     "task_notes": 160,

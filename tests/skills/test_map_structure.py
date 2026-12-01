@@ -97,7 +97,7 @@ def test_a_long_text_prints_the_lines_the_skill_shows(tmp_path):
 SKILLS = SKILL.parent
 PHASE_SKILLS = ("zones-planner", "map-start", "map-round", "task-breakdown", "task-review")
 # a number said as a limit: "at most 140 characters", "at most 12", "100 characters", "6 sub-points", "12 points"
-A_LIMIT = re.compile(r"at most \d+|\b\d+ (?:characters|sub-points|points)\b")
+A_LIMIT = re.compile(r"at most \d+|up to \d+|\b\d+ (?:characters|sub-points|points|sentences)\b|\b\d+ \w+(?: \w+)? at most")  # one digit too: "up to 3 sentences"
 
 
 def test_no_skill_and_no_decision_line_writes_a_limits_number():
