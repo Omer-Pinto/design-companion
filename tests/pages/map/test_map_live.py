@@ -506,3 +506,39 @@ def test_undo_takes_it_back_on_the_screen_on_the_server_and_after_a_reload(page,
     page.wait_for_function("document.querySelector('#ttl').textContent.length > 0")
     page.wait_for_timeout(900)
     assert seen(page) == screen and marks(api(page, server_url, "/steps/map/changes")) == before
+
+
+def test_undo_from_a_frozen_round_goes_back_to_current_changes_and_undoes_there(page, server_url):
+    open_page(page, live_url(server_url, "sel=api-accept&key=0"))
+    page.click("[data-mark=approve]")
+    saved(page, server_url, lambda c: "api-accept" in ids(c))
+    page.click("[data-round='1']")
+    page.wait_for_function("document.querySelector('#sub').textContent.includes('as it arrived')")
+    page.click("#undo")
+    assert "Current changes on round 4" in page.inner_text("#sub") and page.inner_text("#cnt") == "nothing marked yet"
+    saved(page, server_url, lambda c: not ids(c))
+    assert page.is_disabled("#undo")
+
+
+def test_a_click_that_changes_nothing_is_not_a_step_to_undo(page, server_url):
+    open_page(page, live_url(server_url, "set=1&key=0"))
+    page.click("#slack [data-slack='3']")  # the runway already picked
+    page.click("[data-zx='*']")  # "All" when all are on
+    assert page.is_disabled("#undo") and page.inner_text("#cnt") == "nothing marked yet"
+    page.click("#slack [data-slack='5']")
+    page.click("#slack [data-slack='5']")
+    page.click("#undo")  # one click takes the one real change back
+    assert page.locator("#slack .pips button.on").count() == 3 and page.is_disabled("#undo")
+    saved(page, server_url, lambda c: marks(c)["settings"]["agent_runway"] == 3)
+
+
+def test_undo_in_a_walk_shows_the_card_of_the_decision_it_took_back(page, server_url):
+    open_page(page, live_url(server_url, "focus=api&core=1&key=0"))
+    page.click("[data-act=zwalk]")
+    first = page.inner_text("#card .st")
+    page.click("[data-mark=approve]")
+    page.click("#card [data-act=done]")  # Done, next: the next card is on screen
+    assert page.inner_text("#card .st") != first
+    page.click("#undo")
+    assert page.inner_text("#card .st") == first and page.locator("#card [data-mark].on").count() == 0
+    assert page.inner_text("#cnt") == "nothing marked yet" and "1 of" in page.inner_text("#card .fin")
