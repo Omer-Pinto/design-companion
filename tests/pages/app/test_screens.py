@@ -358,7 +358,8 @@ def test_a_failed_round_allows_only_run_round_on_every_screen(page, server_url):
     for design in ("zones-failed", "tasks-failed", "failed-sample"):
         open_design(page, server_url, design)
         page.wait_for_selector("#why-off")
-        assert "Only Run Round works" in page.inner_text("#why-off") and page.locator("#why-off").is_visible()
+        word = page.inner_text("#run") if page.locator("#run").count() else "Run Round"  # the sentence names the button by its real label
+        assert f"Only {word} works." in page.inner_text("#why-off") and page.locator("#why-off").is_visible()
         assert page.locator("#back:not([disabled]), #accept:not([disabled])").count() == 0
         if design != "failed-sample":  # the map step has its own Run Round, inside the map page
             assert page.is_enabled("#run")
@@ -1147,13 +1148,16 @@ def test_the_bar_is_one_row_with_nothing_cut_in_every_state_at_both_widths(brows
         page.wait_for_selector("#live:not(:empty)")
         _one_row_and_nothing_cut(page)
         assert page.locator("#live").bounding_box()["width"] > 100  # never a sliver of a word
+        page.click("#stop")  # each part is short: the sample round arrives by itself after a few seconds
+        page.wait_for_selector("#status:has-text('stopped')")
+        _one_row_and_nothing_cut(page)
+        page.click("#run")
+        page.wait_for_selector("#stop")
         page.click("#strip button[data-step=zones]")  # looking at a passed step in the middle of the round
         page.wait_for_selector("#looking")
         _one_row_and_nothing_cut(page)
-        page.click("#look-back")
-        page.click("#stop")
+        page.click("#stop")  # the next width starts from a design with no round running
         page.wait_for_selector("#status:has-text('stopped')")
-        _one_row_and_nothing_cut(page)
         page.unroute_all(behavior="ignoreErrors")
         page.close()
 
@@ -1192,3 +1196,41 @@ def test_the_list_of_changes_reads_as_a_short_list_inside_a_measure(page, server
     page.wait_for_timeout(300)
     box = page.frame_locator("#map").locator("#save").bounding_box()  # it pushes the map down and covers none of its buttons
     assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).tagName", [box["x"] + 20, box["y"] + 10]) == "IFRAME"
+
+
+def test_a_failed_round_looked_at_from_a_passed_step_says_where_to_run_it_again(page, server_url):
+    open_design(page, server_url, "tasks-failed")
+    word = page.inner_text("#run")
+    page.click("#strip button[data-step=zones]")
+    page.wait_for_selector("#looking")
+    assert page.locator("#run").count() == 0 and page.inner_text("#why-off").endswith(f"Return to Task breakdown and press {word}.")
+
+
+def test_the_open_log_keeps_its_scroll_when_the_bar_is_drawn_again(page, server_url):
+    lines = [{"at": f"2026-11-29T10:00:{i:02d}+00:00", "step": "map", "text": f"Map round {i} arrived"} for i in range(60)]
+    page.route("**/designs/team-invitations/log*", lambda r: r.fulfill(json={"lines": lines}))
+    open_design(page, server_url, "team-invitations")
+    page.click("#log-box")
+    page.evaluate("document.querySelector('#log').scrollTop = 70")
+    page.evaluate("strip()")  # what a round that arrives, or a session that names itself, does
+    assert page.locator("#log").is_visible() and page.evaluate("document.querySelector('#log').scrollTop") == 70
+
+
+def test_a_double_click_sends_one_request_and_stop_stays_off_until_the_round_stops(page, server_url):
+    open_design(page, server_url, "zones-sample")
+    seen = calls(page)
+    page.dblclick("#run")
+    page.wait_for_selector("#stop")
+    assert seen.count(("POST", "/designs/zones-sample/steps/zones/run")) == 1 and page.locator("#toast").count() == 0
+    page.route("**/designs/zones-sample/status*", lambda r: r.fulfill(json={**r.fetch().json(), "state": "running"}))  # the round takes its time to stop
+    page.click("#stop")
+    page.wait_for_function("document.querySelector('#stop')?.disabled")
+    page.evaluate("strip()")
+    assert page.is_disabled("#stop")
+    page.unroute_all(behavior="ignoreErrors")
+    page.wait_for_selector("#stop", state="detached")
+    open_design(page, server_url, "tasks-good")
+    seen = calls(page)
+    page.dblclick("#accept")
+    page.wait_for_selector("#strip .step.now[data-step=done]")
+    assert seen.count(("POST", "/designs/tasks-good/steps/tasks/accept")) == 1 and page.locator("#toast").count() == 0

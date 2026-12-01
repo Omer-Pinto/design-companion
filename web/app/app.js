@@ -208,7 +208,7 @@ function show(k, on) {
   if (k === "changes" && on && mapRound) { markRead(mapRound.round); $("changes-box")?.classList.remove("unread"); }
 }
 // Help lies over the page, under the bar: the page below is not touched, so the map keeps its place and a typed comment stays.
-let helpOpen = false;
+let helpOpen = false, stopping = false; // stopping: Stop was clicked and the round has not stopped yet
 function help(on) {
   const box = $("help-box"), was = helpOpen;
   helpOpen = on;
@@ -240,11 +240,15 @@ function strip() {
   const acts = h("div", { class: "acts", role: "group", "aria-label": "Move the design" });
   const again = cur === "map" && (s === "stopped" || s === "failed"); // the map page runs the round only after "Send changes"
   const word = cur === "tasks" && state.steps.tasks.rounds.length ? "Send back for fixes" : "Run Round";
-  if (busy) acts.append(h("button", { id: "stop", text: "Stop", title: "Stop the round", onclick: (e) => { e.currentTarget.disabled = true; act("POST", `${D}/steps/${status.step}/stop`); } }));
+  if (!busy) stopping = false;
+  if (busy) acts.append(h("button", { id: "stop", text: "Stop", title: "Stop the round", disabled: stopping ? "" : null, onclick: async (e) => { // a redraw while it still runs must not hand back a Stop that works
+      e.currentTarget.disabled = stopping = true;
+      await call("POST", `${D}/steps/${status.step}/stop`).catch(() => (stopping = false));
+      await refresh(true).catch(() => {}); } }));
   else if (!look) {
     if (i > 1) acts.append(h("button", { id: "back", disabled: blocked ? "" : null, text: "Back", title: "Reopen the step before", onclick: askBack }));
-    if (cur === "zones" || cur === "tasks" || !goodMap || again) acts.append(h("button", { id: "run", text: word, onclick: async () => { await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
-    if (working && goodMap) acts.append(h("button", { id: "accept", class: "go", disabled: blocked ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async () => { await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
+    if (cur === "zones" || cur === "tasks" || !goodMap || again) acts.append(h("button", { id: "run", text: word, onclick: async (e) => { e.currentTarget.disabled = true; await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
+    if (working && goodMap) acts.append(h("button", { id: "accept", class: "go", disabled: blocked ? "" : null, text: { zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur], onclick: async (e) => { e.currentTarget.disabled = true; await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
   }
   // The round's list of changes shows with the map only; a round from before the list has no toggle.
   const points = (look || cur) === "map" ? mapRound?.report?.points || [] : [], n = mapRound?.round;
@@ -265,13 +269,15 @@ function strip() {
       return h("div", {}, h("b", { text: `${k} (${v.status})` }), // the command names the session, so the id is not written twice
         v.reattach_command ? [h("code", { class: "reattach", text: v.reattach_command }), copyBtn(v.reattach_command)] : v.session_id ? h("code", { text: v.session_id }) : h("span", { class: "muted", text: "no session yet" })); })));
   el.dataset.state = s;
+  const at = Object.keys(open).map((k) => [k, $(k)?.scrollTop]); // where he had scrolled each column of the drawer
   el.replaceChildren(row, drawer);
   // What must be seen without opening anything: a band under the row.
   if (s === "failed") el.append(h("div", { id: "failed", class: "band", role: "status" }, h("b", { class: "bad", text: "The round failed" }), h("ul", { id: "faults" }, status.faults.map((f) => h("li", { text: f }))),
-    h("span", { id: "why-off", class: "muted", text: "Nothing can be changed until the round runs again. Only Run Round works." })));
+    h("span", { id: "why-off", class: "muted", text: `Nothing can be changed until the round runs again. ${look ? `Return to ${label(cur)} and press ${word}.` : `Only ${word} works.`}` })));
   if (look) el.append(h("div", { id: "looking", class: "band" }, h("span", { text: `You are looking at ${label(look)}, a step already passed. Nothing can be changed here.` }),
     h("button", { id: "look-back", class: "go", "data-step": cur, text: `Return to ${label(cur)}`, onclick: see })));
   drawLog();
+  for (const [k, top] of at) if (top && $(k)) $(k).scrollTop = top;
   el.hidden = false;
 }
 
@@ -281,10 +287,12 @@ const STEP_WORDS = { zones: "Zones", map: "Map", tasks: "Task breakdown" };
 // A line says its step when its own words do not ("The reviewer started" belongs to the task breakdown).
 const said = (l) => (!STEP_WORDS[l.step] || l.text.startsWith(STEP_WORDS[l.step]) ? l.text : `${STEP_WORDS[l.step]}: ${l.text}`);
 function drawStatus() {
-  const el = $("status"), s = status.state, last = logLines.at(-1);
+  const el = $("status"), s = status.state, mine = logLines.filter((l) => l.step === status.step), last = mine.at(-1);
   if (!el) return;
-  const n = logLines.findLast((l) => l.step === status.step && /round \d+/.test(l.text))?.text.match(/round (\d+)/)[1]; // the round is named by the log, never counted here
-  const text = s === "idle" ? (last ? `${said(last).replace(/^(Zones|Map|Task breakdown) round/, "Round")} ${clock(last.at).slice(0, 5)}` : "No round yet")
+  // The round is named by the log, never counted here. A round that just started has no line yet: the newest one is the round before.
+  const fresh = (l) => /round \d+ (started|run again)$/.test(l.text) && !(Date.parse(l.at) < Date.parse(status.started_at) - 1000);
+  const n = mine.findLast(s === "running" ? fresh : (l) => /round \d+/.test(l.text))?.text.match(/round (\d+)/)[1];
+  const text = s === "idle" ? (last ? `${said(last).replace(/^(Zones|Map|Task breakdown) round/, "Round")} ${clock(last.at).slice(0, 5)}` : state.step === "done" ? "Done" : "No round yet")
     : n ? `Round ${n} ${s}` : { running: "Running", failed: "The round failed", stopped: "Stopped" }[s];
   if (el.dataset.k !== text) { el.dataset.k = text; el.title = s === "stopped" ? `${text}. Run Round to continue.` : text; el.replaceChildren(text, ...(s === "running" ? [" ", h("span", { id: "elapsed" })] : [])); }
   if ($("elapsed")) $("elapsed").textContent = elapsed(status);
