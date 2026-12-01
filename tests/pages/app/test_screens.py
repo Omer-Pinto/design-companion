@@ -831,8 +831,8 @@ def test_the_agent_working_opens_grows_stays_open_and_keeps_the_last_round(page,
     shot(page, "glimpse-running")
     page.wait_for_selector("#running", state="detached", timeout=8000)  # the round arrived: the bar was drawn again
     assert page.locator("#glimpse").is_visible() and page.locator("#strip .row #glimpse-btn").is_visible()
-    assert page.evaluate(LINES) == api(server_url, "/designs/zones-sample/stream")["count"] > 50  # the whole last round stays to read
-    assert page.locator("#glimpse div").nth(1).inner_text() == "> Read: notes/service.py"
+    assert page.evaluate(LINES) == len(api(server_url, "/designs/zones-sample/stream")["lines"]) > 50  # the whole last round stays to read
+    assert page.locator("#glimpse div").nth(4).inner_text() == ">   file_path: /tmp/notes/service.py"
     shot(page, "glimpse-after")
     page.click("#glimpse-btn")
     assert page.locator("#glimpse").is_hidden() and page.inner_text("#glimpse-btn") == "Show the agent working"
@@ -1017,3 +1017,42 @@ def test_the_agent_working_and_what_changed_open_together_leave_the_map_reachabl
     if GLIMPSE_SHOTS.is_dir():
         page.screenshot(path=str(GLIMPSE_SHOTS / "both.png"))
     page.frame(url=re.compile("/map/")).click("[placeholder*=Search]", trial=True)  # the map's own controls still take a click
+
+
+def test_the_agent_working_shows_a_huge_round_whole_and_stays_quick(page, server_url):
+    """A 5,000-line result and one line of 100,000 characters: nothing cut, the newest line in view, the page still answers at once."""
+    long, many = "y" * 100_000, [f"  | {i}\tline" for i in range(5000)]
+    answers = [{"start": "Zones round 9", "lines": ["Zones round 9", "> Read", *many, "  | " + long, "the last line"], "offset": 1, "skipped": False}]
+
+    def stream(route):
+        route.fulfill(json=answers.pop(0) if answers else {"start": "Zones round 9", "lines": [], "offset": 1, "skipped": False})
+    page.route("**/designs/zones-sample/stream*", stream)
+    open_design(page, server_url, "zones-sample")
+    page.click("#glimpse-btn")
+    page.wait_for_function(f"{LINES} === 5004")
+    box = page.locator("#glimpse")
+    assert box.evaluate("b => b.children[5002].textContent.length") == 100_004 and box.evaluate("b => b.scrollWidth <= b.clientWidth")  # whole, and wrapped
+    assert box.evaluate("b => b.children[2501].textContent") == "  | 2499\tline" and box.evaluate("b => b.dataset.cut") is None
+    assert box.evaluate("b => b.scrollHeight - b.scrollTop - b.clientHeight < 2") and page.locator("#glimpse div:last-child").inner_text() == "the last line"
+    took = page.evaluate("new Promise(done => { const t = performance.now(); document.querySelector('#glimpse').scrollTop = 0; requestAnimationFrame(() => requestAnimationFrame(() => done(performance.now() - t))); })")
+    assert took < 500, took  # a scroll to the top is drawn at once
+    page.click("#add-zone")  # and the screen under it still takes a click
+    page.wait_for_selector("#new-title")
+
+
+def test_the_agent_working_says_so_when_earlier_lines_are_not_on_the_page(page, server_url):
+    said = "Earlier lines are not shown here; the whole round is in /tmp/.design-companion/zones-sample/stream.log"
+    answers = [{"start": "Zones round 9", "lines": [str(i) for i in range(20_050)], "offset": 1, "skipped": False}]
+
+    def stream(route):
+        route.fulfill(json=answers.pop(0) if answers else {"start": "Zones round 9", "lines": [], "offset": 1, "skipped": False})
+    page.route("**/designs/zones-sample/stream*", stream)
+    open_design(page, server_url, "zones-sample")
+    page.click("#glimpse-btn")
+    page.wait_for_function(f"{LINES} === 20000")
+    box = page.locator("#glimpse")
+    assert box.evaluate("b => b.dataset.cut") == said and box.evaluate("b => getComputedStyle(b, '::before').content").strip('"') == said
+    assert page.inner_text("#glimpse div:first-child") == "50" and page.inner_text("#glimpse div:last-child") == "20049"
+    answers.append({"start": "Zones round 9", "lines": ["new"], "offset": 2, "skipped": True})  # the server skipped: said the same way
+    page.wait_for_function("document.querySelector('#glimpse div:last-child').textContent === 'new'")
+    assert box.evaluate("b => b.dataset.cut") == said and page.inner_text("#glimpse div:first-child") == "51"

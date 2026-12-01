@@ -301,7 +301,7 @@ function running() {
 // ---------- the agent working ----------
 // The session of the running round (or of the last one) as the server saw it, like a terminal to read.
 // The panel is under the bar, outside it, so a redraw of the bar leaves its lines and its scroll alone.
-const KEEP = 2000; // lines kept on the page: a long round must not freeze it
+const KEEP = 20000; // lines kept on the page: a long round must not freeze it
 let glOpen = false, gl = { start: null, n: 0 };
 try { glOpen = localStorage["dc-glimpse"] === "1"; } catch {}
 function glimpseBtn() {
@@ -312,7 +312,7 @@ function glimpseBtn() {
     glimpse().catch(() => {});
   } });
 }
-const glKind = (l) => { const m = /^(?:\w+: )?(?: {4})?(?:(>)|  ([|!])) /.exec(l); return m ? { ">": "tool", "|": "out", "!": "bad" }[m[1] || m[2]] : null; }; // the marks of runner.stream_lines
+const glKind = (l) => { const m = /^(?:\w+: )?(?: {4})?(?:(>|::|<<)|  ([|!~]))(?: |$)/.exec(l); return m ? { ">": "tool", "!": "bad" }[m[1] || m[2]] || "out" : null; }; // the marks of runner.stream_lines
 async function glimpse() {
   const box = $("glimpse"), at = gl.n, was = box.hidden;
   box.hidden = !glOpen || state?.step === "mode"; // no round can have run on the mode step, and no button there would close it
@@ -321,12 +321,15 @@ async function glimpse() {
   if (at !== gl.n || box.hidden) return; // another look answered first
   if (r.start !== gl.start) { // another round's lines: start over, from its first line
     box.replaceChildren();
+    delete box.dataset.cut;
     gl = { start: r.start, n: 0 };
     if (at) return glimpse();
   }
   const follow = was || box.scrollHeight - box.scrollTop - box.clientHeight < 30; // he scrolled up to read: stay there; just shown: the newest line
-  box.append(...r.lines.map((l) => h("div", { class: glKind(l), text: l || "\u00a0" })));
-  gl.n = r.count;
+  box.append(...r.lines.slice(-KEEP).map((l) => h("div", { class: glKind(l), text: l || "\u00a0" })));
+  gl.n = r.offset;
+  // Lines are never cut; only the oldest leave the page, and it says so and where they all are.
+  if (r.skipped || r.lines.length > KEEP || box.childElementCount > KEEP) box.dataset.cut = `Earlier lines are not shown here; the whole round is in ${project}/.design-companion/${design}/stream.log`;
   while (box.childElementCount > KEEP) box.firstChild.remove();
   if (follow) box.scrollTop = box.scrollHeight;
 }

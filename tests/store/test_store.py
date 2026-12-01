@@ -139,18 +139,43 @@ def test_half_made_design_can_be_created_again(tmp_path):
 
 def test_the_stream_grows_starts_over_and_never_raises(tmp_path):
     d = Design.create(tmp_path, "d", "D", "idea")
-    assert d.read_stream() == {"start": None, "lines": [], "count": 0}
-    d.stream(["Zones round 1, started t1"], new=True)
-    d.stream(["one", "two\nhalves"])
-    assert d.read_stream() == {"start": "Zones round 1, started t1", "lines": ["Zones round 1, started t1", "one", "two halves"], "count": 3}
-    assert d.read_stream(2)["lines"] == ["two halves"] and d.read_stream(3)["lines"] == [] and d.read_stream(99)["count"] == 3
+    assert d.read_stream() == {"start": None, "lines": [], "offset": 0, "skipped": False}
+    head = "Zones round 1, started t1"
+    d.stream([head], new=True)
+    d.stream(["one", "two\nhalves", "é"])
+    all_of_it = d.read_stream()
+    assert all_of_it == {"start": head, "lines": [head, "one", "two halves", "é"], "offset": (d.dir / "stream.log").stat().st_size, "skipped": False}
+    at = len(head) + 1 + len("one\n")
+    assert d.read_stream(at)["lines"] == ["two halves", "é"] and d.read_stream(all_of_it["offset"])["lines"] == []
+    assert d.read_stream(10**9) == {**all_of_it, "lines": []}  # past the end: the end
     with open(d.dir / "stream.log", "a") as f:
         f.write("half a li")  # the writer is in the middle of a line
-    assert d.read_stream(3) == {"start": "Zones round 1, started t1", "lines": [], "count": 3}
+    assert d.read_stream(all_of_it["offset"]) == {**all_of_it, "lines": []}
     d.stream(["Zones round 2, started t2"], new=True)
-    assert d.read_stream() == {"start": "Zones round 2, started t2", "lines": ["Zones round 2, started t2"], "count": 1}
-    d.stream([str(i) for i in range(50)])
-    assert d.read_stream(0, cap=10) == {"start": "Zones round 2, started t2", "lines": [str(i) for i in range(40, 50)], "count": 51}
+    assert d.read_stream(all_of_it["offset"])["start"] == "Zones round 2, started t2"  # the page sees another round and reads from 0
     (d.dir / "stream.log").unlink()
-    (d.dir / "stream.log").mkdir()  # it cannot be written
+    (d.dir / "stream.log").mkdir()  # it cannot be written, nor read
     d.stream(["lost"])
+    assert d.read_stream()["lines"] == []
+
+
+def test_the_stream_is_kept_whole_and_a_look_reads_only_what_is_new(tmp_path):
+    d = Design.create(tmp_path, "d", "D", "idea")
+    long, many = "x" * 100_000, [f"  | {i}\tline" for i in range(5000)]
+    d.stream(["head", *many, long], new=True)
+    assert d.read_stream()["lines"] == ["head", *many, long] and (d.dir / "stream.log").read_text() == "\n".join(["head", *many, long, ""])
+    # a look carries `most` bytes at the most: the oldest are skipped, said so, and never half a line
+    r = d.read_stream(0, most=1000 + len(long) + 1)
+    assert r["skipped"] and r["lines"][-1] == long and r["lines"][:-1] == many[-len(r["lines"]) + 1:] and 50 < len(r["lines"]) < 100
+    assert r["offset"] == (d.dir / "stream.log").stat().st_size and r["start"] == "head"
+    assert d.read_stream(r["offset"] - len(long) - 1, most=1000 + len(long) + 1) == {**r, "lines": [long], "skipped": False}
+    old = d.read_stream(len("head\n") + 7, most=1000 + len(long) + 1)  # from an old place inside a line: the same skip, from a whole line
+    assert old == r
+    tail = d.read_stream(0, most=500)  # one line longer than a look carries: its end is shown, the next look goes on after it
+    assert tail["skipped"] and tail["lines"] == ["x" * 499] and tail["offset"] == r["offset"]
+
+
+def test_half_a_character_in_the_stream_does_not_lose_the_events_lines(tmp_path):
+    d = Design.create(tmp_path, "d", "D", "idea")
+    d.stream(["head", "> Read", "  | half \ud83d here", "  | the next line"], new=True)  # a lone surrogate, as json.loads gives it
+    assert d.read_stream()["lines"] == ["head", "> Read", "  | half ? here", "  | the next line"]
