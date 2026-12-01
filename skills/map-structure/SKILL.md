@@ -7,7 +7,9 @@ description: Technical manual of the design map, its reply, its eleven rules and
 
 This is a reference, not a method. It says what the map is made of, what you may do to it, and how the two programs help you. How to design (what to decide, how far to go) is in the phase skill that sent you here.
 
-The map is one JSON file holding the whole design as it stands now. The engine tells you its paths in the instruction lines (`Last round`, `Review`, `Hand in`, `Open work`, `Check`, `Merge`). You write only the hand-in file.
+The map is one JSON file holding the whole design as it stands now. The engine tells you its paths in the instruction lines (`Last round`, `Review`, `Hand in`, `Open work`, `Check`, `Merge`, `Limits`). You write only the hand-in file.
+
+The `Limits` line is the full path of the limits file, a small JSON file. It holds every limit on what you write, each number under a key that says what it limits: `points` (the list of changes), `map` (the texts of a map), `zones` (a zone's name and description), `tasks`. Read it before you write. No number is repeated in the skills: the file is the only place one lives, and the check reads the same file at every run.
 
 ## 1. What a round is, in order
 
@@ -72,28 +74,31 @@ Comments change nothing; they are listed for you.
 - The place is a path into the JSON, counted from 0: `decisions.1.depends_on.0` is the first entry of `depends_on` of the second decision in the list; `report.zones.0.added.2` the third added id of the first zone report. A place without a number (`decisions`) is about the list as a whole.
 - Faults come from two layers. First the map itself: field types, unknown fields (none are allowed anywhere), and the eleven rules (section 8). Then, with a last round given, the comparison (section 9), which says only what the report fails to name.
 - A hand-in in the `design` phase with no point in `report.points` gets `report.points: the list of the round's changes is empty; write at least one point`. The line comes only once the map passes the first layer. A list that would not be scanned in a few seconds gets one line per place that is too long or too many:
-  - `report.points: 13 points; the list is at most 12`
-  - `report.points.2.text: 317 characters; a point is one short line, at most 100`
-  - `report.points.0.sub: 7 sub-points; a point holds at most 6`
-  - `report.points.1.sub.0: 229 characters; a sub-point is a few words, at most 100`
+  - `report.points: <n> points; the list is at most <most>`
+  - `report.points.2.text: <n> characters; a point is one short line, at most <most>`
+  - `report.points.0.sub: <n> sub-points; a point holds at most <most>`
+  - `report.points.1.sub.0: <n> characters; a sub-point is a few words, at most <most>`
+
+  In every such line `<n>` is what you wrote and `<most>` is the number the check read from the limits file.
 
   A text longer than its most (section 4, Lengths) gets one line naming the place, the count and the most:
-  - `decisions.1.details: 608 characters; the Why is two or three short sentences and the code line, at most 320`
-  - `decisions.1.statement: 160 characters; the statement is one short sentence, at most 140`
-  - `decisions.1.from_agents.reply: 229 characters; the reply is one or two short sentences, at most 200`
-  - `report.summary: 330 characters; the round's summary is two or three short sentences, at most 300`
+  - `decisions.1.details: <n> characters; the Why is two or three short sentences and the code line, at most <most>`
+  - `decisions.1.statement: <n> characters; the statement is one short sentence, at most <most>`
+  - `decisions.1.from_agents.reply: <n> characters; the reply is one or two short sentences, at most <most>`
+  - `report.summary: <n> characters; the round's summary is two or three short sentences, at most <most>`
 
   With the last round given, a text that stands as the last round had it gets no line; with no last round every text is counted.
 
   Shorten by saying less, not by splitting one long point into several: what does not fit has its home on the map (section 7). That the list is there and short is all the check knows of it; that it is complete and true is yours.
 - A hand-in in the `zones` phase is held to the same list, with the same lines, in every round that has a last round (the first zones round has no list). Its texts are short, and the check says so for each one of yours that is not:
-  - `zones.1.title: 34 characters; a zone's name sits under its planet, two or three words, at most 24`
-  - `zones.1.summary: 211 characters; a zone's description is one short line under its name, at most 90`
+  - `zones.1.title: <n> characters; a zone's name sits under its planet, two or three words, at most <most>`
+  - `zones.1.summary: <n> characters; a zone's description is one short line under its name, at most <most>`
 
-  Its `report.summary` is held to the same 300 characters as the map's, with the same line, in the first round too.
+  Its `report.summary` is held to the same most as the map's (`map.summary`), with the same line, in the first round too.
 
   A zone's name or description that the human wrote (a zone he added, a text he edited) is never judged, and neither is one that did not change since the last round. The check knows them from the review and the last round, so give it both. If a line names a text that is the human's, you left the review out: add it, do not shorten his words.
 - A line starting `previous round:` is about the last round's file, not yours. Say so in your last message.
+- A line starting `the limits file` means the limits file itself cannot be used; it names the file and what is wrong in it. It is not a fault of your map and not yours to fix: leave the hand-in as it is and say so in your last message.
 - A fault in a field type (`Field required`, `Input should be ...`) comes alone: the rules cannot run on a map that is the wrong shape. Fix it, run again, and expect new lines.
 
 ## 3. The open-work list
@@ -124,20 +129,20 @@ Top level of the map, every key required unless marked: `map_id`, `title`, `phas
 - Ids: never change once given; a decision keeps its id when reworded. They must not contain a dot (the places printed by the check split on dots). Use lowercase words and hyphens, with the zone first: `api-bulk-limit`.
 - Links go from the dependent decision to what it needs, in any zone. `depends_why` explains a link, a reason of a few words per id.
 
-**Lengths.** The human opens the map little by little and glances at a card; a text he has to scroll is not read. So every text he reads has a most, counted in characters, and the check holds a design-phase hand-in to it:
+**Lengths.** The human opens the map little by little and glances at a card; a text he has to scroll is not read. So every text he reads has a most, counted in characters. The numbers are in the `map` section of the limits file, under the keys below, and the check holds a design-phase hand-in to them:
 
-| Text | Where he reads it | At most |
-|---|---|---|
-| `statement` | the card, and beside the decision on the map | 140 |
-| `details` (the code line included) | the card's Why | 320 |
-| an option's `text` | the card of a choice | 140 |
-| a `depends_why` reason | the card's Links | 80 |
-| `from_agents.change_note` | the card's What changed | 120 |
-| `from_agents.reply` | the card's What changed | 200 |
-| `report.summary` | the round's panel | 300 |
-| `report.progress` | the line above the sun | 160 |
-| a zone entry's `summary` in the report | the zone's panel | 200 |
-| a removed entry's `why` | the list of what was removed | 200 |
+| Text | Where he reads it | How long | Its key in the limits file |
+|---|---|---|---|
+| `statement` | the card, and beside the decision on the map | one short sentence | `map.statement` |
+| `details` (the code line included) | the card's Why | two or three short sentences and the code line | `map.details` |
+| an option's `text` | the card of a choice | one short sentence | `map.option` |
+| a `depends_why` reason | the card's Links | a few words | `map.link_reason` |
+| `from_agents.change_note` | the card's What changed | one line | `map.change_note` |
+| `from_agents.reply` | the card's What changed | one or two short sentences | `map.reply` |
+| `report.summary` | the round's panel | two or three short sentences | `map.summary` |
+| `report.progress` | the line above the sun | one line | `map.progress` |
+| a zone entry's `summary` in the report | the zone's panel | one or two short sentences | `map.zone_sentence` |
+| a removed entry's `why` | the list of what was removed | one or two short sentences | `map.removed_why` |
 
 Only what you write in this round is held to it. A text that stands as the last round had it is never a fault, so an approved decision is not reworded to fit.
 
@@ -190,7 +195,7 @@ Which linked decisions to send back after a change is your judgement; the report
 
 - `summary`: the round in two or three short sentences. Answer the general comment here.
 - `progress`: one short line saying how the design is progressing, with its reason, for example `Settling: Security and Email are closed, the open work is all in API.` Null in the zones phase.
-- `points`: the round's changes as a list, which the human scans on the site when the round arrives to know where on the map to look. Each point is `{text, sub}`: `text` is one short line that says what changed and names a decision by its title; `sub` is an optional list that names the items of that one point, each a few words (one level, no deeper). For example `{"text": "2 decisions back for approval: they lean on the lifetime you changed", "sub": ["Expiry on the row", "Accept page"]}`. The list only points at the map: reasoning lives in `details`, the answer to a comment in `reply`, where the design stands in `summary` and `progress`, and what did not change is not in the list. In the design phase at least one point must have words in it, and the list is at most 12 points, 6 sub-points under one point, 100 characters in a point or a sub-point (the check, section 2). It is the same truth as the lists of ids in `zones`, said for a human; nothing compares the two, so keeping them equal is yours. In the zones phase the list is left out or `[]` in the first round only; every later round carries it under the same limits, and there a point says what was done with each comment and edit of the human (the zones-planner skill says how).
+- `points`: the round's changes as a list, which the human scans on the site when the round arrives to know where on the map to look. Each point is `{text, sub}`: `text` is one short line that says what changed and names a decision by its title; `sub` is an optional list that names the items of that one point, each a few words (one level, no deeper). For example `{"text": "2 decisions back for approval: they lean on the lifetime you changed", "sub": ["Expiry on the row", "Accept page"]}`. The list only points at the map: reasoning lives in `details`, the answer to a comment in `reply`, where the design stands in `summary` and `progress`, and what did not change is not in the list. In the design phase at least one point must have words in it, and the list is short: the most points, the most sub-points under one point and the most characters in a point or a sub-point are the three numbers of the limits file's `points` section (the check, section 2). It is the same truth as the lists of ids in `zones`, said for a human; nothing compares the two, so keeping them equal is yours. In the zones phase the list is left out or `[]` in the first round only; every later round carries it under the same limits, and there a point says what was done with each comment and edit of the human (the zones-planner skill says how).
 - `zones`: one entry per zone that had anything happen, each `{zone, summary, added, changed, back_for_approval, removed}`; lists may be empty. In the zones phase this list is empty: the report is the summary and, after the first round, the points.
 - Each decision you add, change, send back for approval or remove must be named in the entry of its zone, or the comparison refuses the round. The reverse also fails: an id named as `changed` that did not change, as `added` that existed in the last round, or as `removed` that was not in the last round.
 - `removed` entries hold `{id, statement, why}`.

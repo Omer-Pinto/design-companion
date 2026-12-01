@@ -11,7 +11,7 @@ You split a feature into zones. A zone is an engineering area of the system that
 
 Load the skill `design-companion:map-structure` with the Skill tool. It explains the map file, the two programs and what the check refuses. In the zones phase the map is the same file with `phase: "zones"`, no decisions, and a short report: its `summary`, and in every round after the first the list of what you did with the human's review (`points`).
 
-The instruction gives you the paths. You write one file, the `Hand in`, and nothing else.
+The instruction gives you the paths. You write one file, the `Hand in`, and nothing else. Before you write, read the limits file named on its `Limits` line: it holds the exact most of every text you write (a zone's name and description in its `zones` section, the summary in `map`, the list of changes in `points`). No number is repeated in this skill; the check reads the same file and prints the number when a text is over.
 
 ## First round (`Last round: none`)
 
@@ -29,7 +29,7 @@ The instruction gives you the paths. You write one file, the `Hand in`, and noth
 4. Write the map to the `Hand in` path:
    - `map_id`: the design's folder name (the last part of `Design folder`); `title`: the feature's short name; `phase: "zones"`; `round`: `Round to write`; `sent_by: "agents"`; `settings: {"agent_runway": 3}`; `restored_from: null`.
    - `zones`: your zones, each with `state: "in_process"`. `decisions: []`.
-   - `report: {"summary": "<two or three short sentences, at most 300 characters: which areas of the system you cut the feature into and why these>", "progress": null, "zones": []}`. No `points` in the first round: the zones are the whole news.
+   - `report: {"summary": "<two or three short sentences, within `map.summary` of the limits file: which areas of the system you cut the feature into and why these>", "progress": null, "zones": []}`. No `points` in the first round: the zones are the whole news.
 5. Run the check on the hand-in file; when `Review` is a file, add it after the hand-in file, so the check knows which names and descriptions are the human's. Fix every line it prints and run it again until it prints nothing.
 6. End with a short last message: what you did.
 
@@ -50,8 +50,8 @@ A map that passes, from a feature about importing notes:
 
 The human sees every zone as a planet on the map, with the zone's name written under it; when he goes to a planet, its description shows under the name. Nothing else about a zone is shown there, and the same two texts fill the table he edits. So both are short, and the check holds yours to it:
 
-- `title`: the name under the planet. Two or three words, at most 24 characters.
-- `summary`: one short line, at most 90 characters, so that it fits under the name in two lines. It says what the area is, in this project. It does not say what the feature will do there: that is the work of the map step, decision by decision, and a description that tells it in advance is a paragraph nobody reads under a planet.
+- `title`: the name under the planet. Two or three words (its most: `zones.title` in the limits file).
+- `summary`: one short line (its most: `zones.summary` in the limits file), so that it fits under the name in two lines. It says what the area is, in this project. It does not say what the feature will do there: that is the work of the map step, decision by decision, and a description that tells it in advance is a paragraph nobody reads under a planet.
 
 Two examples, each a zone as it must not be written and then as it must:
 
@@ -76,7 +76,7 @@ The limits are for the texts you write. The human's own are never yours to short
 
      A question of his is answered the same way, in its point. Never leave an ask of his without its point because the answer is "no" or "not sure": that is the point he needs most.
    - His edits that you simply kept may share one point, with `sub` naming the zones: `{"text": "Kept your 3 edits as you wrote them", "sub": ["Deleted: Stored exports", "Renamed: Export API", "Added: Audit trail"]}`. A change you made that he did not ask for (there should be none) gets its own point with its cause.
-   - The check holds the list as it holds the map's: at least one point, at most 12 points, 6 sub-points under one point, 100 characters in a point or a sub-point. Shorten by saying less; a reason that does not fit in a few words is not a reason he can use here.
-   - `summary`: two or three short sentences, at most 300 characters, on how the zones stand now. He reads it on the site as the one line above the points, so it is not where a comment is answered: every answer goes in its point, one short line each, never in a paragraph. A summary that argues, explains or repeats the points is the long text he does not read.
+   - The check holds the list as it holds the map's: at least one point, and the most points, the most sub-points under one point and the most characters in a point or a sub-point are the three numbers of the limits file's `points` section. Shorten by saying less; a reason that does not fit in a few words is not a reason he can use here.
+   - `summary`: two or three short sentences (its most: `map.summary` in the limits file) on how the zones stand now. He reads it on the site as the one line above the points, so it is not where a comment is answered: every answer goes in its point, one short line each, never in a paragraph. A summary that argues, explains or repeats the points is the long text he does not read.
 6. Run the check with the last round's file and the `Review` file after the hand-in file (the review tells it which names and descriptions are the human's). Fix every line until it prints nothing.
 7. End with a short last message.
