@@ -200,7 +200,7 @@ class Design:
     # the session of the running round, for the page's "agent working" panel (F12); the run thread is the only writer
     def stream(self, lines: list[str], new: bool = False) -> None:
         """Append shown lines (`new`: a round starts, the file starts over). Never raises: a full disk must not fail the round."""
-        with contextlib.suppress(OSError, ValueError), open(self.dir / "stream.log", "w" if new else "a") as f:
+        with contextlib.suppress(OSError, ValueError), open(self.dir / "stream.log", "w" if new else "a", encoding="utf-8", errors="replace") as f:  # half a character in a result must not lose the event
             f.write("".join(l.replace("\n", " ") + "\n" for l in lines))
 
     def read_stream(self, after: int = 0, most: int = 2_000_000) -> dict:

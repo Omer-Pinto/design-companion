@@ -126,7 +126,7 @@ def stream_lines(event: dict) -> list[str]:
             out += [f"> {b['name']}", *_fields(b.get("input") or {}, ">")]
         elif b.get("type") == "tool_result":
             c = b.get("content") or ""
-            text = c if isinstance(c, str) else "\n".join(x["text"] if x.get("type") == "text" else json.dumps(x, ensure_ascii=False) for x in c)
+            text = c if isinstance(c, str) else "\n".join(x if isinstance(x, str) else x["text"] if isinstance(x, dict) and x.get("type") == "text" else json.dumps(x, ensure_ascii=False) for x in c)
             out += _marked("  ! " if b.get("is_error") else "  | ", text) if text else []
         else:  # a kind of block not seen yet: shown as it came
             out += _marked(":: ", json.dumps(b, ensure_ascii=False))

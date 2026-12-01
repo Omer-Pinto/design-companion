@@ -169,5 +169,13 @@ def test_the_stream_is_kept_whole_and_a_look_reads_only_what_is_new(tmp_path):
     assert r["skipped"] and r["lines"][-1] == long and r["lines"][:-1] == many[-len(r["lines"]) + 1:] and 50 < len(r["lines"]) < 100
     assert r["offset"] == (d.dir / "stream.log").stat().st_size and r["start"] == "head"
     assert d.read_stream(r["offset"] - len(long) - 1, most=1000 + len(long) + 1) == {**r, "lines": [long], "skipped": False}
+    old = d.read_stream(len("head\n") + 7, most=1000 + len(long) + 1)  # from an old place inside a line: the same skip, from a whole line
+    assert old == r
     tail = d.read_stream(0, most=500)  # one line longer than a look carries: its end is shown, the next look goes on after it
     assert tail["skipped"] and tail["lines"] == ["x" * 499] and tail["offset"] == r["offset"]
+
+
+def test_half_a_character_in_the_stream_does_not_lose_the_events_lines(tmp_path):
+    d = Design.create(tmp_path, "d", "D", "idea")
+    d.stream(["head", "> Read", "  | half \ud83d here", "  | the next line"], new=True)  # a lone surrogate, as json.loads gives it
+    assert d.read_stream()["lines"] == ["head", "> Read", "  | half ? here", "  | the next line"]

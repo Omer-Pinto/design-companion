@@ -103,6 +103,8 @@ STREAM = [
      ["> Agent", ">   description: Echo sub test", ">   prompt: Run: echo sub", ">     ", ">     Reply with the output.", ">   subagent_type: general-purpose"]),
     ({"type": "user", "message": {"content": [{"tool_use_id": AGENT, "type": "tool_result", "content": [{"type": "text", "text": "Async agent launched.\nagentId: a1"}, {"type": "image", "source": {"data": "QUJD"}}]}]}},
      ["  | Async agent launched.", "  | agentId: a1", '  | {"type": "image", "source": {"data": "QUJD"}}']),
+    ({"type": "user", "message": {"content": [{"tool_use_id": "t2", "type": "tool_result", "content": ["a plain string", 5, {"type": "text", "text": "then text"}]}]}},
+     ["  | a plain string", "  | 5", "  | then text"]),
     ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t8", "name": "Bash", "input": {"command": "echo sub"}}]}, "parent_tool_use_id": AGENT},
      ["    > Bash", "    >   command: echo sub"]),
     ({"type": "user", "message": {"content": [{"tool_use_id": "t8", "type": "tool_result", "content": "sub", "is_error": False}]}, "parent_tool_use_id": AGENT},
