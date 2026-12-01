@@ -19,6 +19,7 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -83,6 +84,12 @@ class Design:
                           "faults": [], "pid": None, "started_at": None} for s in STEPS},
         })  # state.json goes last: it is what makes the folder a design
         return cls(project, design_id)
+
+    def delete(self) -> None:
+        """Remove the design's folder and nothing else: it must be a real folder right inside the project's designs folder, never a link."""
+        if self.dir.resolve() != self.dir.parent.resolve() / self.dir.name:
+            raise StoreError(f"no design {self.dir.name!r} in {self.dir.parents[1]}")
+        shutil.rmtree(self.dir)
 
     @property
     def idea(self) -> str:

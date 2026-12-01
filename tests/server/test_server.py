@@ -63,6 +63,46 @@ def test_create_list_and_a_second_client(client, project):
     assert client.get("/api/designs/..%2Fx/state", params=q(project)).status_code == 404
 
 
+def kept(project):
+    return sorted(str(p.relative_to(project)) for p in project.rglob("*"))
+
+
+def test_delete_removes_that_design_and_nothing_else(client, project):
+    design, other = make(client, project), make(client, project, "Other")
+    (project / ".design-companion" / "loose.txt").write_text("not a design")
+    before = [p for p in kept(project) if not p.startswith(f".design-companion/{design}")]
+    r = client.delete(f"/api/designs/{design}", params=q(project))
+    assert r.status_code == 200 and [d["id"] for d in r.json()["designs"]] == [other]
+    assert kept(project) == before and not (project / ".design-companion" / design).exists()
+    assert client.delete(f"/api/designs/{design}", params=q(project)).status_code == 404  # it is gone
+    assert make(client, project) == design  # the same name, at once
+    assert client.get(f"/api/designs/{design}/state", params=q(project)).json()["step"] == "mode"
+
+
+def test_delete_is_refused_while_a_round_runs(client, project):
+    design = on_zones(client, project)
+    Design(project, design).update_step("zones", status="running")
+    r = client.delete(f"/api/designs/{design}", params=q(project))
+    assert r.status_code == 409 and r.json()["error"] == "a round is running: stop it first"
+    assert (project / ".design-companion" / design / "state.json").is_file()
+
+
+def test_delete_never_leaves_the_projects_designs_folder(client, project, tmp_path):
+    design = make(client, project)
+    home = project / ".design-companion"
+    outside = tmp_path / "outside"
+    shutil.copytree(home / design, outside)  # looks like a design, but lives elsewhere
+    (home / "out").symlink_to(outside, target_is_directory=True)
+    (home / "twin").symlink_to(home / design, target_is_directory=True)
+    (home / "empty").mkdir()  # a folder that is not a design
+    before = kept(tmp_path)
+    for name in ("out", "twin", "empty", "nope", "%2e%2e", "%2e", "..%2F..%2Fnotes", f"..%2F.design-companion%2F{design}",
+                 quote(str(outside), safe=""), quote(str(home / design), safe="")):
+        r = client.delete(f"/api/designs/{name}", params=q(project))
+        assert r.status_code == 404 and r.json()["error"], name
+    assert kept(tmp_path) == before and (outside / "state.json").is_file()
+
+
 def test_marks_saved_and_read_by_another_client(client, project):
     design = on_zones(client, project)
     assert client.get(f"/api/designs/{design}/state", params=q(project)).json()["steps"]["zones"]["status"] == "open"

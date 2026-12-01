@@ -91,10 +91,11 @@ async function first() {
     const err = h("p", { id: "start-err", class: "bad", role: "alert" });
     out.append(
       h("section", { class: "panel" }, h("h2", { text: "Designs in this project" }),
-        list.designs.length ? list.designs.map((d) => h("a", { class: "design", href: `?project=${enc(path)}&design=${enc(d.id)}` },
+        list.designs.length ? list.designs.map((d) => h("div", { class: "design-row" }, h("a", { class: "design", href: `?project=${enc(path)}&design=${enc(d.id)}` },
           h("b", { text: d.title }),
           h("span", { class: "dots", "aria-hidden": "true" }, ORDER.slice(0, -1).map((_, i) => h("i", { class: i < at(d) || d.step === "done" ? "past" : i === at(d) ? "now" : null }))),
-          h("span", { class: "says" }, d.running ? h("span", { class: "live", text: "A round is running" }) : null, d.step === "done" ? "Done" : `Step ${at(d) + 1} of ${ORDER.length - 1}: ${STEP_SAYS[d.step]}`)))
+          h("span", { class: "says" }, d.running ? h("span", { class: "live", text: "A round is running" }) : null, d.step === "done" ? "Done" : `Step ${at(d) + 1} of ${ORDER.length - 1}: ${STEP_SAYS[d.step]}`)),
+          trash(d, path, () => open(path)))) // beside the link, not inside it: the trash must not open the design
           : h("p", { id: "no-designs", class: "muted", text: "No design here yet. Start the first one." })),
       h("section", { class: "panel stack" }, h("h2", { text: "Start a new design" }), field("Name", name), field("The feature, in a few lines", feature), err,
         h("button", { id: "start", class: "go", text: "Start", onclick: async () => {
@@ -109,6 +110,27 @@ async function first() {
   $("main").append(page);
   offer();
   if (project) open(project);
+}
+
+// The trash of a design row. It asks first, in a dialog like the picker's: Escape or a click beside it keeps.
+const TRASH = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10 11v5M14 11v5"/></svg>';
+function trash(d, path, done) {
+  const ask = () => {
+    const dlg = document.body.appendChild(h("dialog", { id: "ask", "aria-labelledby": "ask-title", onclose: () => dlg.remove(), onclick: (e) => e.target === dlg && dlg.close() },
+      h("div", {}, h("h2", { id: "ask-title", text: `Delete ${d.title}?` }),
+        h("p", { text: "Its zones, map, task breakdown and log are removed from this project's folder. This cannot be undone." }),
+        h("footer", {}, h("button", { id: "ask-no", autofocus: "", text: "Keep", onclick: () => dlg.close() }),
+          h("button", { id: "ask-yes", text: "Delete", onclick: async () => {
+            dlg.close();
+            const said = await fetch(`/api/designs/${enc(d.id)}?project=${enc(path)}`, { method: "DELETE" }).then(async (r) => r.ok || (await r.json()).error).catch(() => "the server did not answer");
+            if (said !== true) toast(`${d.title} was not deleted: ${said}.`);
+            done(); // the list is drawn again either way: it says what is there now
+          } })))));
+    dlg.showModal();
+  };
+  const b = h("button", { class: "trash", "aria-label": `Delete ${d.title}`, title: d.running ? "A round is running on this design: stop it first" : `Delete ${d.title}`, disabled: d.running ? "" : null, onclick: ask });
+  b.innerHTML = TRASH;
+  return b;
 }
 
 // The folder picker: a browser of the server's disk, folders only. Typing the path by hand still works.

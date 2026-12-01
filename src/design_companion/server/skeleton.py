@@ -266,6 +266,13 @@ def create_app() -> FastAPI:
             "status": {"zones": "not_started", "map": "not_started", "tasks": "not_started"}}
         return state(designs[design_id])
 
+    @app.delete("/api/designs/{design}")
+    def delete_design(design: str, project: str) -> DesignList:
+        if get(design)["state"] == "running":
+            raise HTTPException(409, "a round is running: stop it first")
+        del designs[design]
+        return list_designs(project)
+
     @app.get("/api/designs/{design}/state")
     def get_state(design: str, project: str) -> DesignState:
         return state(get(design))
