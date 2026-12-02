@@ -271,7 +271,96 @@
   .card.sm .meta { margin-right: 0; }
   .card.sm .st { font-size: 15px; margin-bottom: 8px; }
 
+  /* ---------- part 7: the site's top bar, drawn small (copied from the site's own bar). Sizes are in em, so the whole bar can shrink to fit its tile. ---------- */
+  .tb, .tb-a, .tb-views { font-size: 12.5px; line-height: 1.3; }
+  .tb .tb-a, .tb .tb-views { font-size: 1em; }
+  .tb { display: inline-block; max-width: 100%; background: rgba(9, 12, 28, .92); border: 1px solid var(--line); border-radius: 12px; text-align: left; overflow: hidden; }
+  .tb.cut { border-width: 1px 0; border-radius: 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+  .tb-row { display: flex; align-items: center; gap: .8em; min-height: 3.3em; padding: 0 .9em; white-space: nowrap; }
+  .tb.cut .tb-row { padding: 0 2.2em; }
+  .tb-band { display: flex; align-items: center; flex-wrap: wrap; gap: .5em .8em; padding: .6em .9em; border-top: 1px solid rgba(255, 255, 255, .08); }
+  .tb-band.look { color: var(--gold); background: rgba(242, 200, 119, .07); }
+  .tb-band.ask { background: rgba(40, 28, 6, .9); border-top-color: var(--line); }
+  .tb-logo { width: 1.9em; height: 1.9em; flex: none; overflow: visible; }
+  .tb-title { max-width: 8.4em; overflow: hidden; text-overflow: ellipsis; font: italic 400 1.28em/1.3 var(--serif); letter-spacing: .01em; }
+  .tb-steps { display: flex; align-items: center; }
+  .tb-s { position: relative; margin-left: .7em; padding: .35em .55em; border-radius: 999px; color: var(--muted); }
+  .tb-s:first-child { margin-left: 0; }
+  .tb-s + .tb-s::before { content: ""; position: absolute; right: 100%; top: 50%; width: .7em; height: 1px; background: rgba(255, 255, 255, .16); }
+  .tb-s.past { color: var(--ink); }
+  .tb-s.past + .tb-s::before { background: rgba(242, 200, 119, .55); }
+  .tb-s.now { color: var(--gold); font-weight: 600; background: rgba(242, 200, 119, .13); box-shadow: inset 0 0 0 1px var(--line); }
+  .tb-s.look { color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+  .tb-acts { display: flex; align-items: center; gap: .5em; padding-left: .8em; border-left: 1px solid rgba(255, 255, 255, .14); }
+  .tb-a { display: inline-flex; align-items: center; gap: .5em; height: 2.2em; padding: 0 1em 0 .8em; border: 1px solid var(--line); border-radius: 999px; background: rgba(9, 12, 28, .86); white-space: nowrap; flex: none; }
+  .tb-a svg { width: 1.1em; height: 1.1em; flex: none; }
+  .tb-a.plain { padding: 0 1em; }
+  .tb-a.back { width: 2.2em; padding: 0; justify-content: center; border-color: rgba(255, 255, 255, .22); color: var(--soft); }
+  .tb-a.run { border-color: rgba(47, 217, 122, .5); color: #c9f7dc; }
+  .tb-a.run svg { color: var(--ok); }
+  .tb-a.stop { border-color: rgba(255, 123, 123, .55); color: #ffc9c9; }
+  .tb-a.stop svg { color: #ff7b7b; }
+  .tb-a.go { background: var(--gold); border-color: var(--gold); color: #1c1403; font-weight: 600; }
+  .tb-live { color: var(--muted); font-size: 12.5px; }
+  .tb-views { display: inline-flex; align-items: center; gap: .2em; padding: .15em; border: 1px solid rgba(255, 255, 255, .14); border-radius: 999px; background: rgba(0, 0, 0, .3); white-space: nowrap; }
+  .tb-row > .tb-g:last-child { margin-left: auto; }
+  .tb-t { display: inline-flex; align-items: baseline; gap: .5em; padding: .38em .85em; border-radius: 999px; background: rgba(255, 255, 255, .06); color: var(--soft); }
+  .tb-t.on { color: var(--gold); background: rgba(242, 200, 119, .16); box-shadow: inset 0 0 0 1px var(--line); }
+  .tb-t .c { font: 600 .78em var(--sans); letter-spacing: .12em; text-transform: uppercase; opacity: .75; }
+  .tb-t .s { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .tb-t .d { align-self: center; width: .62em; height: .62em; margin-right: -.05em; border-radius: 50%; background: var(--ok); }
+  .tb-t.unread { color: var(--gold); font-weight: 600; }
+  .tb-t.unread::after { content: ""; align-self: center; width: .55em; height: .55em; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 .22em rgba(242, 200, 119, .25); margin: 0 .15em 0 .1em; }
+  /* the whole bar, with its three kinds named under it */
+  .tbw { container-type: inline-size; padding: 6px 0 38px; }
+  .tb.whole { display: block; overflow: visible; font-size: min(13.5px, 1.02cqw); }
+  .tb.whole .tb-row, .tb.whole .tb-g { gap: .65em; }
+  .tb.whole .tb-s { margin-left: .55em; padding: .35em .4em; }
+  .tb.whole .tb-s + .tb-s::before { width: .55em; }
+  .tb.whole .tb-t { padding: .38em .7em; }
+  .tb.whole .tb-title { max-width: 7em; }
+  .tb-g { position: relative; align-self: stretch; display: flex; align-items: center; gap: .8em; }
+  .tb-cap { position: absolute; left: 0; right: 0; top: calc(100% + 9px); padding-top: 6px; border-top: 1px solid var(--gold); text-align: center; font: 600 12px/16px var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
+  .tb-cap::before, .tb-cap::after { content: ""; position: absolute; top: -5px; width: 1px; height: 5px; background: var(--gold); }
+  .tb-cap::before { left: 0; }
+  .tb-cap::after { right: 0; }
+  /* what the toggles open */
+  .tb-k { display: block; margin-bottom: 6px; font: 600 11px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .tb-log div { display: flex; gap: 9px; padding: 1px 0; font-size: 12.5px; }
+  .tb-log div span { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tb-chg h4 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin: 0 0 8px; font-size: 17px; }
+  .tb-chg h4 .tb-k { margin: 0; }
+  .tb-chg .x2 { float: right; margin: -3px -5px 0 0; background: none; color: var(--muted); }
+  .tb-chg .say { margin: 0 0 9px; padding-left: 10px; border-left: 2px solid var(--line); font: italic 13.5px/1.45 var(--serif); color: var(--soft); }
+  .tb-chg li { position: relative; margin: 6px 0 0; padding-left: 15px; font: 600 12.5px/1.4 var(--sans); }
+  .tb-chg li::before { content: ""; position: absolute; left: 1px; top: .5em; width: 5px; height: 5px; border-radius: 50%; background: var(--gold); }
+  .tb-ses > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 0; }
+  .tb-ses > div + div { border-top: 1px solid rgba(255, 255, 255, .08); }
+  .tb-ses > div:last-child { padding-bottom: 0; }
+  .tb-ses b { flex: 1 0 100%; font-weight: 600; }
+  .tb-ses code { flex: 0 1 auto; min-width: 0; max-width: calc(100% - 66px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11.5px ui-monospace, Menlo, monospace; color: var(--gold); background: rgba(0, 0, 0, .4); padding: 2px 6px; border-radius: 5px; }
+  .tb-ses .btn { margin-left: auto; padding: 1px 10px; font-size: 12px; }
+  .tb-ses i { font-style: normal; color: var(--muted); }
+  .tb-term { position: relative; width: 100%; max-width: 420px; overflow: hidden; padding: 8px 12px 9px; background: rgba(2, 3, 9, .94); border: 1px solid var(--line); border-width: 1px 0; box-shadow: inset 0 10px 18px -12px #000; font: 11px/1.6 ui-monospace, Menlo, monospace; color: var(--ink); text-align: left; white-space: pre; }
+  .tb-term .tl { color: rgba(242, 200, 119, .72); }
+  .tb-term .ou { color: rgba(143, 152, 182, .8); }
+  .tb-term .mo { color: rgba(143, 152, 182, .6); font-style: italic; }
+  .tb-term .btn { display: block; width: max-content; margin: -3px -4px 1px auto; padding: 0 8px; font: 10px/1.7 ui-monospace, Menlo, monospace; }
+  .tb-help { padding: 0; overflow: hidden; }
+  .tb-help header { display: flex; align-items: center; justify-content: space-between; padding: 3px 9px 3px 14px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+  .tb-help header .tb-k { margin: 0; }
+  .tb-help header i { font: 17px/1 var(--sans); color: var(--muted); }
+  .tb-help h4 { margin: 10px 14px 8px; }
+  .tb-help .mt { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; padding: 0 14px 13px; }
+  .tb-help .mt span { display: grid; place-items: center; height: 44px; border: 1px solid rgba(255, 255, 255, .1); border-radius: 8px; background: rgba(9, 12, 28, .6); }
+  .tiles.quad { grid-template-columns: repeat(4, 1fr); }
+  .tiles.five { grid-template-columns: repeat(6, 1fr); }
+  .tiles.five > li { grid-column: span 2; }
+  .tiles.five > li:nth-child(n+4) { grid-column: span 3; }
+  .tiles.quad .fig, .tiles.five .fig { min-height: 0; margin: 12px 0 12px; }
+
   @media (max-width: 1239px) {
+    .tiles.quad { grid-template-columns: repeat(2, 1fr); }
     :root { --z: 1.2; }
     .cap { width: calc(205px / var(--z)); }
     .card.big { --gap: calc(36px / var(--z)); }
@@ -300,6 +389,14 @@
     .four { justify-items: center; }
     .four figure, .four figure:last-child:nth-child(odd) { width: min(100%, 416px); }
     .step + .step::before { content: "↓"; left: 50%; top: -25px; margin-left: -9px; }
+    .tiles.quad, .tiles.five { grid-template-columns: 1fr; }
+    .tiles.five > li, .tiles.five > li:nth-child(n+4) { grid-column: auto; }
+    .tbw { padding-bottom: 6px; }
+    .tb.whole { font-size: 12.5px; }
+    .tb.whole .tb-row, .tb.whole .tb-g, .tb.whole .tb-steps { flex-wrap: wrap; row-gap: .5em; }
+    .tb.whole .tb-row { padding: .7em .9em; }
+    .tb.whole .tb-g { align-self: auto; }
+    .tb-cap { display: none; }
   }
 </style>
 </head>
@@ -330,13 +427,19 @@
       <circle r="7" fill="#000" stroke="#ffe8c4" stroke-width="1.1"/>
     </g>
     <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3.2"/></filter>
+    <!-- the site's top bar: its logo and the icons of its four actions -->
+    <symbol id="tb-logo" viewBox="0 0 64 64"><g transform="rotate(-24 32 32)" fill="none" stroke="#f2c877"><ellipse cx="32" cy="32" rx="29" ry="13.5" stroke-width="1.8" stroke-opacity=".55"/><ellipse cx="32" cy="32" rx="19" ry="8" stroke-width="1.6" stroke-opacity=".4"/></g><circle cx="32" cy="32" r="10.5" fill="url(#sun)"/><circle cx="57.5" cy="18" r="5.2" fill="url(#planet)"/><circle cx="15.5" cy="41.500" r="3.600" fill="url(#planet2)"/></symbol>
+    <symbol id="tb-back" viewBox="0 0 20 20"><path d="M9 4.5 3.5 10 9 15.5M4 10h12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="tb-run" viewBox="0 0 20 20"><path d="M6.5 4.2v11.6a.7.7 0 0 0 1.1.6l8.7-5.8a.7.7 0 0 0 0-1.2L7.6 3.6a.7.7 0 0 0-1.1.6z" fill="currentColor"/></symbol>
+    <symbol id="tb-accept" viewBox="0 0 20 20"><path d="M4 10.5 8.2 14.5 16 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="tb-stop" viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10" rx="2" fill="currentColor"/></symbol>
   </defs>
 </svg>
 
 <main>
   <header>
     <h1>The map, explained</h1>
-    <p class="lead">A design is drawn as a small solar system. This page shows every thing you see on the map and every thing you can do there. The example is real: “Team invitations by email”, at round 4.</p>
+    <p class="lead">A design is drawn as a small solar system. This page shows every thing you see on the map and every thing you can do there. The example is real: “Team invitations by email”, at round 4. Part 7 shows the bar the site puts over the map.</p>
   </header>
 
   <section class="row">
@@ -1175,6 +1278,113 @@
       <li class="step">
         <span class="dist"><b class="no">3</b>Wait for the next round</span><div class="fig"><span class="padb send" style=""><i class="pen" style="color:inherit">✎</i> Changes sent ✓<small>waiting for round 5</small></span><span class="bar old"><span><b>Changes sent.</b> Waiting for round 5. Nothing can be marked now.</span></span></div>
         <p class="note">Your turn is over. The map stays open for reading, and cards say “Changes sent. Nothing can be marked now.” When the agents answer, round 5 arrives and a fresh page of current changes starts on it.</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ================= PART 7 ================= -->
+  <div class="part"><b>Part 7</b><h2>The bar over the map</h2></div>
+  <p class="intro">The site puts one bar over the map. It says where the design is, moves it from step to step, and opens five things to read.</p>
+
+  <section class="row">
+    <h3>The whole bar</h3>
+    <p class="eg">Example: “Team invitations by email” is on the design map, at round 4.</p>
+    <ol class="tiles" style="grid-template-columns:1fr">
+      <li class="step">
+        <div class="tbw"><div class="tb whole"><div class="tb-row">
+          <span class="tb-g"><svg class="tb-logo" aria-hidden="true"><use href="#tb-logo"/></svg><span class="tb-title">Team invitations by email</span>
+            <span class="tb-steps"><span class="tb-s past">Idea</span><span class="tb-s past">Running mode</span><span class="tb-s past">Zones</span><span class="tb-s now">Design map</span><span class="tb-s">Task breakdown</span><span class="tb-s">Done</span></span>
+            <span class="tb-cap">Where you are</span></span>
+          <span class="tb-g tb-acts"><span class="tb-a back"><svg aria-hidden="true"><use href="#tb-back"/></svg></span><span class="tb-a go"><svg aria-hidden="true"><use href="#tb-accept"/></svg>Accept map</span>
+            <span class="tb-cap">The actions</span></span>
+          <span class="tb-g"><span class="tb-views"><span class="tb-t"><span class="c">Log</span><span class="s">Round 4 arrived 14:02</span></span><span class="tb-t">Changes</span><span class="tb-t">Terminal</span><span class="tb-t">Sessions</span><span class="tb-t">Help</span></span>
+            <span class="tb-cap">The toggles</span></span>
+        </div></div></div>
+        <p class="note"><b>Left: where you are.</b> The logo leads to the opening page. Then the name of the design, and its steps as a path.</p>
+        <p class="note"><b>Middle: the actions.</b> They move the design: Back, Run and Accept, and Stop while a round runs.</p>
+        <p class="note"><b>Right: the toggles.</b> Each opens something to read and closes it again. An open toggle is lit gold.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="row">
+    <h3>The steps</h3>
+    <p class="eg">A design goes through six steps, always in this order: Idea, Running mode, Zones, Design map, Task breakdown, Done.</p>
+    <ol class="strip cols" style="--cols:1fr 1.3fr 1fr">
+      <li class="step">
+        <span class="dist"><b class="no">1</b>Read the path</span><div class="fig"><div class="tb cut"><div class="tb-row"><span class="tb-steps"><span class="tb-s past">Zones</span><span class="tb-s now">Design map</span><span class="tb-s">Task breakdown</span></span></div></div></div>
+        <p class="note"><b style="color:var(--gold)">Gold</b> = the step you are on. <b>Bright</b> = a step you passed. Grey = a step still ahead.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">2</b>Click a step you passed</span><div class="fig"><div class="tb"><div class="tb-row"><span class="tb-steps"><span class="tb-s past">Running mode</span><span class="tb-s past look">Zones</span><span class="tb-s now">Design map</span></span></div><div class="tb-band look"><span>You are looking at Zones, a step you passed. To read only.</span><span class="tb-a plain go">Return to Design map</span></div></div></div>
+        <p class="note">Its screen opens for reading only, and a gold line under the bar says so. Nothing is changed and nothing is sent. The idea and the running mode can be looked at too.</p>
+        <p class="note">Back, Run and Accept leave the bar meanwhile. It works in the middle of a round too: Stop stays.</p>
+      </li>
+      <li class="step">
+        <span class="dist"><b class="no">3</b>Return</span><div class="fig"><span class="tb-a plain go">Return to Design map</span><div class="tb cut"><div class="tb-row"><span class="tb-steps"><span class="tb-s past">Zones</span><span class="tb-s now">Design map</span></span></div></div></div>
+        <p class="note">Press <b>Return to Design map</b>, or click the gold step in the path. The map is there as you left it.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="row">
+    <h3>The actions</h3>
+    <p class="eg">Three buttons move the design. While a round runs, one button stands in their place.</p>
+    <ol class="tiles quad">
+      <li class="step">
+        <span class="dist">Back</span><div class="fig"><div class="tb"><div class="tb-row"><span class="tb-a back"><svg aria-hidden="true"><use href="#tb-back"/></svg></span></div><div class="tb-band ask"><span>Go back to Zones? The design map then starts again from nothing: its 4 rounds are dropped.</span><span class="tb-a plain">Go back</span><span class="tb-a plain">Stay</span></div></div></div>
+        <p class="note">The arrow. It reopens the step before: from the design map, the zones. It is there from the design map on.</p>
+        <p class="note">It asks first and says what is lost. The zones agent goes on from where it stopped. Later the design map starts again with a new agent, its rounds counted from 1.</p>
+      </li>
+      <li class="step">
+        <span class="dist">Run Round</span><div class="fig rowf"><span class="tb-a run"><svg aria-hidden="true"><use href="#tb-run"/></svg>Run</span><span class="tb-a run"><svg aria-hidden="true"><use href="#tb-run"/></svg>Send back</span></div>
+        <p class="note">Starts a round: the agent of the step works, and the next round comes back. On the zones it is always there.</p>
+        <p class="note">On the map a round starts with <b>Send changes</b>, so Run shows only for the first round, and after a round stopped or failed. On the task breakdown, once there is a plan, it reads <b>Send back</b>: back for fixes.</p>
+      </li>
+      <li class="step">
+        <span class="dist">Accept</span><div class="fig"><span class="tb-a go"><svg aria-hidden="true"><use href="#tb-accept"/></svg>Accept map</span></div>
+        <p class="note">Closes the step and opens the next one. It reads <b>Accept Zones</b>, then <b>Accept map</b>, then plain <b>Accept</b>.</p>
+        <p class="note">The last one ends the design: the step is Done.</p>
+      </li>
+      <li class="step">
+        <span class="dist">Stop</span><div class="fig rowf"><span class="tb-a stop"><svg aria-hidden="true"><use href="#tb-stop"/></svg>Stop</span><span class="tb-live">Reading the project</span><span class="tb-views"><span class="tb-t"><span class="c">Log</span><i class="d"></i><span class="s">Round 5 running 0:42</span></span></span></div>
+        <p class="note">While a round runs, Back, Run and Accept are gone and <b>Stop</b> stands in their place. A grey line says what the agent does right now. The screen is for reading only.</p>
+        <p class="note">Stop ends the round. What you sent is kept: press <b>Run</b> and it runs again.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="row">
+    <h3>The toggles</h3>
+    <p class="eg">Five, at the right end of the bar. Click one to open it, and click it again to close it.</p>
+    <ol class="tiles five">
+      <li class="step">
+        <span class="dist">Log</span><div class="fig"><span class="tb-views"><span class="tb-t on"><span class="c">Log</span><span class="s">Round 4 arrived 14:02</span></span></span><div class="sheet tb-log"><span class="tb-k">Log</span><div><span>14:02:10</span>Map round 4 arrived</div><div><span>13:48:31</span>Map round 4 started</div><div><span>13:47:02</span>Map round 3 arrived</div></div></div>
+        <p class="note">Its toggle always says what the design is doing, in a few words: “Round 4 arrived 14:02”. While a round runs it shows a green dot and a clock: “Round 5 running 0:42”. Red = the round failed.</p>
+        <p class="note">Click it for the whole log: one line per event, the newest on top, each with its time. A click elsewhere closes it.</p>
+      </li>
+      <li class="step">
+        <span class="dist">Changes</span><div class="fig"><span class="tb-views"><span class="tb-t unread">Changes</span></span><div class="sheet tb-chg"><span class="x2">×</span><h4>Round 4: what changed <span class="tb-k">6 points</span></h4><p class="say">You rejected passwordless sign-in and asked for a shorter lifetime.</p><ul><li>Removed: “Passwordless sign-in”</li><li>The lifetime is now 72 hours</li></ul></div></div>
+        <p class="note">The agents’ own list of what the round changed. A gold dot marks the toggle when a new round arrives, until you open the list once.</p>
+        <p class="note">The list stands at the left and stays open while you work on the map. Close it with the toggle, × or Esc. A round that came with no list has no Changes toggle.</p>
+      </li>
+      <li class="step">
+        <span class="dist">Terminal</span><div class="fig"><span class="tb-views"><span class="tb-t on">Terminal</span></span><div class="tb-term"><span class="btn">Unfold all</span>I will read the accept route first.
+<span class="tl">&gt; Read: api/invitations.py</span>
+<span class="ou">  | 41  def accept(token):</span>
+<span class="tl">&gt; Bash: grep -rn token api</span><span class="mo">  + 6 lines</span></div></div>
+        <p class="note">The agent’s session as it works: what it says and what it does, line by line.</p>
+        <p class="note">It opens as a strip under the bar and pushes the page down. Long parts are folded to one line: click one to unfold it, or press <b>Unfold all</b>. It stays until you click the toggle again.</p>
+      </li>
+      <li class="step">
+        <span class="dist">Sessions</span><div class="fig"><span class="tb-views"><span class="tb-t on">Sessions</span></span><div class="sheet tb-ses" style="max-width:430px"><span class="tb-k" style="margin-bottom:2px">Sessions</span><div><b>Zones: accepted</b><code>claude --resume 7c1e52aa-0b6e-4d19-9f3e-41c2a8d05b17</code><span class="btn">Copy</span></div><div><b>Design map: open</b><code>claude --resume e90b3f64-2a7d-4c58-b1a6-5d08c7f3912e</code><span class="btn">Copy</span></div><div><b>Task breakdown: not started</b><i>No session yet.</i></div></div></div>
+        <p class="note">Each step has one agent, and each agent has one session. The list says how each step stands: not started, open or accepted.</p>
+        <p class="note">Under it is the command that opens that session in a terminal, with the session’s id inside. <b>Copy</b> takes the command. A click elsewhere closes the list.</p>
+      </li>
+      <li class="step">
+        <span class="dist">Help</span><div class="fig"><span class="tb-views"><span class="tb-t on">Help</span></span><div class="sheet tb-help"><header><span class="tb-k">Help</span><i>×</i></header><h4>The map, explained</h4><div class="mt"><span><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="9" fill="url(#sun)"/></svg></span><span><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="8" fill="url(#planet)"/></svg></span><span><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="5" fill="#dfe3f2"/><circle cx="13" cy="13" r="5" fill="url(#shade)"/></svg></span></div></div></div>
+        <p class="note">This page. It opens over the site, under the bar. The map below keeps its place, and a comment you were typing stays.</p>
+        <p class="note">Close it with the toggle, ×, Esc, or a click beside the page.</p>
       </li>
     </ol>
   </section>
