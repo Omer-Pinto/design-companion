@@ -86,8 +86,7 @@ def test_a_new_decision_in_a_zone_that_is_not_open_is_refused(design):
     limits(only=["z1"], decisions=[{"id": "b", "comment": "not sure"}]),  # b is in z2
     limits(only=["z1"], decisions=[{"id": "b", "mark": "approve"}]),
     limits(),  # no zones named: all
-    limits(only=[]),
-    {"comment": "no settings at all"},
+    limits(only=[]),  # an empty list is all zones too
 ])
 def test_a_new_decision_where_the_human_opened_or_spoke_passes(design, review):
     assert go(start(design, review), grown(2, ("n1", "z2"), ("n2", "z1")))[1] == []
@@ -127,8 +126,9 @@ def test_a_rejected_decision_that_comes_back_under_its_id_is_new(design):
                                                "decisions.2.zone: b is new in zone z3, which was not open for new decisions in this round"]
 
 
-@pytest.mark.parametrize("review", ['{"settings": {"expand_zones": ["z1"]}, "zones": ["x"]}', '{"settings": [1]}',
-                                    '{"settings": {"max_new_per_round": "4"}}', "[1]", "{"])
+# one of each way it breaks: a part of the wrong kind (AttributeError), a number of the wrong kind (TypeError), not JSON
+@pytest.mark.parametrize("review", ['{"settings": {"expand_zones": ["z1"]}, "zones": ["x"]}',
+                                    '{"settings": {"max_new_per_round": "4"}}', "{"])
 def test_a_review_that_cannot_be_read_does_not_fail_the_round(design, review):
     start(design)
     (design.dir / "map" / "review-001.json").write_text(review)

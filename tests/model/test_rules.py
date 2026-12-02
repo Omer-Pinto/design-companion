@@ -61,9 +61,15 @@ RULES = {
 }
 
 
-@pytest.mark.parametrize("n", RULES)
+GOOD = {}  # each good map once: several rules share the same one
+for n, (good, _, _) in RULES.items():
+    if good not in GOOD.values():
+        GOOD[n] = good
+
+
+@pytest.mark.parametrize("n", GOOD)
 def test_good_map_passes(n):
-    assert faults(RULES[n][0]) == []
+    assert faults(GOOD[n]) == []
 
 
 @pytest.mark.parametrize("n", RULES)

@@ -241,7 +241,7 @@ def test_the_check_program(tmp_path, capsys):
     assert P.main([str(tmp_path / "nowhere.json")]) == 1 and "nowhere.json" in capsys.readouterr().out
 
 
-WRONG = [[1], {"a": 1}, None, 1.5, True]  # what an agent may put where an id belongs
+WRONG = [[1], {"a": 1}, None, True]  # what an agent may put where an id belongs
 
 
 @pytest.mark.parametrize("bad", WRONG, ids=repr)

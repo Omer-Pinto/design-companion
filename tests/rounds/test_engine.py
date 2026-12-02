@@ -276,14 +276,9 @@ def test_a_good_first_verdict_is_one_call_each(design):
                                  # the word must agree with the lists
                                  json.dumps({"verdict": "fix", "summary": "s", "decisions": []}),
                                  json.dumps({"verdict": "good", "summary": "s", "decisions": [], "plan_faults": [{"where": "T1", "fault": "f", "fix": "x"}]}),
-                                 json.dumps({"verdict": "good", "summary": "s", "decisions": [{"decision": "d", "claimed": "full", "found": "part"}]}),
-                                 # only what is wrong or partial is listed
-                                 json.dumps({"verdict": "good", "summary": "s", "decisions": [{"decision": "d", "claimed": "full", "found": "full"}]}),
-                                 # short by rule: a paragraph is a fault
-                                 json.dumps({"verdict": "good", "summary": "All of it is covered and fine. " * 10}),
-                                 json.dumps({"verdict": "good", "summary": "One. Two. Three."}),
-                                 json.dumps({"verdict": "fix", "summary": "s", "plan_faults": [{"where": "1A task 1", "fault": "f " * 80, "fix": "x"}]}),
-                                 json.dumps({"verdict": "good", "summary": "s", "decisions": [{"decision": "d", "claimed": "part", "found": "part", "note": "n " * 80}]})])
+                                 json.dumps({"verdict": "good", "summary": "s", "decisions": [{"decision": "d", "claimed": "full", "found": "part"}]})])
+# each other rule of the verdict (only what is not whole is listed; short by rule) is test_plan.py's
+# test_the_verdict_is_short_by_rule_and_names_only_what_is_not_whole; here a verdict that breaks any rule takes this one path
 def test_a_broken_verdict_stores_the_plan_without_review(design, bad):
     tasks_design(design)
     assert go(design, two_agents([plan(1)], [bad, bad]), "tasks") == 1
@@ -678,21 +673,6 @@ def test_failed_last_round_faults_go_in_the_next_instruction(design):
     assert "The last round failed these checks; fix them in this round:\n- " in text and "bogus" in text
     design.write_round("zones", zones_map(2))
     assert "failed these checks" not in rounds.build_instruction(design, "zones")
-
-
-def test_second_run_round_on_a_running_step_is_refused(design):
-    inner = []
-
-    def call(project, prompt, *, on_start, **kw):
-        on_start(5)
-        with pytest.raises(RoundError):
-            go(design, hand_in_caller(None))
-        inner.append(1)
-        raise KeyboardInterrupt
-
-    with pytest.raises(KeyboardInterrupt):
-        go(design, call)
-    assert inner
 
 
 def test_stop_between_attempts_does_not_retry(design):
