@@ -119,12 +119,18 @@
   .stop.cur b { box-shadow: 0 0 0 3px rgba(242, 200, 119, .25); }
   .stop small { font-size: 11.5px; color: var(--gold); margin-left: 7px; letter-spacing: .04em; }
   .mid { display: flex; align-items: center; gap: 12px; }
-  #pad { border: 1px dashed var(--gold); border-radius: 10px; background: rgba(40, 28, 6, .88); padding: 7px 13px 7px 10px; font-size: 13px; white-space: nowrap; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-  #pad:hover { background: rgba(242, 200, 119, .18); }
-  #pad.on { border-style: solid; background: var(--gold); color: #1c1403; font-weight: 600; }
-  #pad small { margin-left: 7px; font-size: 11.5px; opacity: .8; font-weight: 500; }
+  /* current changes, beside the strip. On it: a mark of where you are, of the family of the round in view (a gold disc), not a button.
+     From an old round: a dashed slot, the button that returns to it. Gold fill is for Send changes alone. */
+  #pad, .tocur { border: 1px dashed var(--gold); background: rgba(40, 28, 6, .88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #pad { display: inline-flex; align-items: center; border-radius: 999px; padding: 6px 16px 6px 6px; font-size: 13px; white-space: nowrap; }
+  #pad:hover, .btn.tocur:hover { background: rgba(242, 200, 119, .18); border-color: var(--gold); }
+  #pad:hover .pen { border-color: var(--gold); }
+  #pad.on { border: 1px solid var(--line); background: rgba(9, 12, 28, .6); cursor: default; }
+  #pad small { margin-left: 8px; font-size: 11.5px; color: var(--gold); letter-spacing: .04em; }
   .pen { color: var(--gold); font-style: normal; font-weight: 400; margin-right: 5px; }
-  #pad.on .pen, .btn.main .pen { color: inherit; }
+  #pad .pen { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; margin-right: 9px; transition: all .15s; }
+  #pad.on .pen { background: var(--gold); border-color: var(--gold); color: #1c1403; }
+  .btn.main .pen { color: inherit; }
   #key .pen { width: 26px; text-align: center; margin: 0; font-size: 15px; }
   .camew { margin-top: -4px; }
   #slack { justify-self: end; display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--soft); background: rgba(9, 12, 28, .6); border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
@@ -360,7 +366,7 @@
     <button id="helpb" class="mini" data-act="help" aria-label="Controls" aria-expanded="false">?</button>
     <span class="seg">sample:<button data-sample="small">small</button>/<button data-sample="large">large</button></span>
   </div>
-  <div class="mid"><nav id="rounds" aria-label="Rounds"></nav><button id="pad" data-act="now"></button></div>
+  <div class="mid"><nav id="rounds" aria-label="Rounds"></nav><span id="pad"></span></div>
   <div id="slack"></div>
 </footer>
 
@@ -422,6 +428,7 @@ const zonesPhase = () => map().phase === "zones";   // the zones round: no decis
 // live: why marking is off while no round runs (null: marking is on); `closed` is set by live.js when the map step is not the open step
 const offWhy = (run, closed) => (run === "stopped" ? "stopped: press Run to continue" : run === "failed" ? "the last round failed: press Run to try again" : closed);
 const closed = () => LV.on && !LV.frozen && !!boot.off;   // the map was accepted: nothing is sent and no round is brought back (a stopped or failed round is not this)
+const runAgain = () => LV.on && !LV.frozen && !!S.off && !closed() && window.parent !== window;   // a stopped or failed round, inside the site: Run in the site's bar is the one way on, so Send changes is not shown
 const readOnly = () => past() || S.sent || S.sending || !!S.off;   // an old round, or a round whose reply was sent: the turn is over
 // what a moon looks like: its status, with your own answer on top. In an old round only your rejection shows on the map; the rest of your answers are on the cards.
 const look = d => { const h = d.from_human; return h.mark === "reject" || d.status === "rejected" ? "rejected" : !past() && (h.mark === "approve" || h.choice) ? "approved" : d.status; };
@@ -1148,18 +1155,23 @@ function chrome() {
   $("#hv").textContent = `Rounds 1 to ${now().round} are frozen, as they arrived. Your current changes sit on round ${now().round}; nothing reaches the agents until you send. Round ${now().round + 1} is what comes back.`;
   // a click that changed nothing (the runway already picked) is not a step to undo; the step of a field being typed in stays, whatever it holds so far
   while (S.undo.length && !document.activeElement.dataset.used && S.undo[S.undo.length - 1].at === JSON.stringify(replyObj())) S.undo.pop();
-  $("#undo").disabled = !S.undo.length || S.sent || !!S.off; $("#save").disabled = past() || closed(); $("#tr").checked = S.tr; if (LV.on) liveNote(); else $("#draft").hidden = !S.drafted || S.sent;
+  $("#undo").disabled = !S.undo.length || S.sent || !!S.off; $("#save").disabled = past() || closed(); $("#save").hidden = runAgain(); $("#tr").checked = S.tr; if (LV.on) liveNote(); else $("#draft").hidden = !S.drafted || S.sent;
   $("#faults").hidden = !S.faults.length || window.parent !== window; $("#faults").style.cssText = "flex-direction:column;align-items:flex-start;border-radius:14px"; $("#faults").innerHTML = `<span><b>The last round failed.</b> Your changes are kept. Press Run to try again.</span><span class="k">As the agent gets ${S.faults.length === 1 ? "it" : "them"}</span>${S.faults.map(f => `<span class="fl">${esc(f)}</span>`).join("")}`;
   $(".seg").hidden = LV.on;
   $("#rounds").innerHTML = `<span class="cap">Rounds</span>` + S.rounds.slice(0, S.cur).map((r, i) => `<button class="stop${i === S.view ? " view" : ""}" data-round="${i}" aria-label="Round ${r.round}, as it arrived${i === S.cur - 1 ? ", the latest" : ""}" ${i === S.view ? 'aria-current="true"' : ""}><b>${r.round}</b>${i === S.cur - 1 ? "<small>latest</small>" : ""}</button>`).join("");
-  const nm = nMarks(), pad = $("#pad"); pad.className = past() ? "" : "on"; pad.setAttribute("aria-label", "Current changes: your scratchpad on the latest round"); pad.innerHTML = `<i class="pen">✎</i>Current changes<small>${S.sent ? "sent" : nm ? pl(nm, "mark") : "nothing marked yet"}</small>`;
+  // current changes: on it, a mark of the place (no button: nothing to press); from an old round, the button back to it
+  const nm = nMarks(), padTag = past() ? "BUTTON" : "SPAN"; let pad = $("#pad");
+  if (pad.tagName !== padTag) { const el = document.createElement(padTag); el.id = "pad"; pad.replaceWith(el); pad = el; }
+  if (past()) pad.dataset.act = "now"; else { pad.className = "on"; pad.setAttribute("aria-current", "true"); }
+  pad.title = past() ? "Back to current changes" : ""; if (past()) pad.setAttribute("aria-label", `Back to current changes, your scratchpad on the latest round: ${S.sent ? "sent" : nm ? pl(nm, "mark") : "nothing marked yet"}`);
+  pad.innerHTML = `<i class="pen">✎</i>Current changes<small>${S.sent ? "sent" : nm ? pl(nm, "mark") : "nothing marked yet"}</small>`;
   const old = $("#old"); old.hidden = !ro;
   if (!past() && S.sent) old.innerHTML = `<span><b>Changes sent.</b> Waiting for round ${m.round + 1}. Nothing can be marked now.</span>`;
   else if (ro && !past() && S.off && !LV.frozen && S.faults.length) old.hidden = true;   // a failed round: the band of the site, or the strip below, says it once
   else if (ro && !past() && S.off && !LV.frozen) old.innerHTML = `<span><b>Round ${m.round}</b>: ${esc(S.off)}.</span>`;   // stopped, failed or accepted: the round is not an old one, so no bring-back here
   else if (ro) old.innerHTML = S.ask
     ? `<span>Why bring round ${m.round} back?</span><input id="why" maxlength="120" placeholder="One line, for the agents" aria-label="Reason"><button class="btn main" data-act="restore">Bring it back</button><button class="btn" data-act="ask">Cancel</button>`
-    : `<span><b>Round ${m.round}</b>, as it arrived · frozen</span>${LV.frozen ? "" : `<button class="btn" data-act="ask" ${(LV.on && S.sent) || closed() ? "disabled" : ""}>Bring it back</button><button class="btn main" data-act="now"><i class="pen">✎</i>Back to current changes</button>`}`;
+    : `<span><b>Round ${m.round}</b>, as it arrived · frozen</span>${LV.frozen ? "" : `<button class="btn" data-act="ask" ${(LV.on && S.sent) || closed() ? "disabled" : ""}>Bring it back</button><button class="btn tocur" data-act="now"><i class="pen">✎</i>Back to current changes</button>`}`;
   // the walk: through what a round changed, or through what waits for you in one zone
   const w = $("#walk"); w.hidden = !(S.tr || S.zw);
   if (S.zw) w.innerHTML = `<span><b>${esc(SC.zby[S.zw.zone].title)}</b> · waiting for you</span>${stepper(S.zw.i, walkIds().length)}<button class="x2" data-act="zwoff" aria-label="Stop the walk">×</button>`;

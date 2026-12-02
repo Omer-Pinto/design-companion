@@ -216,6 +216,28 @@ def test_the_strip_lists_the_real_rounds_and_opens_one_as_it_arrived(page, serve
     assert page.locator("[data-mark]").count() == 0 and page.is_disabled("#save")
 
 
+def test_current_changes_is_a_mark_of_the_place_and_a_button_only_from_an_old_round(page, server_url):
+    open_page(page, live_url(server_url, "sel=api-accept&key=0"))
+    page.click("[data-mark=approve]")
+    pad = lambda: page.evaluate("""() => { const p = document.querySelector('#pad'), c = getComputedStyle(p);
+        return { tag: p.tagName, tab: p.tabIndex, act: p.dataset.act || null, here: p.getAttribute('aria-current'), cursor: c.cursor, fill: c.backgroundColor, line: c.borderTopStyle, text: p.innerText.replace(/\\s+/g, ' ') } }""")
+    gold = page.evaluate("getComputedStyle(document.querySelector('#save')).backgroundColor")
+    on = pad()  # on current changes: where you are, nothing to press
+    assert (on["tag"], on["tab"], on["act"], on["here"], on["cursor"]) == ("SPAN", -1, None, "true", "default")
+    assert on["fill"] != gold and "Current changes" in on["text"] and "1 mark" in on["text"]
+    sub = page.inner_text("#sub")
+    page.click("#pad")  # a click does nothing, and says nothing
+    assert page.inner_text("#sub") == sub and not page.is_visible("#old") and not page.is_visible("#toast")
+    page.click("#rounds .stop[data-round='1']")  # an old round: the button back
+    old = pad()
+    assert (old["tag"], old["tab"], old["act"], old["here"], old["cursor"], old["line"]) == ("BUTTON", 0, "now", None, "pointer", "dashed")
+    assert old["fill"] != gold and "1 mark" in old["text"] and page.get_attribute("#rounds .stop.view", "aria-current") == "true"
+    assert page.evaluate("getComputedStyle(document.querySelector('#old [data-act=now]')).backgroundColor") != gold  # gold fill is Send changes alone
+    page.focus("#pad")
+    page.keyboard.press("Enter")
+    assert "Current changes on round 4" in page.inner_text("#sub") and pad()["tag"] == "SPAN" and page.locator("#rounds .stop.view").count() == 0
+
+
 def test_bringing_an_old_round_back_calls_the_server(page, server_url):
     open_page(page, live_url(server_url, "round=2&key=0"))
     page.click("[data-act=ask]")

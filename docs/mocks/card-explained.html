@@ -148,6 +148,11 @@
   .padb { border-radius: 10px; background: var(--gold); color: #1c1403; font-weight: 600; padding: 7px 13px 7px 10px; font-size: 13px; white-space: nowrap; text-align: left; }
   .padb small { margin-left: 7px; font-size: 12px; opacity: .8; font-weight: 500; }
   .padb.send small { display: block; margin: 0; }
+  .padm { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: rgba(9, 12, 28, .6); padding: 6px 16px 6px 6px; font-size: 13px; white-space: nowrap; }
+  .padm .pen { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; margin-right: 9px; background: var(--gold); border: 1px solid var(--gold); color: #1c1403; }
+  .padm small { margin-left: 8px; font-size: 11.5px; color: var(--gold); letter-spacing: .04em; }
+  .padm.go, .btn.tocur { border: 1px dashed var(--gold); background: rgba(40, 28, 6, .88); }
+  .padm.go .pen { background: none; border-color: var(--line); color: var(--gold); }
   .strip.dec { --arrow: 116px; }
   .strip.dec .dist { min-height: 59px; }
   .strip.dec { grid-template-columns: repeat(5, 1fr); }
@@ -1066,9 +1071,10 @@
       </li>
       <li class="step">
         <span class="dist"><b class="no">2</b>Work in current changes</span>
-        <div class="mini"><span class="padb"><i class="pen" style="color:inherit">✎</i> Current changes<small>2 marks</small></span></div>
+        <div class="mini"><span class="padm"><i class="pen">✎</i>Current changes<small>2 marks</small></span></div>
         <div class="see"><span class="t-title"><i class="pen">✎</i> Current changes on round 4</span></div>
         <p class="note">Your scratchpad on the latest round, marked with a pencil. You approve, reject, choose and comment here. All of it stays with you until you send.</p>
+        <p class="note">While you are on it, it is a mark of where you are, like the gold number of a round in view: nothing to press. It counts your marks.</p>
       </li>
       <li class="step">
         <span class="dist"><b class="no">3</b>Send changes</span>
@@ -1084,9 +1090,9 @@
     <p class="eg">Example: you open round 2.</p>
     <ol class="strip cols" style="--cols:1.15fr 1.15fr 1fr">
       <li class="step">
-        <span class="dist"><b class="no">1</b>Click its number</span><div class="fig"><span class="bar old"><span><b>Round 2</b>, as it arrived · frozen</span><span class="btn">Bring it back</span><span class="btn main">✎ Back to current changes</span></span></div><div class="see"><span class="t-title">Round 2, as it arrived</span></div>
+        <span class="dist"><b class="no">1</b>Click its number</span><div class="fig"><span class="bar old"><span><b>Round 2</b>, as it arrived · frozen</span><span class="btn">Bring it back</span><span class="btn tocur"><i class="pen">✎</i> Back to current changes</span></span><span class="padm go"><i class="pen">✎</i>Current changes<small>2 marks</small></span></div><div class="see"><span class="t-title">Round 2, as it arrived</span></div>
         <p class="note">The whole map goes back to that round: its decisions, its sentences, its colours. A gold bar at the top says where you are. Each zone says how many decisions it had: “3 decisions”.</p>
-        <p class="note">Cards open for reading. Your comments of that time are left out: a round holds only what the agents sent. <b>Back to current changes</b> returns to your work.</p>
+        <p class="note">Cards open for reading. Your comments of that time are left out: a round holds only what the agents sent. <b>Back to current changes</b> returns to your work. So does <b>Current changes</b> beside the strip: from an old round it is a button, with a dashed gold line around it.</p>
       </li>
       <li class="step">
         <span class="dist"><b class="no">2</b>Press Bring it back</span><div class="fig"><span class="bar old"><span>Why bring round 2 back?</span><span class="inp">One line, for the agents</span><span class="btn main">Bring it back</span><span class="btn">Cancel</span></span></div>
@@ -1284,7 +1290,7 @@
       </li>
       <li class="step">
         <span class="dist"><b class="no">4</b>If no round comes</span><div class="fig"><span class="bar old"><span><b>Round 4</b>: stopped: press Run to continue.</span></span><span style="font-size:12px;color:var(--muted)">the last round failed: press Run to try again</span><span class="bar old"><span><b>Round 4</b>: the map was accepted.</span></span></div>
-        <p class="note">A round you stopped, or one that failed, leaves you on round 4 with your marks kept. Nothing can be marked until you press <b>Run</b> in the site’s bar; the map says why, near its top and on each card.</p>
+        <p class="note">A round you stopped, or one that failed, leaves you on round 4 with your marks kept. Nothing can be marked until you press <b>Run</b> in the site’s bar; the map says why, near its top and on each card. <b>Send changes</b> is not shown until then: Run is the one way on.</p>
         <p class="note">Once the map is accepted it is for reading only: nothing is marked or sent, and no round is brought back.</p>
       </li>
     </ol>

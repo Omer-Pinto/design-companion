@@ -724,6 +724,30 @@ def test_the_map_step_shows_run_round_in_the_bar_when_stopped_or_failed(page, se
     assert page.is_enabled("#run")
 
 
+def test_send_changes_is_not_shown_while_the_bar_offers_run_after_a_stopped_or_failed_round(page, server_url):
+    open_design(page, server_url, "team-invitations")
+    frame = page.frame_locator("#map")
+    frame.locator("#save:not([disabled])").wait_for()  # idle: Send changes is the one way to a round, no Run in the bar
+    assert page.locator("#run").count() == 0
+    api_post(server_url, "/designs/team-invitations/steps/map/run")
+    page.wait_for_selector("#stop")
+    page.click("#stop")
+    page.wait_for_selector("#status:has-text('stopped')")
+    frame.locator("#draft:has-text('stopped: press Run to continue')").wait_for()
+    assert page.is_visible("#run") and not frame.locator("#save").is_visible()  # one way on, not two
+    frame.locator("#rounds .stop[data-round='1']").click()  # nor from an old round
+    frame.locator("#old:has-text('frozen')").wait_for()
+    assert not frame.locator("#save").is_visible()
+    page.click("#run")
+    page.wait_for_selector("#stop")
+    frame.locator("#save:has-text('Changes sent')").wait_for()  # the round runs: it is back, as after any send
+    assert page.locator("#run").count() == 0
+    open_design(page, server_url, "failed-sample")
+    page.wait_for_selector("#why-off")
+    frame.locator("#draft:has-text('the last round failed')").wait_for()
+    assert page.is_visible("#run") and not frame.locator("#save").is_visible()
+
+
 def test_the_running_row_stays_on_one_line_and_cuts_a_long_live_line(page, server_url):
     long_line = "Reading the project: " + "a very long thing the worker does now " * 12
 
