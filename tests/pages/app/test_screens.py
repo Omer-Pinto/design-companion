@@ -865,7 +865,6 @@ def test_a_long_newest_log_line_is_shortened_by_design_and_whole_on_hover(page, 
     assert page.locator("#status").evaluate("e => e.scrollWidth > e.clientWidth && e.title === e.textContent")  # cut, and whole on hover
 
 
-@pytest.mark.xfail(strict=True, reason="product bug: a long newest log line pushes Sessions and Help past the window's right edge")
 def test_a_long_newest_log_line_leaves_every_control_of_the_bar_inside_the_window(page, server_url):
     open_with_a_long_newest_log_line(page, server_url)
     _one_row_and_nothing_cut(page)
