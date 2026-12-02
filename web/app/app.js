@@ -618,8 +618,8 @@ async function zones() {
   return box;
 }
 
-// The task breakdown: a summary to read in ten seconds. One heading that carries the round, the plan in one quiet line, the
-// reviewer's verdict, and under it what he may open or send. Three text styles on the whole screen (style.css, ".tb").
+// The task breakdown: a summary to read in ten seconds. One heading that carries the round, the plan in one quiet line, how
+// far the map is covered in two or three numbers, the reviewer's verdict, and under it what he may open or send. Three text styles on the whole screen (style.css, ".tb").
 async function tasks() {
   const title = h("h2", { text: "Task breakdown" }), box = h("div", { class: "box tb" }, title);
   // The newest good round is the plan plus the reviewer's verdict (`review`, which may be null or missing).
@@ -630,7 +630,7 @@ async function tasks() {
   }
   if (round) { title.append(h("span", { id: "v-round", text: ` · round ${n}` })); box.append(...planLine(round)); }
   if (status.state === "running" && !look) box.append(h("div", { id: "now" }, h("p", { class: "label", text: "What is happening now" }), h("div", { id: "now-lines" })));
-  if (round) box.append(verdict(round.review, await decisionNames()));
+  if (round) box.append(verdict(round, await mapFacts()));
   if (look) return box;
   const run = runOf();
   if (round && status.state !== "running" && run.done) box.append(h("details", { id: "how", class: "fold" }, h("summary", { text: "How this round went" }), runList(run.lines, false)));
@@ -646,56 +646,79 @@ async function tasks() {
     field("Comments for the agents", comment), state.steps.tasks.has_result ? resultLink("tasks", "Task breakdown result") : null));
   return lock(box);
 }
-// A decision is named by its title, as on the map, with its zone beside it; by its id only when the map does not have it.
-async function decisionNames() {
+// The map the plan was built from, as this screen needs it: each decision's title and zone (a decision is named by its title,
+// as on the map; by its id only when the map does not have it), the decisions that count (not rejected), and what the map
+// still leaves open: prototypes, forks without a choice, decisions he has not approved.
+async function mapFacts() {
   for (const i of [...state.steps.map.rounds].reverse()) {
     const r = await call("GET", `${D}/steps/map/rounds/${i}`);
     if (r.failed) continue;
     const zone = Object.fromEntries((r.content.zones || []).map((z) => [z.id, z.title]));
-    return Object.fromEntries((r.content.decisions || []).map((d) => [d.id, { title: d.title || d.id, zone: zone[d.zone] || d.zone || "" }]));
+    const ds = (r.content.decisions || []).filter((d) => d.status !== "rejected"), n = (is) => ds.filter(is).length;
+    return { names: Object.fromEntries((r.content.decisions || []).map((d) => [d.id, { title: d.title || d.id, zone: zone[d.zone] || d.zone || "" }])), ids: ds.map((d) => d.id),
+      holes: [[n((d) => d.kind === "prototype"), "open prototype", "open prototypes"], [n((d) => d.kind !== "prototype" && d.status === "fork"), "unsolved fork", "unsolved forks"],
+        [n((d) => d.kind !== "prototype" && !["fork", "approved"].includes(d.status)), "decision you have not approved", "decisions you have not approved"]] };
   }
-  return {};
+  return { names: {}, ids: [], holes: [] };
 }
 // Under the heading: the plan in one quiet line with the way to read it whole. `round` is the stored round: today's is the
 // wave system's plan with its coverage; an earlier version's has `tasks`; it is shown as far as it goes, with no word about it.
 function planLine(round) {
   const waves = round.plan?.waves || [], all = waves.flatMap((w) => (w.parts || []).flatMap((p) => p.tasks || []));
-  const parts = waves.reduce((k, w) => k + (w.parts || []).length, 0), tests = all.filter((t) => t.test).length, cov = round.coverage || [];
-  const count = (k) => cov.filter((c) => c.extent === k).length;
+  const parts = waves.reduce((k, w) => k + (w.parts || []).length, 0), tests = all.filter((t) => t.test).length;
   const shape = round.mode === "flat" ? `Flat list: ${all.length} tasks` : `${waves.length} wave${waves.length === 1 ? "" : "s"}, ${parts} part${parts === 1 ? "" : "s"}, ${all.length} tasks`;
-  const facts = !all.length ? [] : [`${shape}${tests ? `, ${tests} of them tests` : ""}`,
-    cov.length ? `${cov.length} decisions: ${count("full")} in full, ${count("part")} in part, ${count("none")} not covered` : null].filter(Boolean);
   return [
-    h("p", { id: "v-plan" }, facts.map((t) => h("span", { class: "fact", text: t })),
-      h("a", { id: "plan-link", href: `/result-pages/${enc(design)}/tasks.html?project=${enc(project)}&round=latest`, target: "_blank", text: "Read the whole plan" }))].filter(Boolean);
+    h("p", { id: "v-plan" }, all.length ? h("span", { class: "fact", text: `${shape}${tests ? `, ${tests} of them tests` : ""}` }) : null,
+      h("a", { id: "plan-link", href: `/result-pages/${enc(design)}/tasks.html?project=${enc(project)}&round=latest`, target: "_blank", text: "Read the whole plan" }))];
 }
-// The reviewer's verdict: a word, two sentences, then a row for each thing that is not whole, and one closed fold of what was
-// fixed before he saw the plan. A plan with no review says so in the verdict's own place.
-function verdict(v, names = {}) {
-  const WORD = { full: "in full", part: "in part", none: "not at all" }, FOUND = { full: "In full", part: "In part", none: "Not covered" };
-  const table = (id, heads, rows) => rows.length ? h("table", { id, class: "v-table" }, h("tr", {}, heads.map((t) => h("th", { text: t }))), rows) : null;
+// How far the builder says each decision is covered, and why not: the round's `coverage`; for a round that has none, the same
+// as the whole plan's page works it out from its tasks (store/results.py, `_upgrade`). null: the round does not say.
+function coverageOf(round) {
+  const whole = round.plan && typeof round.plan === "object";
+  if (whole && Array.isArray(round.coverage)) return Object.fromEntries(round.coverage.map((c) => [c.decision, c]));
+  if (!Array.isArray(round.tasks)) return null;
+  const cov = Object.fromEntries((round.uncovered || []).map((u) => [u.decision, { extent: "none", why: u.why || "" }]));
+  for (const t of round.tasks) if (!whole || t.place) for (const c of t.covers || []) cov[c.decision] = { ...cov[c.decision], extent: c.extent === "full" || cov[c.decision]?.extent === "full" ? "full" : "part" };
+  return cov;
+}
+// The verdict: two or three numbers first (the share of the map's decisions covered in full, how many in part, how many not,
+// and the reviewer's count of problems), one line of warning when the map itself has holes, then the reviewer's two sentences
+// and a row for each thing that is not whole. Colour says state only. The counts are the whole plan's page's counts.
+function verdict(round, map) {
+  const v = round.review, names = map.names, cov = coverageOf(round);
+  const WORD = { full: "in full", part: "in part", none: "not at all" }, FOUND = { full: "In full", part: "In part", none: "Not covered" }, RANK = { none: 0, part: 1, full: 2 };
+  const head = (text) => h("p", { class: "v-head", text });
+  const table = (id, title, note, heads, rows) => rows.length ? h("section", {}, head(title), note ? h("p", { class: "label", text: note }) : null,
+    h("table", { id, class: "v-table" }, h("tr", {}, heads.map((t) => h("th", { text: t }))), rows)) : null;
   const box = h("div", { id: "verdict" });
-  if (!v) return box.append(h("div", { id: "no-review", class: "v-hero" }, h("b", { class: "none", text: "No review" }), h("p", { text: "The reviewer's verdict could not be used. Send the plan back to get one." }))), box;
-  const good = v.verdict === "good";
   // only what is not whole: found less than full, or less than the plan claims (an earlier version listed every decision)
-  const open = (v.decisions || []).filter((x) => x.found !== "full" || x.claimed !== x.found);
+  const open = (v?.decisions || []).filter((x) => x.found !== "full" || x.claimed !== x.found), faults = v?.plan_faults || [];
+  const num = (k, n, label, st, sub) => h("div", { class: "num", "data-n": k, "data-state": st }, h("b", { text: n }), sub ? h("small", { text: sub }) : null, h("span", { class: "label", text: label }));
+  const numbers = [];
+  if (cov && map.ids.length) {
+    const all = map.ids.length, n = (k) => map.ids.filter((id) => (cov[id]?.extent || "none") === k).length, full = n("full");
+    const less = open.some((x) => RANK[x.found] < RANK[x.claimed]), gap = (k) => (k ? "gap" : "zero");
+    numbers.push(num("full", `${full === all ? 100 : Math.min(99, Math.round(full / all * 100))}%`, "covered in full", less ? "bad" : full === all ? "ok" : "gap", `${full} of ${all}`),
+      num("part", n("part"), "covered in part", gap(n("part"))), num("none", n("none"), "not covered", gap(n("none"))));
+  }
+  if (faults.length) numbers.push(num("faults", faults.length, faults.length === 1 ? "problem in the plan" : "problems in the plan", "bad"));
+  const holes = map.holes.filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
   const decRow = (x) => {
-    const RANK = { none: 0, part: 1, full: 2 }, d = names[x.decision];
+    const d = names[x.decision];
     const short = RANK[x.found] < RANK[x.claimed], more = RANK[x.found] > RANK[x.claimed]; // found more than claimed: said plainly, never in red
     return h("tr", { "data-decision": x.decision, "data-found": x.found, ...(short ? { "data-short": "" } : {}) },
       h("td", { class: "v-name" }, d ? d.title : x.decision, d?.zone ? h("small", { text: d.zone }) : null),
       h("td", { class: "v-found" }, h("span", { class: `found ${x.found}`, text: FOUND[x.found] || x.found }),
         short || more ? h("small", { class: `v-claim${short ? " short" : ""}`, text: short ? `The plan says ${WORD[x.claimed] || x.claimed}` : `More than the plan says (${WORD[x.claimed] || x.claimed})` }) : null),
-      h("td", { text: x.note || "" }));
+      h("td", { text: x.note || cov?.[x.decision]?.why || "" })); // the reviewer's note; with none, the builder's own reason
   };
-  const fixed = v.fixed || [];
   box.append(...[
-    h("div", { id: "v-summary", class: "v-hero" }, h("b", { class: good ? "full" : "none", text: good ? "Good" : "Fix" }), h("p", { text: v.summary || "" })),
-    table("v-decisions", ["Decision", "Covered", "What is missing"], open.map(decRow)),
-    table("v-faults", ["Where in the plan", "Problem", "Fix"], (v.plan_faults || []).map((f) => h("tr", {}, h("td", { class: "v-name", text: f.where }), h("td", { text: f.fault }), h("td", { text: f.fix })))),
-    fixed.length || v.passes ? h("details", { id: "v-fixed", class: "fold" }, h("summary", { text: `Fixed before you saw it${fixed.length ? ` (${fixed.length})` : ""}` }),
-      v.passes ? h("p", { id: "v-passes", text: `The builder fixed this plan ${v.passes === 1 ? "once" : `${v.passes} times`} before you saw it.` }) : null,
-      fixed.length ? h("ul", {}, fixed.map((t) => h("li", { text: t }))) : null) : null].filter(Boolean));
+    numbers.length ? h("div", { id: "v-numbers" }, numbers) : null,
+    holes.length ? h("p", { id: "v-warning", text: `The map still has ${holes.length > 1 ? `${holes.slice(0, -1).join(", ")} and ` : ""}${holes.at(-1)}. A plan built on them will most probably be built wrong.` }) : null,
+    v ? h("section", { id: "v-summary" }, head("Reviewer's verdict"), h("p", { text: v.summary || "" }))
+      : h("section", { id: "no-review" }, head("Reviewer's verdict"), h("p", { text: "The reviewer's verdict could not be used. Send the plan back to get one." })),
+    table("v-decisions", "Decisions the plan does not fully cover", "Fully covered decisions are not listed.", ["Decision", "Covered", "What is missing"], open.map(decRow)),
+    table("v-faults", "Problems in the plan", "", ["Where in the plan", "Problem", "Fix"], faults.map((f) => h("tr", {}, h("td", { class: "v-name", text: f.where }), h("td", { text: f.fault }), h("td", { text: f.fix }))))].filter(Boolean));
   return box;
 }
 // ---------- done, and the results ----------

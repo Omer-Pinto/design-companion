@@ -325,12 +325,12 @@ dialog::backdrop { background: rgba(2, 3, 10, .62); backdrop-filter: blur(3px); 
 }
 
 /* task breakdown: a summary page, read in ten seconds. Three text styles and no more: the heading (serif), the body, and one
-   small muted style for every label, fact and note. One accent: the verdict's word. No boxes inside the box: hairlines and
+   small muted style for every label, fact and note. One accent: the verdict's numbers, set as the heading is. No boxes inside the box: hairlines and
    one rhythm of spacing (--gap between parts, half of it around a fold). */
 .tb { --gap: 22px; --small: 13px; padding: 26px 30px 28px; font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .tb h2 { margin: 0; }
 .tb p { margin: 0; }
-.tb small, .tb .label, .tb .cap, #v-plan, #v-passes, .v-table th, .run-lines { font: 400 var(--small)/1.5 var(--sans); letter-spacing: 0; text-transform: none; color: var(--muted); }
+.tb small, .tb .label, .tb .cap, #v-plan, .v-table th, .run-lines { font: 400 var(--small)/1.5 var(--sans); letter-spacing: 0; text-transform: none; color: var(--muted); }
 /* under the heading: a notice first, then the plan in one line with the way to read it whole */
 #v-plan { margin-top: 6px; }
 #v-plan .fact::after { content: "\00B7"; display: inline-block; margin: 0 .6em; }
@@ -340,11 +340,23 @@ dialog::backdrop { background: rgba(2, 3, 10, .62); backdrop-filter: blur(3px); 
 #verdict > * + * { margin-top: var(--gap); }
 .tb .fold, #verdict > .fold { margin-top: calc(var(--gap) / 2); padding-top: calc(var(--gap) / 2); border-top: 1px solid var(--hair); }
 .tb > .fold + #send { margin-top: calc(var(--gap) / 2); }
-/* the verdict: the word, then the reviewer's two sentences */
-.v-hero b { display: block; margin-bottom: 4px; font: italic 400 24px/1.2 var(--serif); letter-spacing: .01em; }
-.v-hero p { max-width: 46em; }
-.v-hero .full { color: var(--ok); }
-.v-hero .none { color: var(--bad); }
+/* the verdict: two or three numbers, each over its label; the colour says the state and nothing else */
+#v-numbers { display: flex; flex-wrap: wrap; gap: 18px 0; }
+.num { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 10px; min-width: 150px; padding-right: 44px; }
+.num + .num { padding-left: 28px; border-left: 1px solid var(--hair); }
+.num b { font: italic 400 46px/1 var(--serif); letter-spacing: .01em; font-variant-numeric: lining-nums; }
+.num .label { grid-column: 1 / -1; margin-top: 7px; }
+.num[data-state=ok] b { color: var(--ok); }
+.num[data-state=gap] b { color: var(--gold); }
+.num[data-state=bad] b { color: var(--bad); }
+.num[data-state=zero] b { color: var(--muted); }
+/* the map itself has holes: one line, read before Accept */
+#verdict > #v-warning { margin-top: 16px; padding-left: 12px; border-left: 2px solid var(--gold); max-width: 62em; }
+/* a small header over each part of the verdict */
+.v-head { margin-bottom: 4px; font-weight: 600; }
+.v-head + .label { margin: -2px 0 10px; }
+.v-head + table { margin-top: 8px; }
+#verdict section > p:not(.v-head, .label) { max-width: 46em; }
 /* what is not whole: a row each */
 .v-table th { padding: 0 20px 6px 0; border-bottom: 1px solid var(--hair); }
 .v-table td { padding: 9px 20px 9px 0; border-bottom: 1px solid var(--hair); }

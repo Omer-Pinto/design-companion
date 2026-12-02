@@ -775,13 +775,19 @@ def test_the_tasks_screen_shows_the_reviewers_verdict_in_plain_lines(page, serve
     assert "null" not in text and "undefined" not in text
     # one heading for the screen, and it carries the round
     assert page.locator(".tb h2, .tb h3").count() == 1 and "round 1" in page.inner_text(".tb h2").lower()
-    # the plan in one line: its shape and how the map is covered, with the whole plan one click away
+    # the plan in one line: its shape, with the whole plan one click away
     plan = page.inner_text("#v-plan")
-    for fact in ["4 waves, 7 parts, 14 tasks", "6 of them tests", "19 decisions: 9 in full, 1 in part, 9 not covered", "Read the whole plan"]:
+    for fact in ["4 waves, 7 parts, 14 tasks", "6 of them tests", "Read the whole plan"]:
         assert fact in plan
     assert page.locator("#v-old").count() == 0  # today's round has no notice
-    # the verdict: one word, then the two sentences
-    assert page.inner_text("#v-summary b") == "Fix" and page.inner_text("#v-summary p") == "Two decisions are covered less than the plan says. One task runs before the task it needs."
+    # the verdict opens with numbers, each over its short label, a percentage first; no word Good or Fix
+    assert page.locator("#verdict > *").first.get_attribute("id") == "v-numbers"
+    assert [n.replace("\n", " | ") for n in page.locator("#v-numbers .num").all_inner_texts()] == [
+        "47% | 9 of 19 | covered in full", "1 | covered in part", "9 | not covered", "1 | problem in the plan"]
+    assert states(page) == {"full": "bad", "part": "gap", "none": "gap", "faults": "bad"}  # the plan claims more than the reviewer found
+    assert page.locator("#verdict b").count() == 4 and not {"Fix", "Good"} & set(page.inner_text("#v-numbers").split() + page.inner_text("#v-summary").split())
+    # under them a small header, then the reviewer's two sentences
+    assert page.locator("#v-summary p").all_inner_texts() == ["Reviewer's verdict", "Two decisions are covered less than the plan says. One task runs before the task it needs."]
     # one row per decision that is not whole: its title and zone (not its id), what was found, and what is missing
     rows = page.locator("#v-decisions tr[data-decision]")
     assert rows.count() == 3 and page.locator("#v-decisions th").count() == 3
@@ -792,15 +798,15 @@ def test_the_tasks_screen_shows_the_reviewers_verdict_in_plain_lines(page, serve
     assert "in full" in cells(0)[1] and "in full" in cells(1)[1]
     assert cells(2) == ["Pending list | Site", "In part", "Cancelling from the list has no task."]
     assert page.locator("#v-decisions tr[data-short]").count() == 2 and "api-rate" not in text
+    # each table under its own header; the first says in one line what it leaves out
+    assert page.locator("section:has(#v-decisions) p").all_inner_texts() == ["Decisions the plan does not fully cover", "Fully covered decisions are not listed."]
+    assert page.locator("section:has(#v-faults) p").all_inner_texts() == ["Problems in the plan"]
     assert page.locator("#v-faults tr").nth(1).locator("td").all_inner_texts() == [
         "2B task 1", "Needs the route that 2A task 1 posts to, in the same wave.", "Move it into 2A, after task 1."]
-    # what was fixed before he saw the plan: one closed fold that says how many, opened by a click
-    assert page.locator("#v-fixed").get_attribute("open") is None and "(1)" in page.inner_text("#v-fixed summary") and page.locator("#v-fixed li").first.is_hidden()
-    page.click("#v-fixed summary")
-    assert page.locator("#v-fixed li").all_inner_texts() == ["1A task 1 now stores only the hash."] and page.locator("#v-fixed li").first.is_visible()
-    assert "2 times" in page.inner_text("#v-fixed")
-    page.click("#v-fixed summary")
-    assert page.locator("#verdict").bounding_box()["height"] < 460  # a compact block, not a page of text
+    # what the agents fixed between them is not on this screen at all (owner, 2026-12-02): the only fold is how the round went
+    assert page.locator("#v-fixed, #v-passes").count() == 0 and page.locator(".tb details").count() == 1 and page.locator("details#how").count() == 1
+    assert "Fixed before" not in page.text_content(".tb") and "now stores only the hash" not in page.text_content(".tb") and "2 times" not in page.text_content("#verdict")
+    assert page.locator("#verdict").bounding_box()["height"] < 660  # a compact block, not a page of text
     assert page.evaluate("document.querySelector('#main').scrollWidth <= document.querySelector('#main').clientWidth")  # nothing runs off sideways
     href = page.get_attribute("#plan-link", "href")
     assert page.inner_text("#plan-link") == "Read the whole plan"
@@ -817,15 +823,17 @@ def test_the_tasks_screen_shows_the_reviewers_verdict_in_plain_lines(page, serve
 def test_a_good_verdict_and_a_missing_review_and_no_round_yet(page, server_url):
     open_design(page, server_url, "tasks-good")
     page.wait_for_selector("#verdict")
-    assert page.inner_text("#v-summary b") == "Good" and "Every approved decision is covered" in page.inner_text("#v-summary")
+    assert "Every approved decision is covered" in page.inner_text("#v-summary") and "Good" not in page.inner_text(".tb").split()
+    assert numbers(page) == {"full": "47%", "part": "1", "none": "9"} and states(page) == {"full": "gap", "part": "gap", "none": "gap"}  # gaps, and no faults: no fourth number
     row = page.locator("#v-decisions tr[data-decision]")
     assert row.count() == 1 and page.locator("#v-decisions tr[data-short]").count() == 0  # an honest "in part"
     assert row.locator("td").nth(1).inner_text() == "In part"  # as the plan says: nothing more is said
     assert page.locator("#v-faults").count() == 0 and page.locator("#v-fixed").count() == 0  # nothing to list leaves nothing on the screen
     open_design(page, server_url, "tasks-failed")  # its round has no `review`
     page.wait_for_selector("#no-review")
-    assert "No review" in page.inner_text("#no-review") and "Send the plan back" in page.inner_text("#no-review")
+    assert page.locator("#no-review p").all_inner_texts() == ["Reviewer's verdict", "The reviewer's verdict could not be used. Send the plan back to get one."]
     assert page.locator("#plan-link").count() == 1 and page.locator("#v-summary").count() == 0
+    assert numbers(page) == {"full": "47%", "part": "1", "none": "9"}  # the coverage is the builder's: its numbers stand without a review
     open_design(page, server_url, "tasks-flat")  # a flat list says so, and counts no waves
     page.wait_for_selector("#verdict")
     assert "Flat list: 14 tasks" in page.inner_text("#v-plan") and "wave" not in page.inner_text("#v-plan")
@@ -838,6 +846,111 @@ def test_a_good_verdict_and_a_missing_review_and_no_round_yet(page, server_url):
     page.click("#accept")
     page.wait_for_selector("input[value=waves]")
     assert page.locator("#verdict").count() == 0 and page.get_attribute("#run", "aria-label") == "Run Round"
+
+
+def numbers(page):
+    """The verdict's numbers as they are read, by what each counts."""
+    return {n.get_attribute("data-n"): n.locator("b").inner_text() for n in page.locator("#v-numbers .num").all()}
+
+
+def states(page):
+    """What each number's colour says: ok, gap, bad, or zero."""
+    return {n.get_attribute("data-n"): n.get_attribute("data-state") for n in page.locator("#v-numbers .num").all()}
+
+
+def round_as(page, design, step, change):
+    """The design's rounds of `step` arrive as `change` leaves their content."""
+    def answer(route):
+        body = route.fetch().json()
+        change(body["content"])
+        route.fulfill(json=body)
+    page.route(f"**/designs/{design}/steps/{step}/rounds/*", answer)
+
+
+def approved_map(content):
+    """A map with no holes: no prototype, no fork, every decision approved."""
+    content["decisions"] = [{**d, "status": "approved"} for d in content["decisions"] if d.get("kind") != "prototype"]
+
+
+def test_the_numbers_are_the_coverage_of_the_maps_decisions_and_the_whole_plans_page_says_the_same(page, server_url):
+    for design in ("tasks-sample", "tasks-flat", "tasks-old"):
+        open_design(page, server_url, design)
+        page.wait_for_selector("#v-numbers")
+        got, of = numbers(page), page.inner_text("#v-numbers [data-n=full] small")
+        if design != "tasks-old":  # counted here from what the server holds: the round's coverage, over the map's decisions that are not rejected
+            cov = {c["decision"]: c["extent"] for c in api(server_url, f"/designs/{design}/steps/tasks/rounds/1")["content"]["coverage"]}
+            ids = [d["id"] for d in api(server_url, f"/designs/{design}/steps/map/rounds/4")["content"]["decisions"] if d["status"] != "rejected"]
+            n = {k: sum(cov.get(i, "none") == k for i in ids) for k in ("full", "part", "none")}
+            assert (got["full"], of, got["part"], got["none"]) == (f"{round(n['full'] / len(ids) * 100)}%", f"{n['full']} of {len(ids)}", str(n["part"]), str(n["none"]))
+        page.goto(server_url + page.get_attribute("#plan-link", "href"))
+        page.click("#views a[data-view=coverage]")
+        total = of.split(" of ")[1]
+        assert page.text_content("#sum") == f"{total} decisions: {of.split(' of ')[0]} in full, {got['part']} in part, {got['none']} not covered"
+
+
+def test_all_covered_is_green_and_a_round_that_says_nothing_of_coverage_shows_no_number(page, server_url):
+    def whole(content):
+        for c in content["coverage"]:
+            c["extent"] = "full"
+        content["review"] = {"verdict": "good", "summary": "Every decision is covered.", "passes": 0, "plan_faults": [], "fixed": [], "decisions": []}
+    round_as(page, "tasks-good", "tasks", whole)
+    open_design(page, server_url, "tasks-good")
+    page.wait_for_selector("#v-numbers")
+    assert numbers(page) == {"full": "100%", "part": "0", "none": "0"} and states(page) == {"full": "ok", "part": "zero", "none": "zero"}
+    assert page.locator("#v-decisions, #v-faults").count() == 0
+    page.unroute("**/designs/tasks-good/steps/tasks/rounds/*")
+    round_as(page, "tasks-good", "tasks", lambda content: [content.pop(k) for k in ("coverage", "review")])  # nothing to count from: no number is made up
+    open_design(page, server_url, "tasks-good")
+    page.wait_for_selector("#no-review")
+    assert page.locator("#v-numbers").count() == 0 and "%" not in page.inner_text("#verdict")
+
+
+def test_a_row_the_reviewer_left_without_a_note_shows_the_builders_reason(page, server_url):
+    def quiet(content):
+        content["review"]["decisions"] = [{"decision": "sec-lifetime", "claimed": "none", "found": "none", "note": ""},
+                                          {"decision": "db-expiry", "claimed": "none", "found": "none", "note": "The reviewer's own words."}]
+    round_as(page, "tasks-good", "tasks", quiet)
+    open_design(page, server_url, "tasks-good")
+    page.wait_for_selector("#v-decisions")
+    why = {c["decision"]: c["why"] for c in api(server_url, "/designs/tasks-good/steps/tasks/rounds/1")["content"]["coverage"]}
+    missing = lambda d: page.locator(f"#v-decisions tr[data-decision={d}] td").nth(2).inner_text()  # noqa: E731
+    assert why["sec-lifetime"] and missing("sec-lifetime") == why["sec-lifetime"]
+    assert why["db-expiry"] and missing("db-expiry") == "The reviewer's own words."  # the reviewer's note wins
+    # a round that names what it leaves out in `uncovered`: the reason is taken from there
+    round_as(page, "tasks-old", "tasks", lambda content: content["review"]["decisions"][1].update(note=""))
+    open_design(page, server_url, "tasks-old")
+    page.wait_for_selector("#v-decisions")
+    assert page.locator("#v-decisions tr[data-decision=api-rate] td").nth(2).inner_text() == "No task yet."
+
+
+def test_a_map_with_holes_is_warned_of_before_accept_and_a_clean_map_has_no_such_line(page, server_url):
+    open_design(page, server_url, "tasks-sample")
+    page.wait_for_selector("#v-warning")
+    ds = [d for d in api(server_url, "/designs/tasks-sample/steps/map/rounds/4")["content"]["decisions"] if d["status"] != "rejected"]
+    protos = sum(d["kind"] == "prototype" for d in ds)
+    forks = sum(d["status"] == "fork" for d in ds if d["kind"] != "prototype")
+    waiting = sum(d["status"] in ("pending", "back_for_approval") for d in ds if d["kind"] != "prototype")
+    assert (protos, forks, waiting) == (1, 1, 7)
+    assert page.inner_text("#v-warning") == "The map still has 1 open prototype, 1 unsolved fork and 7 decisions you have not approved. A plan built on them will most probably be built wrong."
+    # read before Accept is pressed: right under the numbers, over everything else; and Accept stays one plain press
+    assert page.locator("#verdict > *").nth(1).get_attribute("id") == "v-warning" and page.locator("#accept").is_enabled() and page.locator("dialog[open]").count() == 0
+    # only the kinds the map has are named
+    def one_fork(content):
+        approved_map(content)
+        content["decisions"][0]["status"] = "fork"
+    round_as(page, "tasks-sample", "map", one_fork)
+    open_design(page, server_url, "tasks-sample")
+    page.wait_for_selector("#v-warning")
+    assert page.inner_text("#v-warning") == "The map still has 1 unsolved fork. A plan built on them will most probably be built wrong."
+    page.unroute("**/designs/tasks-sample/steps/map/rounds/*")
+    round_as(page, "tasks-sample", "map", approved_map)
+    open_design(page, server_url, "tasks-sample")
+    page.wait_for_selector("#v-numbers")
+    assert page.locator("#v-warning").count() == 0 and "The map still has" not in page.inner_text("#main")
+    seen = calls(page)
+    page.click("#accept")
+    page.wait_for_selector(".done")
+    assert ("POST", "/designs/tasks-sample/steps/tasks/accept") in seen
 
 
 def test_the_plan_link_of_the_verdict_screen_leads_to_the_wave_systems_page(page, server_url):
@@ -860,7 +973,10 @@ def test_a_tasks_round_of_an_earlier_version_still_opens_on_the_verdict_screen(p
     page.wait_for_selector("#verdict")
     # no word about where the round came from (owner, 2026-12-02); the plan's counts are not known
     assert "earlier version" not in page.inner_text("#main").lower() and page.locator("#v-plan .fact").count() == 0
-    assert page.inner_text("#v-summary b") == "Good"
+    assert page.locator("#v-summary b").count() == 0
+    # its numbers are the ones its tasks give, as the whole plan's page counts them: one decision has a task, the others none
+    assert [n.replace("\n", " | ") for n in page.locator("#v-numbers .num").all_inner_texts()] == ["5% | 1 of 19 | covered in full", "0 | covered in part", "18 | not covered"]
+    assert states(page) == {"full": "gap", "part": "zero", "none": "gap"}
     # that version listed every decision: only the one that is not whole shows
     assert page.locator("#v-decisions tr[data-decision]").count() == 1 and page.locator("#v-decisions tr[data-decision]").get_attribute("data-decision") == "api-rate"
     page.goto(server_url + page.get_attribute("#plan-link", "href"))
