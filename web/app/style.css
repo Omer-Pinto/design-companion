@@ -324,32 +324,63 @@ dialog::backdrop { background: rgba(2, 3, 10, .62); backdrop-filter: blur(3px); 
   #found, .choices, #results { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* task breakdown, done */
-#verdict, #now, #how { background: rgba(0, 0, 0, .28); border: 1px solid var(--hair); border-radius: 10px; padding: 14px 16px; }
-#verdict ul { margin: 4px 0 0; padding-left: 20px; }
-.run-lines { font-size: 13px; margin-top: 6px; }
-.run-lines .cur { color: var(--gold); font-weight: 600; }
-.run-lines .cur::before { content: "\25B6  "; }
-#how > summary { cursor: pointer; }
-/* the task breakdown's verdict: the plan in one line, a word, two sentences, small tables */
-.run-lines .item { padding-left: 22px; color: var(--muted); }
-#v-plan { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0; font-size: 13px; }
-#v-plan .fact { border: 1px solid var(--hair); border-radius: 6px; padding: 2px 9px; }
-#v-plan #plan-link { margin-left: auto; font-weight: 600; }
-#v-summary { margin: 0; font-size: 15px; }
-#verdict .chip { display: inline-block; border-radius: 6px; padding: 1px 9px; font: 600 12px/1.6 inherit; white-space: nowrap; }
-#verdict .chip.full { background: rgba(47, 217, 122, .16); color: #2fd97a; }
-#verdict .chip.part { background: rgba(242, 200, 119, .16); color: #f2c877; }
-#verdict .chip.none { background: rgba(255, 93, 93, .16); color: #ff7a7a; }
-.v-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.v-table th { text-align: left; font-weight: 600; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; opacity: .6; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--hair); }
-.v-table td { padding: 6px 10px 6px 0; vertical-align: top; border-bottom: 1px solid var(--hair); }
-.v-table tr:last-child td { border-bottom: 0; }
-.v-table td.v-name { font-weight: 600; width: 24%; }
-.v-table td.v-name small { display: block; font-weight: 400; opacity: .6; }
-.v-table td.bad { color: #ff7a7a; white-space: nowrap; }
-#v-fixed { font-size: 13px; }
-#v-passes, #v-old { margin: 0; font-size: 12px; }
+/* task breakdown: a summary page, read in ten seconds. Three text styles and no more: the heading (serif), the body, and one
+   small muted style for every label, fact and note. One accent: the verdict's word. No boxes inside the box: hairlines and
+   one rhythm of spacing (--gap between parts, half of it around a fold). */
+.tb { --gap: 22px; --small: 13px; padding: 26px 30px 28px; font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.tb h2 { margin: 0; }
+.tb p { margin: 0; }
+.tb small, .tb .label, .tb .cap, #v-plan, #v-old, #v-passes, .v-table th, .run-lines { font: 400 var(--small)/1.5 var(--sans); letter-spacing: 0; text-transform: none; color: var(--muted); }
+/* under the heading: a notice first, then the plan in one line with the way to read it whole */
+#v-old { margin-top: 8px; }
+#v-plan { margin-top: 6px; }
+#v-plan .fact::after { content: "\00B7"; display: inline-block; margin: 0 .6em; }
+#v-plan a { white-space: nowrap; }
+/* the parts of the screen, top to bottom: one hairline and one gap between them */
+#now, #verdict, #send { margin-top: var(--gap); padding-top: var(--gap); border-top: 1px solid var(--hair); }
+#verdict > * + * { margin-top: var(--gap); }
+.tb .fold, #verdict > .fold { margin-top: calc(var(--gap) / 2); padding-top: calc(var(--gap) / 2); border-top: 1px solid var(--hair); }
+.tb > .fold + #send { margin-top: calc(var(--gap) / 2); }
+/* the verdict: the word, then the reviewer's two sentences */
+.v-hero b { display: block; margin-bottom: 4px; font: italic 400 24px/1.2 var(--serif); letter-spacing: .01em; }
+.v-hero p { max-width: 46em; }
+.v-hero .full { color: var(--ok); }
+.v-hero .none { color: var(--bad); }
+/* what is not whole: a row each */
+.v-table th { padding: 0 20px 6px 0; border-bottom: 1px solid var(--hair); }
+.v-table td { padding: 9px 20px 9px 0; border-bottom: 1px solid var(--hair); }
+.v-table th:last-child, .v-table td:last-child { padding-right: 0; }
+.v-table tr:last-child td { border-bottom: 0; padding-bottom: 0; }
+.v-table tr:hover { background: none; }
+.v-table .v-name { width: 27%; }
+.v-table .v-found { width: 21%; }
+.v-table small { display: block; }
+.found { white-space: nowrap; }
+.found::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; vertical-align: 1px; background: var(--muted); }
+.found.full::before { background: var(--ok); }
+.found.part::before { background: var(--gold); }
+.found.none::before { background: var(--bad); }
+.tb .v-claim.short { color: var(--bad); }
+/* what opens by a click: one closed line each, the same everywhere */
+.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 9px; border-radius: 4px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: "\203A"; flex: none; width: 8px; color: var(--gold); transition: rotate .15s; }
+.fold[open] > summary::before { rotate: 90deg; }
+.fold > summary:hover { color: var(--gold); }
+.fold > :not(summary) { margin: 8px 0 4px 17px; }
+.fold ul { padding-left: 17px; }
+.fold li + li { margin-top: 3px; }
+/* the run, a line an event */
+.run-lines > div { padding-left: 5.6em; text-indent: -5.6em; font-variant-numeric: tabular-nums; }
+.run-lines .item { padding-left: 7.2em; }
+.run-lines .cur { color: var(--ink); }
+.run-lines .cur::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 9px; border-radius: 50%; background: var(--ok); animation: pulse 1.6s infinite; }
+#now .label { margin-bottom: 6px; }
+/* what he sends back */
+#send { display: flex; flex-direction: column; gap: 14px; }
+#layout { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
+#layout .label { margin-right: 10px; }
+#send a.result { display: inline; padding: 0; border: 0; font: inherit; color: var(--gold); text-decoration: underline; }
 
 /* done: the end of the process. The sun of the opening page, the design's name, what it holds, and its three results as three doors. */
 .done { max-width: 1180px; min-height: 100%; margin: 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; padding-bottom: 5vh; }
