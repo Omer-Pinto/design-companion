@@ -271,7 +271,7 @@
   .zs .nums { gap: 14px; }
   .zs .nums b { font-size: 26px; }
   .zs .verdict { font-size: 19px; max-width: 380px; }
-  .zsaid { margin: 0 0 4px; max-width: 380px; font: italic 15px/1.4 var(--serif); overflow-wrap: anywhere; }   /* the agents' own sentence on the zone, where the page's word stands when they wrote none; on the sun, their answer to a comment on the whole design */
+  .zsaid { margin: 0 0 4px; max-width: 380px; font: italic 15px/1.4 var(--serif); overflow-wrap: anywhere; }   /* the agents' own sentence on the zone, where the page's word stands when they wrote none; on the sun, their answer to a comment on the whole design, under its own label */
   .zs .verdict small { font-size: 12px; margin-top: 2px; }
   .zs .lg { color: var(--muted); }
   .zname { position: relative; display: inline-block; margin-top: 4px; }
@@ -598,9 +598,9 @@ function replyRow(zid) {
 }
 function parts(i, zid, s) {
   const R = S.rounds[i].round;
-  if (i !== S.cur) { const v = verdict(i, zid), said = zid ? zoneSaid(i, zid) : sunSaid(i);   // a frozen round: what arrived, and what it came with; the agents' own sentence (on the sun: their answer to a comment on the whole design) stands where the page's word does
+  if (i !== S.cur) { const v = verdict(i, zid);   // a frozen round: what arrived, and what it came with
     return `<div><p class="hh">As it arrived</p><div class="nums">${numbers(s, !zid)}</div></div>
-    <div><p class="hh">Round ${R} came with</p>${!zid && progress(i) ? `<p class="verdict" style="color:${TONE[0]};font-size:19px">${esc(progress(i))}</p>` : ""}${said ? `<p class="zsaid" style="color:${TONE[v.tone]}">${esc(said)}</p>` : !zid && progress(i) ? "" : `<p class="verdict" style="color:${TONE[v.tone]}">${v.word}</p>`}<div class="krow">${agentsRow(i, zid)}</div></div>`; }
+    <div><p class="hh">Round ${R} came with</p>${!zid && progress(i) ? `<p class="verdict" style="color:${TONE[0]};font-size:19px">${esc(progress(i))}</p>` : zid && zoneSaid(i, zid) ? `<p class="zsaid" style="color:${TONE[v.tone]}">${esc(zoneSaid(i, zid))}</p>` : `<p class="verdict" style="color:${TONE[v.tone]}">${v.word}</p>`}<div class="krow">${agentsRow(i, zid)}</div></div>`; }
   const y = replyRow(zid), b = S.cur - 1, n = S.rounds[b].decisions.filter(d => d.from_agents.change && (!zid || d.zone === zid)).length;   // the working copy: live counts and your marks; what the round came with is one link away, in the frozen round
   return `<div><p class="hh">Right now</p><div class="nums">${numbers(s, !zid)}</div></div>
     ${y ? `<div><p class="hh">${S.sent ? "Your marks, as sent" : "Your marks so far"}</p><div class="krow">${y}</div></div>` : ""}
@@ -1227,6 +1227,8 @@ function stubs() {
   el.innerHTML = col(L, "l") + col(R, "r");
   [...el.children].forEach((b, j) => (STUBS[j].w = b.offsetWidth));
 }
+// the agents' answer to a comment on the whole design, on the opened sun: in the round that answers it as it arrived, and in current changes on that round, where it stands over the field for the next comment
+function sunAnswer(i) { return sunSaid(i) ? `<div><p class="hh">The agents' answer</p><p class="zsaid">${esc(sunSaid(i))}</p></div>` : ""; }
 function sunStats() {
   if (document.activeElement && document.activeElement.id === "snote") return;   // do not rebuild the field while it is being typed in
   const i = S.view, s = stats(i), v = verdict(i), ro = readOnly();
@@ -1234,6 +1236,7 @@ function sunStats() {
     <div><p class="k">${past() ? `Round ${map().round}, as it arrived` : `✎ Current changes on round ${map().round}`}</p><h2>${esc(map().title)}</h2></div>
     ${parts(i, null, s)}
     ${bars(null, i, 440, 132)}
+    ${sunAnswer(i)}
     ${past() ? "" : `<div class="zend"><textarea id="snote" rows="1" aria-label="Comment on the whole design" placeholder="Say something about the whole design…" ${ro ? (LV.on ? "disabled" : "readonly") : ""}>${esc(map().from_human.comment)}</textarea><button class="donebtn" data-act="done" ${ro && LV.on ? "disabled" : ""}>Done ↵</button></div>`}</div>`;
 }
 const zchips = (list, more) => { const show = more ? list : list.slice(0, 5); return show.map(q => `<button class="chip" data-go="${q.id}">${dot(q)}${esc(q.title)}</button>`).join("") + (list.length > show.length ? `<button class="link" data-act="zmore">+${list.length - show.length} more</button>` : ""); };

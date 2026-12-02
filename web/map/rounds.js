@@ -25,7 +25,7 @@
   window.ROUNDS = [
     round(1, r1, "First sketch: the eight decisions everything else hangs on."),
     round(2, r2, "You approved three foundations. Five decisions were added under them."),
-    { ...round(3, r3, "As you asked, the design stays small: most of it is approved, and only passwordless sign-in is proposed."), _answers: true },
-    Object.assign(M, { removed: M.report.zones.flatMap(z => z.removed) }),
+    round(3, r3, "Most of the design is approved. Passwordless sign-in is proposed."),
+    Object.assign(M, { removed: M.report.zones.flatMap(z => z.removed), _answers: true }),
   ];
 })();

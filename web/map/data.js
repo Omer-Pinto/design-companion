@@ -18,7 +18,7 @@ window.MAP = {
   restored_from: null,
 
   report: {
-    summary: "You rejected passwordless sign-in and asked for a shorter lifetime and a safer accept route. All three are applied. Two approved decisions are back for your approval because of the shorter lifetime and the new accept route. Five new decisions follow from the changes, one of them is a choice for you.",
+    summary: "You rejected passwordless sign-in and asked for a shorter lifetime and a safer accept route. All three are applied.",
     zones: [
       { zone: "sec", summary: "Lifetime is now 72 hours. Passwordless sign-in is gone.",
         added: [], changed: ["sec-lifetime"], back_for_approval: [],

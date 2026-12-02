@@ -173,7 +173,7 @@ def _sample() -> dict:
         "state": "idle", "started_at": None, "script": [],
         "rounds": {"zones": [zones_round], "map": copy.deepcopy(SAMPLE_ROUNDS), "tasks": [copy.deepcopy(SAMPLE_TASKS)]},
         "status": {"zones": "accepted", "map": "open", "tasks": "not_started"},
-        "changes": {}, "stream": [], "answered": {("map", 3)},  # round 3 answers a general comment, as in the mock
+        "changes": {}, "stream": [], "answered": {("map", 4)},  # round 4 answers a general comment, as in the mock
         "log": [{"at": LOG_AT.format(1), "step": "map", "text": "Map round 4 started"},
                 {"at": LOG_AT.format(30), "step": "map", "text": "Map round 4 arrived"}],
     }

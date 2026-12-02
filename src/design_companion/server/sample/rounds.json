@@ -619,7 +619,7 @@
   },
   "restored_from": null,
   "report": {
-   "summary": "As you asked, the design stays small: most of it is approved, and only passwordless sign-in is proposed.",
+   "summary": "Most of the design is approved. Passwordless sign-in is proposed.",
    "points": [
     {
      "text": "Your approvals applied"
@@ -1092,7 +1092,7 @@
   },
   "restored_from": null,
   "report": {
-   "summary": "You rejected passwordless sign-in and asked for a shorter lifetime and a safer accept route. All three are applied. Two approved decisions are back for your approval because of the shorter lifetime and the new accept route. Five new decisions follow from the changes, one of them is a choice for you.",
+   "summary": "You rejected passwordless sign-in and asked for a shorter lifetime and a safer accept route. All three are applied.",
    "points": [
     {
      "text": "Removed: 'Passwordless sign-in' (your rejection)"
