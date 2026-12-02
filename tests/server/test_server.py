@@ -95,6 +95,31 @@ def test_delete_is_refused_while_a_round_runs(client, project):
     assert (project / ".design-companion" / design / "state.json").is_file()
 
 
+def test_a_round_cannot_start_on_a_design_while_it_is_being_deleted(project, monkeypatch):
+    """Delete and Run Round pressed at the same moment (two tabs): one of them wins, never both. Here the delete is under way
+    when Run arrives: the round does not start, no worker is called, and the folder stays gone."""
+    import threading
+    calls, deleting, removed = [], threading.Event(), []
+    client = TestClient(create_app(call=lambda *a, **kw: calls.append(1)))
+    design = on_zones(client, project)
+    slow = Design.delete
+
+    def delete(self):  # the removal takes a moment, as on a big folder
+        deleting.set()
+        time.sleep(0.3)
+        slow(self)
+
+    monkeypatch.setattr(Design, "delete", delete)
+    gone = threading.Thread(target=lambda: removed.append(client.delete(f"/api/designs/{design}", params=q(project)).status_code))
+    gone.start()
+    assert deleting.wait(5)
+    run = TestClient(client.app).post(f"/api/designs/{design}/steps/zones/run", params=q(project))
+    gone.join(5)
+    time.sleep(0.2)  # a round wrongly started would have called its worker by now
+    assert removed == [200] and run.status_code != 200, run.text
+    assert calls == [] and not (project / ".design-companion" / design).exists()
+
+
 def test_delete_never_leaves_the_projects_designs_folder(client, project, tmp_path):
     design = make(client, project)
     home = project / ".design-companion"

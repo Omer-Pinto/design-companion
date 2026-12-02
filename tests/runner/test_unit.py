@@ -127,14 +127,40 @@ def test_stream_lines_of_every_kind_of_event_whole():
         assert r.stream_lines(event) == lines, str(event)[:200]
 
 
-def fake_claude(tmp_path, monkeypatch, events):
-    """A `claude` on the PATH that prints these lines and ends."""
+def fake_claude(tmp_path, monkeypatch, events, then=""):
+    """A `claude` on the PATH that prints these lines, then runs `then` (Python), and ends. Ctrl-C ends it as it ends a real one,
+    even when the tests run where Ctrl-C is ignored."""
     (tmp_path / "out.txt").write_text("\n".join(e if isinstance(e, str) else json.dumps(e) for e in events) + "\n")
     exe = tmp_path / "bin" / "claude"
-    exe.parent.mkdir()
-    exe.write_text(f"#!/bin/sh\ncat {tmp_path / 'out.txt'}\n")
+    exe.parent.mkdir(exist_ok=True)
+    exe.write_text(f"#!{sys.executable}\nimport signal, sys, time\nsignal.signal(signal.SIGINT, signal.SIG_DFL)\n"
+                   f"sys.stdout.write(open({str(tmp_path / 'out.txt')!r}).read())\nsys.stdout.flush()\n{then}\n")
     exe.chmod(0o755)
     monkeypatch.setenv("PATH", f"{exe.parent}{os.pathsep}{os.environ['PATH']}")
+
+
+INIT = {"type": "system", "subtype": "init", "session_id": "s1", "model": "claude-fable-5-2"}
+
+
+def test_stop_interrupts_the_call_and_its_result_says_it_was_stopped(tmp_path, monkeypatch):
+    """The human's Stop: the agent's process and what it started end at once, and the result says it was a stop, not a failure."""
+    fake_claude(tmp_path, monkeypatch, [INIT], then="import subprocess; subprocess.Popen(['sleep', '20']); time.sleep(20)")
+    pids = []
+    result = r.run(tmp_path, "hi", on_start=pids.append, on_stream=lambda lines: r.stop(pids[0]))  # Stop as soon as it speaks
+    assert result.stopped is True and result.session_id == "s1" and result.exit_code != 0
+    assert not r.is_alive(pids[0])
+    r.stop(pids[0])  # a Stop that comes after the call ended does no harm
+
+
+def test_a_call_that_crashes_is_an_error_in_its_own_words_and_not_a_stop(tmp_path, monkeypatch):
+    fake_claude(tmp_path, monkeypatch, [INIT], then="sys.stderr.write('Error: the connection was lost\\n'); sys.exit(3)")
+    crashed = r.run(tmp_path, "hi")
+    assert (crashed.is_error, crashed.stopped, crashed.exit_code, crashed.session_id) == (True, False, 3, "s1")
+    assert "the connection was lost" in crashed.result
+    # a call that ends with an error code is an error even when its last event says it went well
+    (tmp_path / "bin" / "claude").unlink()
+    fake_claude(tmp_path, monkeypatch, [INIT, {"type": "result", "is_error": False, "result": "ok", "session_id": "s1"}], then="sys.exit(1)")
+    assert r.run(tmp_path, "hi").is_error is True
 
 
 def test_run_hands_the_stream_on_and_a_bad_event_or_a_failing_reader_does_not_end_the_call(tmp_path, monkeypatch):
