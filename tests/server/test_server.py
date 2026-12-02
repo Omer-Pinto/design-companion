@@ -223,6 +223,10 @@ def test_help_page_and_home(client):
     assert "<html" in client.get("/help").text.lower()
     assert client.get("/", follow_redirects=False).headers["location"] == "/map/"
     assert client.get("/app/").status_code == 200
+    page = client.get("/map/")  # the map page and the sample files it loads
+    assert page.status_code == 200 and '<script src="data.js">' in page.text
+    for name in ("data.js", "rounds.js", "why-small.js", "data-large.js", "sky.js"):
+        assert client.get(f"/map/{name}").status_code == 200, name
 
 
 def test_recovery_runs_once_in_the_background_before_answering(project):
