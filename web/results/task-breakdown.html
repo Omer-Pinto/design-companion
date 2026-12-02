@@ -31,7 +31,6 @@
   #views a{color:var(--ink2);text-decoration:none;padding:4px 12px;border-radius:6px}
   #views a.on{background:var(--surface2);color:var(--ink);font-weight:600}
   #views .sum{margin-left:auto;color:var(--muted)}
-  .oldnote{background:#3a2d12;border:1px solid var(--accent);border-radius:8px;padding:10px 16px;font-size:13px;color:#f0d9a8;margin:0 0 18px}
 
   /* ---- task_breakdown.html ---- */
   .tb h1{font-size:24px;margin:0 0 4px}
@@ -102,7 +101,6 @@
   <span class="sum" id="sum"></span>
 </nav>
 <div class="doc">
-  <div id="oldnote" class="oldnote" hidden></div>
   <div class="view tb" id="v-plan"></div>
   <div class="view cv" id="v-coverage"></div>
 </div>
@@ -113,7 +111,6 @@ const plan=DATA.plan||{waves:[]}, st=DATA.status||{waves:[]}, FLAT=DATA.mode==='
 // the other page of the plan: a file beside this one, or the same address on the site (the page's own question mark goes along)
 const pageUrl=(page,view)=>((DATA.links||{})[page]||'#')+location.search+(view?'#'+view:'');
 document.querySelectorAll('#views a[data-page]').forEach(a=>{ a.href=pageUrl(a.dataset.page,a.dataset.view); });
-if(DATA.note){ const o=document.getElementById('oldnote'); o.hidden=false; o.textContent=DATA.note; }
 const tid=(w,p,n)=>`t-${w}-${p}-${n}`.replace(/[^\w-]/g,'_');
 const taskRow=(w,p,t)=>{
   const pv=(t.pvRef?`<span class="ref">${esc(t.pvRef)}</span> `:'')+esc(t.pv||'');

@@ -157,12 +157,12 @@ def test_a_page_opened_at_a_view_shows_that_view(tmp_path, page):
     assert page.is_visible("#v-coverage") and not page.is_visible("#v-plan") and page.locator("#views a.on").inner_text() == "Coverage of the map"
 
 
-def test_a_round_of_an_earlier_version_opens_with_a_note_and_never_an_error(tmp_path, page):
+def test_a_round_of_an_earlier_version_opens_with_no_word_about_it_and_never_an_error(tmp_path, page):
     seen, errors = opened(tmp_path, page, old_breakdown() | {"review": None}, VALID_MAP)
-    assert errors == [] and "An earlier version" in page.inner_text("#oldnote")
+    assert errors == [] and "earlier version" not in page.inner_text("body").lower()
     assert "Read the file" in page.inner_text("#v-plan") and page.locator("#v-plan h2").count() == 2
     page.click("#views a[data-view=coverage]")
     assert "Prototype: nothing to build." in page.locator("tr[data-decision=api-ui]").inner_text()
-    page.click("#views a[data-page=progress]")  # its progress page opens too, with the same note
+    page.click("#views a[data-page=progress]")  # its progress page opens too
     page.wait_for_selector("#v-progress h1")
-    assert "An earlier version" in page.inner_text("#oldnote") and page.locator(".wrow").count() == 2 and errors == []
+    assert "earlier version" not in page.inner_text("body").lower() and page.locator(".wrow").count() == 2 and errors == []

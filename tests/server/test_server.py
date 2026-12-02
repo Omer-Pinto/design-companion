@@ -292,7 +292,7 @@ def test_a_tasks_round_of_an_earlier_version_still_opens_and_can_be_accepted(cli
     d, design = at_tasks(client, project, old)
     url = f"/result-pages/{design}/tasks.html"
     before = client.get(url, params={**q(project), "round": "latest"})
-    assert before.status_code == 200 and "An earlier version" in before.text
+    assert before.status_code == 200 and "An earlier version" not in before.text
     assert ("Read the file" in before.text) == (old is OLD_ROUND)
     assert client.get(f"/api/designs/{design}/steps/tasks/rounds/1", params=q(project)).json()["content"] == old
     assert client.post(f"/api/designs/{design}/steps/tasks/accept", params=q(project)).status_code == 200

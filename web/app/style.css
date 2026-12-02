@@ -330,9 +330,8 @@ dialog::backdrop { background: rgba(2, 3, 10, .62); backdrop-filter: blur(3px); 
 .tb { --gap: 22px; --small: 13px; padding: 26px 30px 28px; font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .tb h2 { margin: 0; }
 .tb p { margin: 0; }
-.tb small, .tb .label, .tb .cap, #v-plan, #v-old, #v-passes, .v-table th, .run-lines { font: 400 var(--small)/1.5 var(--sans); letter-spacing: 0; text-transform: none; color: var(--muted); }
+.tb small, .tb .label, .tb .cap, #v-plan, #v-passes, .v-table th, .run-lines { font: 400 var(--small)/1.5 var(--sans); letter-spacing: 0; text-transform: none; color: var(--muted); }
 /* under the heading: a notice first, then the plan in one line with the way to read it whole */
-#v-old { margin-top: 8px; }
 #v-plan { margin-top: 6px; }
 #v-plan .fact::after { content: "\00B7"; display: inline-block; margin: 0 .6em; }
 #v-plan a { white-space: nowrap; }

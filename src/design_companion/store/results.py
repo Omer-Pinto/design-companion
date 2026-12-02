@@ -52,7 +52,6 @@ def _map_page(m: dict) -> str:
 
 PLAN_DIR = "plan"  # inside the design's folder: the plan's files, in the wave system's own format
 PLAN, STATUS, LEDGER, COVERAGE = "plan.json", "status.json", "ledger.jsonl", "coverage.json"
-OLD = "An earlier version of Design Companion made this plan, so parts of it may be missing."
 
 
 def is_old(t: dict) -> bool:
@@ -111,23 +110,22 @@ def _data(d: Design, live: bool = False) -> dict:
 
 def page_data(m: dict, t: dict, d: Design | None = None, links: dict = SERVED) -> dict:
     """What the two pages draw from: the plan, its status, its ledger, the coverage and the map's decisions (`m` the map, `t` the tasks round)."""
-    note = None
-    if is_old(t):
-        note = OLD
+    old = is_old(t)
+    if old:
         try:
             t = _upgrade(t, m)
             json.dumps(planlib.fresh_status(t["plan"]))
-        except (KeyError, TypeError, AttributeError):  # not even the earlier shape: the note alone
+        except (KeyError, TypeError, AttributeError):  # not even the earlier shape: an empty plan
             t = {"mode": "waves", "plan": {"project": m.get("title", ""), "waves": []}, "ledger": [], "coverage": [], "review": None}
     plan = t["plan"]
     status, ledger = planlib.fresh_status(plan), planlib.stamped(t.get("ledger") or [])
-    if d is not None and note is None and (found := _files(d)):  # the round's own when the files cannot be read
+    if d is not None and not old and (found := _files(d)):  # the round's own when the files cannot be read
         plan, status, ledger = found
     zone = {z.get("id"): z.get("title") for z in m.get("zones") or []}
     decisions = [{"id": x["id"], "title": x.get("title") or x["id"], "zone": x.get("zone"), "zoneTitle": zone.get(x.get("zone")) or x.get("zone"),
                   "status": x.get("status")} for x in m.get("decisions") or []]
     return {"mode": t.get("mode"), "plan": plan, "status": status, "ledger": ledger, "coverage": t.get("coverage") or [],
-            "decisions": decisions, "review": t.get("review"), "note": note, "links": links}
+            "decisions": decisions, "review": t.get("review"), "links": links}
 
 
 TITLES = {"tasks": "Task Breakdown", "progress": "Progress"}

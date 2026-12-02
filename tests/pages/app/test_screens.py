@@ -407,16 +407,16 @@ def test_the_plans_two_pages_lead_to_each_other_inside_the_site_and_leaving_is_o
     frame.locator("#v-plan h1").wait_for()
     assert frame.locator("#views a").all_inner_texts() == ["Task breakdown", "Coverage of the map", "Progress"]
     frame.locator("#views a[data-page=progress]").click()  # the other page opens here, in place of this one
-    page.wait_for_function("location.hash === '#result=plan-progress' && document.querySelector('#result-view h2').textContent === \"The plan's progress, as it stands\"")
+    page.wait_for_function("location.hash === '#result=plan-progress' && document.querySelector('#result-view h2').textContent === \"Task breakdown: the plan's progress\"")
     frame.locator("#v-progress h1").wait_for()
-    assert page.inner_text("#result-view h2") == "The plan's progress, as it stands" and len(page.context.pages) == 1
+    assert page.inner_text("#result-view h2") == "Task breakdown: the plan's progress" and len(page.context.pages) == 1
     assert page.get_attribute("iframe#result", "src") == f"/result-pages/tasks-sample/progress.html?project={quote(PROJECT, safe='')}&round=latest"
     assert page.get_attribute("#result-alone", "href") == page.get_attribute("iframe#result", "src")
     assert frame.locator(".wrow").count() == 4 and page.locator("#accept").is_visible()
     frame.locator("#views a[data-view=coverage]").click()  # the coverage is a view of the task breakdown: one click from the progress too
-    page.wait_for_function("location.hash === '#result=plan&view=coverage' && document.querySelector('#result-view h2').textContent === \"The whole plan, as it stands\"")
+    page.wait_for_function("location.hash === '#result=plan&view=coverage' && document.querySelector('#result-view h2').textContent === \"Task breakdown: the whole plan\"")
     frame.locator("#v-coverage tr[data-decision]").first.wait_for()
-    assert page.inner_text("#result-view h2") == "The whole plan, as it stands" and frame.locator("#v-coverage").is_visible() and not frame.locator("#v-plan").is_visible()
+    assert page.inner_text("#result-view h2") == "Task breakdown: the whole plan" and frame.locator("#v-coverage").is_visible() and not frame.locator("#v-plan").is_visible()
     assert page.get_attribute("iframe#result", "src").endswith("&round=latest#coverage")
     frame.locator("#views a[data-view=plan]").click()  # a view of the same page: nothing is loaded
     assert frame.locator("#v-plan").is_visible()
@@ -504,7 +504,7 @@ def test_the_whole_plan_opens_inside_the_site_from_the_task_breakdown_and_return
     page.wait_for_selector("iframe#result")
     assert len(page.context.pages) == 1 and page.url == start + "#result=plan"  # no tab of its own any more
     assert page.get_attribute("iframe#result", "src") == f"/result-pages/tasks-sample/tasks.html?project={quote(PROJECT, safe='')}&round=latest"
-    assert "Back to Task breakdown" in page.inner_text("#result-back") and page.locator("#strip .row").is_visible()
+    assert "Back to the summary" in page.inner_text("#result-back") and page.locator("#strip .row").is_visible()
     assert page.locator("#accept").is_visible()  # the bar still moves the design
     page.click("#result-back")
     page.wait_for_selector("#verdict")
@@ -858,15 +858,14 @@ def test_a_tasks_round_of_an_earlier_version_still_opens_on_the_verdict_screen(p
     page.on("pageerror", lambda e: errors.append(str(e)))
     open_design(page, server_url, "tasks-old")
     page.wait_for_selector("#verdict")
-    # the notice sits directly under the heading, before everything else; the plan's counts are not known
-    assert "earlier version" in page.inner_text("#v-old") and "Send it back" in page.inner_text("#v-old") and page.locator("#v-plan .fact").count() == 0
-    assert page.locator(".tb h2 + #v-old").count() == 1
+    # no word about where the round came from (owner, 2026-12-02); the plan's counts are not known
+    assert "earlier version" not in page.inner_text("#main").lower() and page.locator("#v-plan .fact").count() == 0
     assert page.inner_text("#v-summary b") == "Good"
     # that version listed every decision: only the one that is not whole shows
     assert page.locator("#v-decisions tr[data-decision]").count() == 1 and page.locator("#v-decisions tr[data-decision]").get_attribute("data-decision") == "api-rate"
     page.goto(server_url + page.get_attribute("#plan-link", "href"))
-    page.wait_for_selector("#oldnote")
-    assert "An earlier version" in page.inner_text("#oldnote") and "One-time token" in page.inner_text("#v-plan") and errors == []
+    page.wait_for_selector("#v-plan h2")
+    assert "earlier version" not in page.inner_text("body").lower() and "One-time token" in page.inner_text("#v-plan") and errors == []
 
 
 def test_the_log_is_closed_newest_first_and_follows_the_polling(page, server_url):

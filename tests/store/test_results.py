@@ -75,7 +75,7 @@ def test_the_two_pages_hold_the_plan_its_fresh_status_the_ledger_and_the_coverag
         assert not re.search(r"<script[^>]*\ssrc=|<link[^>]*href=|https?://[a-z]|fetch\(|EventSource", page)
     data = data_of(html)
     assert data == data_of(progress)  # two pages of one plan
-    assert data["mode"] == "waves" and data["plan"] == SAMPLE_PLAN["plan"] and data["coverage"] == SAMPLE_PLAN["coverage"] and data["note"] is None
+    assert data["mode"] == "waves" and data["plan"] == SAMPLE_PLAN["plan"] and data["coverage"] == SAMPLE_PLAN["coverage"] and "note" not in data
     assert [w["status"] for w in data["status"]["waves"]] == ["pending"] * 4 and data["status"]["waves"][1]["parts"][0]["total"] == 2
     assert [r["kind"] for r in data["ledger"]] == ["test-recon", "test-recon", "note"] and all(r["ts"] for r in data["ledger"])
     assert {"id": "sec-token", "title": "One-time token", "zone": "sec", "zoneTitle": "Security", "status": "approved"} in data["decisions"]
@@ -156,11 +156,11 @@ def test_a_plan_with_script_tags_in_its_text_cannot_break_the_page(design):
 
 
 @pytest.mark.parametrize("mode", ["waves", "flat"])
-def test_a_round_of_an_earlier_version_is_shown_as_far_as_it_goes_with_a_note(design, mode):
+def test_a_round_of_an_earlier_version_is_shown_as_far_as_it_goes_with_no_word_about_it(design, mode):
     design.write_round("map", VALID_MAP)
     design.write_round("tasks", old_breakdown(mode) | {"review": None})
     data = data_of(write_page(design, "tasks").read_text())
-    assert "An earlier version" in data["note"] and data["mode"] == mode
+    assert "note" not in data and data["mode"] == mode
     tasks = [t["task"] for w in data["plan"]["waves"] for p in w["parts"] for t in p["tasks"]]
     assert tasks == ["Read the file", "Skip bad rows"]
     by = {c["decision"]: c for c in data["coverage"]}
@@ -169,9 +169,9 @@ def test_a_round_of_an_earlier_version_is_shown_as_far_as_it_goes_with_a_note(de
     assert plan_files(design) is None  # nothing of it is the wave system's: no files are written for it
 
 
-def test_a_round_that_is_no_plan_at_all_is_a_page_with_the_note_alone(design):
+def test_a_round_that_is_no_plan_at_all_is_an_empty_plan_and_no_error(design):
     design.write_round("tasks", {"tasks": [{"no": "id"}], "plan": "?"})
     data = data_of(write_page(design, "tasks").read_text())
-    assert "An earlier version" in data["note"] and data["plan"]["waves"] == [] and data["coverage"] == []
+    assert "note" not in data and data["plan"]["waves"] == [] and data["coverage"] == []
 
 

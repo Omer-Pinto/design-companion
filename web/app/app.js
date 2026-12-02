@@ -657,7 +657,7 @@ async function decisionNames() {
   return {};
 }
 // Under the heading: the plan in one quiet line with the way to read it whole. `round` is the stored round: today's is the
-// wave system's plan with its coverage; an earlier version's has `tasks`, and a notice says so first, where a notice belongs.
+// wave system's plan with its coverage; an earlier version's has `tasks`; it is shown as far as it goes, with no word about it.
 function planLine(round) {
   const waves = round.plan?.waves || [], all = waves.flatMap((w) => (w.parts || []).flatMap((p) => p.tasks || []));
   const parts = waves.reduce((k, w) => k + (w.parts || []).length, 0), tests = all.filter((t) => t.test).length, cov = round.coverage || [];
@@ -666,7 +666,6 @@ function planLine(round) {
   const facts = !all.length ? [] : [`${shape}${tests ? `, ${tests} of them tests` : ""}`,
     cov.length ? `${cov.length} decisions: ${count("full")} in full, ${count("part")} in part, ${count("none")} not covered` : null].filter(Boolean);
   return [
-    round.tasks && !round.coverage ? h("p", { id: "v-old", role: "note", text: "An earlier version of the application made this round. Send it back to get the wave system's plan." }) : null,
     h("p", { id: "v-plan" }, facts.map((t) => h("span", { class: "fact", text: t })),
       h("a", { id: "plan-link", href: `/result-pages/${enc(design)}/tasks.html?project=${enc(project)}&round=latest`, target: "_blank", text: "Read the whole plan" }))].filter(Boolean);
 }
@@ -703,7 +702,7 @@ function verdict(v, names = {}) {
 // A result opens inside the site: the bar stays, the result's own page shows under it. The address says which one
 // (#result=map, #result=tasks, #result=progress; #result=plan and #result=plan-progress: the plan as it stands, before Accept),
 // so the browser's Back leaves it and a bookmark opens it. The plan has two pages, as in the wave system: the task breakdown and the progress.
-const RESULTS = { map: "Design map result", tasks: "Task breakdown result", progress: "Progress", plan: "The whole plan, as it stands", "plan-progress": "The plan's progress, as it stands" };
+const RESULTS = { map: "Design map result", tasks: "Task breakdown result", progress: "Progress", plan: "Task breakdown: the whole plan", "plan-progress": "Task breakdown: the plan's progress" };
 const PLAN_PAGE = { tasks: "tasks", progress: "progress", plan: "tasks", "plan-progress": "progress" }; // which of the plan's two pages a result is
 const early = (k) => k.startsWith("plan"); // before Accept: drawn from the latest round
 function asked() {
@@ -748,7 +747,7 @@ async function resultView(k) {
   const url = (k === "map" || k === "tasks" ? (await call("GET", `${D}/steps/${k}/result`)).url
     : `/result-pages/${enc(design)}/${PLAN_PAGE[k]}.html?project=${enc(project)}${early(k) ? "&round=latest" : ""}`) + view;
   return h("div", { id: "result-view", "data-k": key },
-    h("header", {}, h("button", { id: "result-back", text: `‹  Back to ${label(look || state.step)}`, onclick: () => { leave(); strip(); render(); } }), h("h2", { text: RESULTS[k] }),
+    h("header", {}, h("button", { id: "result-back", text: early(k) ? "‹  Back to the summary" : `‹  Back to ${label(look || state.step)}`, onclick: () => { leave(); strip(); render(); } }), h("h2", { text: RESULTS[k] }),
       h("a", { id: "result-alone", href: url, target: "_blank", title: "The same page, alone in a tab", text: "Open in its own tab" })),
     h("iframe", { id: "result", src: url, title: RESULTS[k], onload: resultShown }));
 }
