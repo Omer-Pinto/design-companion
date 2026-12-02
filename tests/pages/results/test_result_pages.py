@@ -27,8 +27,7 @@ def test_the_design_map_page_opens_from_disk_frozen_with_its_json(tmp_path, page
     page.on("request", lambda r: seen.append(r.url))
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(path.as_uri() + "#key=0&sel=api-accept")
-    page.wait_for_function("document.querySelector('#ttl').textContent.length > 0")
-    page.wait_for_timeout(900)
+    page.wait_for_function("document.querySelector('#ttl').textContent.length > 0")  # drawn: what follows reads the page, not the moving sky
     assert page.inner_text("#ttl") == "Team invitations by email" and page.title() == "Team invitations by email"
     assert json.loads(page.evaluate("document.getElementById('map-json').textContent")) == SAMPLE_ROUNDS[3]
     assert page.locator("#rounds .stop").count() == 1 and "4" in page.inner_text("#rounds")

@@ -23,6 +23,29 @@ def api(server_url, path):
     return json.load(urllib.request.urlopen(f"{server_url}/api{path}?project={quote(PROJECT, safe='')}"))
 
 
+def until(get, enough=bool, wait=5.0):
+    """What `get` answers, once `enough` says it holds what was just done (a save takes a moment)."""
+    end = time.monotonic() + wait
+    while True:
+        got = get()
+        if enough(got) or time.monotonic() > end:
+            return got
+        time.sleep(0.05)
+
+
+def still(page):
+    """Every animation that ends has ended (a panel rising into place), and two frames are drawn: boxes can be measured."""
+    page.evaluate("""Promise.all(document.getAnimations().filter(a => a.effect.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})))
+        .then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))""")
+
+
+def next_look(page, what="/status"):
+    """Waits for the page's next look at the server (it looks about once a second) and the frame drawn after it."""
+    with page.expect_response(lambda r: what in r.url and "/api/" in r.url, timeout=5000):
+        pass
+    still(page)
+
+
 def shot(page, name):
     if SHOTS.is_dir():
         page.screenshot(path=str(SHOTS / f"2D-{name}.png"))
@@ -98,8 +121,7 @@ def test_zones_table_actions_save_the_whole_changes(page, server_url):
     assert page.locator("tr[data-zone=billing]").count() == 1
     page.fill("#comments", "Looks good")
     page.locator("#comments").blur()
-    page.wait_for_timeout(300)
-    saved = api(server_url, "/designs/zones-sample/steps/zones/changes")
+    saved = until(lambda: api(server_url, "/designs/zones-sample/steps/zones/changes"), lambda c: c.get("comment") == "Looks good")
     zc = {z["id"]: z for z in saved["zones"]}
     assert zc["sec"]["delete"] is True
     assert zc["mail"]["rename"] == "Mailing" and zc["mail"]["summary"] == "How mail goes"
@@ -124,6 +146,7 @@ def test_the_running_row_before_the_session_is_known_shows_no_null(page, server_
     assert "null" not in page.inner_text("#strip") and page.inner_text("#elapsed") == ""
 
 
+@pytest.mark.quick_rounds
 def test_run_round_shows_running_then_the_new_round_without_reload(page, server_url):
     open_design(page, server_url, "zones-sample")
     seen = calls(page)
@@ -215,8 +238,7 @@ def test_tasks_screen(page, server_url):
     page.check("input[value=flat]")
     page.fill("#comments", "fewer tasks")
     page.locator("#comments").blur()
-    page.wait_for_timeout(300)
-    assert api(server_url, "/designs/tasks-sample/steps/tasks/changes") == {"layout": "flat", "comment": "fewer tasks"}
+    assert until(lambda: api(server_url, "/designs/tasks-sample/steps/tasks/changes"), lambda c: c.get("comment")) == {"layout": "flat", "comment": "fewer tasks"}
     assert ("PUT", "/designs/tasks-sample/steps/tasks/changes") in seen
     shot(page, "tasks")
     page.click("#run")
@@ -310,10 +332,9 @@ def test_a_result_opens_inside_the_site_under_the_bar_and_back_returns_to_done(p
     assert abs(frame["y"] + frame["height"] - 1000) <= 1 and frame["height"] > 850  # the rest of the window is the result
     assert page.inner_text("#result-view h2") == "Task breakdown result" and "Back to Done" in page.inner_text("#result-back")
     shot(page, "done-result")
-    page.wait_for_timeout(1300)  # the polling draws nothing again: the page he reads is not loaded again
     page.evaluate("document.querySelector('#result').dataset.same = '1'")
+    next_look(page)  # the polling draws nothing again: the page he reads is not loaded again
     page.evaluate("render()")
-    page.wait_for_timeout(200)
     assert page.get_attribute("iframe#result", "data-same") == "1"
     assert page.frame_locator("#result").locator("h1").inner_text() == "A result page" and page.locator("#result-none").count() == 0
     steps = page.evaluate("history.length")
@@ -355,18 +376,12 @@ def test_done_opens_each_of_the_three_results_inside_the_site(page, server_url):
     open_design(page, server_url, "done-sample")
     page.wait_for_selector(".done")
     start = page.url
-    heads = {"map": "Design map result", "tasks": "Task breakdown result", "progress": "Progress"}
-    for k, head in heads.items():
-        page.click(f"#results a.result[data-step={k}]")
-        page.wait_for_selector("iframe#result")
-        assert page.url == start + f"#result={k}" and page.inner_text("#result-view h2") == head
-        assert page.locator("#strip .row").is_visible() and "Back to Done" in page.inner_text("#result-back")  # the bar stays
-        page.click("#result-back")
-        page.wait_for_selector(".done")
-        assert page.url == start
+    # the design map and the task breakdown: test_a_result_opens_inside_the_site_under_the_bar_and_back_returns_to_done
     # the progress is the plan's own second page, drawn as the wave system draws it, from the server
     page.click("#results a.result[data-step=progress]")
     page.wait_for_selector("iframe#result")
+    assert page.url == start + "#result=progress" and page.inner_text("#result-view h2") == "Progress"
+    assert page.locator("#strip .row").is_visible() and "Back to Done" in page.inner_text("#result-back")  # the bar stays
     assert page.get_attribute("iframe#result", "src") == f"/result-pages/done-sample/progress.html?project={quote(PROJECT, safe='')}"
     assert page.get_attribute("#result-alone", "href") == page.get_attribute("iframe#result", "src")
     frame = page.frame_locator("#result")
@@ -375,6 +390,9 @@ def test_done_opens_each_of_the_three_results_inside_the_site(page, server_url):
     page.reload()  # its address is its own: a reload, or a bookmark, opens it again
     page.wait_for_selector("iframe#result")
     assert page.inner_text("#result-view h2") == "Progress"
+    page.click("#result-back")
+    page.wait_for_selector(".done")
+    assert page.url == start
 
 
 def test_the_plans_two_pages_lead_to_each_other_inside_the_site_and_leaving_is_one_step(page, server_url):
@@ -499,8 +517,7 @@ def test_edit_sends_only_what_changed(page, server_url):
     page.locator("tr[data-zone=mail] .edit").click()
     page.fill(".et", "Mailing")
     page.click(".ok-edit")
-    page.wait_for_timeout(300)
-    zc = {z["id"]: z for z in api(server_url, "/designs/zones-sample/steps/zones/changes")["zones"]}
+    zc = {z["id"]: z for z in until(lambda: api(server_url, "/designs/zones-sample/steps/zones/changes"), lambda c: c["zones"])["zones"]}
     assert zc["mail"]["rename"] == "Mailing" and zc["mail"]["summary"] is None
 
 
@@ -528,8 +545,7 @@ def test_zones_without_a_round_can_still_add_and_comment(page, server_url):
     page.click("#add")
     page.fill("#comments", "start here")
     page.locator("#comments").blur()
-    page.wait_for_timeout(300)
-    saved = api(server_url, "/designs/empty-zones/steps/zones/changes")
+    saved = until(lambda: api(server_url, "/designs/empty-zones/steps/zones/changes"), lambda c: c.get("comment"))
     assert [z["id"] for z in saved["new_zones"]] == ["billing"] and saved["comment"] == "start here"
     shot(page, "zones-empty")
 
@@ -559,8 +575,7 @@ def test_saved_zones_changes_pass_the_real_reply_class(page, server_url):
     open_design(page, server_url, "zones-sample")
     bodies = _put_bodies(page)
     page.locator("tr[data-zone=sec] .delete").click()
-    page.wait_for_timeout(300)
-    saved = Reply.model_validate(bodies[-1])
+    saved = Reply.model_validate(until(lambda: bodies)[-1])
     assert saved.round == 1 and saved.sent_by == "human"
 
 
@@ -578,11 +593,11 @@ def test_saved_zones_changes_pass_the_real_reply_class_with_no_round(page, serve
     page.click("#add-zone")
     page.fill("#new-title", "Billing")
     page.click("#add")
-    page.wait_for_timeout(300)
-    saved = Reply.model_validate(bodies[-1])
+    saved = Reply.model_validate(until(lambda: bodies)[-1])
     assert saved.round == 0 and saved.map_id == "no-round-reply" and saved.settings.agent_runway == 3
 
 
+@pytest.mark.quick_rounds
 def test_screen_is_read_only_while_running(page, server_url):
     open_design(page, server_url, "zones-sample")
     page.click("#run")
@@ -627,10 +642,8 @@ def test_zones_screen_after_a_failed_round_shows_the_last_good_round(page, serve
 def test_the_map_page_is_read_only_in_a_failed_round_and_says_why(page, server_url):
     open_design(page, server_url, "failed-sample")
     frame = page.frame_locator("#map")
-    frame.locator("#ttl").wait_for()
-    page.wait_for_timeout(1500)
+    frame.locator("#draft:has-text('the last round failed: press Run to try again')").wait_for()
     assert frame.locator("[data-mark]:not([disabled])").count() == 0
-    assert "the last round failed: press Run to try again" in frame.locator("#draft").inner_text()
 
 
 def test_tasks_screen_sends_exactly_layout_and_comment(page, server_url):
@@ -639,9 +652,9 @@ def test_tasks_screen_sends_exactly_layout_and_comment(page, server_url):
     page.on("request", lambda r: sent.append(json.loads(r.post_data)) if r.method == "PUT" and "/changes" in r.url else None)
     page.fill("#comments", "fewer")
     page.locator("#comments").blur()
-    page.wait_for_timeout(300)
+    until(lambda: sent)
     page.check("input[value=flat]")
-    page.wait_for_timeout(300)
+    until(lambda: sent, lambda x: len(x) == 2)
     assert sent == [{"layout": "waves", "comment": "fewer"}, {"layout": "flat", "comment": "fewer"}]
 
 
@@ -673,6 +686,7 @@ def test_help_leaves_a_typed_comment_as_it_was(page, server_url):
     assert page.locator("#help-box").is_hidden() and page.input_value("#comments") == "split the mail zone"
 
 
+@pytest.mark.quick_rounds
 def test_map_step_with_no_map_round_shows_a_box_and_run_round(page, server_url):
     open_design(page, server_url, "map-first")
     page.wait_for_selector("#no-map")
@@ -826,7 +840,7 @@ def test_the_log_is_closed_newest_first_and_follows_the_polling(page, server_url
     assert re.match(r"\d\d:\d\d:\d\d ", rows.nth(0).inner_text())
     shot(page, "5B-log-open")
     # it drops from its toggle over the page: the map is not pushed down, and the log is as tall as its two lines
-    page.wait_for_timeout(300)
+    still(page)
     bar, m, log = (page.locator(x).bounding_box() for x in ("#strip", "iframe#map", "#log"))
     assert m["y"] == bar["height"] and m["y"] + m["height"] == 1000 and log["y"] >= bar["height"] and log["height"] < 120
     api_post(server_url, "/designs/team-invitations/steps/map/run")  # no reload: the polling brings the new lines
@@ -921,6 +935,7 @@ def test_the_log_shows_time_on_every_line_and_the_lines_of_all_steps(page, serve
 
 # ---------- issue #3: the round shows by itself, the new session, Copy, looking at an earlier step ----------
 
+@pytest.mark.quick_rounds
 def test_the_first_map_shows_by_itself_when_one_call_fails_as_the_round_arrives(page, server_url):
     open_design(page, server_url, "map-first")
     page.click("#run")
@@ -939,23 +954,29 @@ def test_the_first_map_shows_by_itself_when_one_call_fails_as_the_round_arrives(
     assert failed and page.locator("#strip:not([data-state=idle])").count() == 0
 
 
+@pytest.mark.quick_rounds
 def test_a_call_that_never_answers_does_not_stop_the_page_from_following(page, server_url):
+    page.clock.install()  # the page's own clock: its ten seconds of patience are run on, not waited for
     open_design(page, server_url, "map-first")
     page.click("#run")
     page.wait_for_selector("#stop")
     hung = []
     page.route("**/designs/map-first/status*", lambda route: route.continue_() if hung else hung.append(1))  # the first one is never answered
-    page.wait_for_selector("iframe#map", timeout=20000)
-    assert hung
+    until(lambda: page.clock.run_for(1000) or hung)  # the next look is the one that hangs
+    page.clock.run_for(10_000)  # the page gives up on it
+    # the round arrives on the server after a few real seconds; the page's looks go on, one a second of its clock
+    until(lambda: page.clock.run_for(1000) or page.locator("iframe#map").count(), wait=ROUND_SECONDS + 10)
+    page.wait_for_selector("iframe#map")
 
 
+@pytest.mark.quick_rounds
 def test_coming_back_to_the_tab_shows_the_round_at_once(page, server_url):
     page.clock.install()
     open_design(page, server_url, "map-first")
     page.click("#run")
     page.wait_for_selector("#stop")
     page.clock.pause_at(page.evaluate("Date.now() + 100"))  # a tab in the background: its timers do not fire
-    time.sleep(ROUND_SECONDS + 1)
+    until(lambda: api(server_url, "/designs/map-first/status"), lambda s: s["latest_round"]["map"] == 1, wait=ROUND_SECONDS + 5)  # the round arrived
     assert page.locator("#no-map").count() == 1
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     page.wait_for_selector("iframe#map")
@@ -1041,7 +1062,7 @@ def test_looking_at_an_earlier_step_in_the_middle_of_a_round_changes_nothing(pag
     page.wait_for_selector("#main tr[data-zone]")
     page.evaluate("document.querySelector('#main table').dataset.mine = '1'")
     page.wait_for_selector("#strip:not([data-state=idle])", state="detached", timeout=8000)  # the round arrived
-    page.wait_for_timeout(1200)
+    next_look(page)  # and a look after it
     assert page.locator("#looking").count() == 1  # not thrown back to the current step
     assert page.get_attribute("#main table", "data-mine") == "1"  # and the screen he reads was not drawn again
     assert seen == []
@@ -1062,9 +1083,7 @@ def test_the_accepted_map_does_not_take_a_later_steps_round_for_its_own(page, se
     page.wait_for_selector("#stop")
     page.click("#strip button[data-step=map]")
     frame = page.frame_locator("#map")
-    frame.locator("#ttl").wait_for()
-    page.wait_for_timeout(1500)
-    assert "the map was accepted" in frame.locator("#draft").inner_text()
+    frame.locator("#draft:has-text('the map was accepted')").wait_for()
     assert "Changes sent" not in frame.locator("body").inner_text()
     assert page.locator("#stop").is_enabled()
 
@@ -1076,7 +1095,7 @@ def test_looking_at_the_map_and_the_task_breakdown_after_they_were_accepted(page
     frame = page.frame_locator("#map")
     frame.locator("#ttl").wait_for()
     assert "Design map" in page.inner_text("#looking") and page.inner_text("#look-back") == "Return to Done"
-    page.wait_for_timeout(1500)
+    frame.locator("#draft:has-text('the map was accepted')").wait_for()
     assert frame.locator("[data-mark]:not([disabled])").count() == 0  # the map's own read-only state
     assert frame.locator("#save").is_disabled()  # nothing to send from here
     frame.locator("#rounds .stop[data-round='1']").click()
@@ -1095,8 +1114,7 @@ def test_a_map_looked_at_is_loaded_again_when_its_step_is_reopened_elsewhere(pag
     open_design(page, server_url, "tasks-good")
     page.click("#strip button[data-step=map]")
     frame = page.frame_locator("#map")
-    frame.locator("#ttl").wait_for()
-    page.wait_for_timeout(1200)
+    frame.locator("#draft:has-text('the map was accepted')").wait_for()
     assert frame.locator("#save").is_disabled()
     api_post(server_url, "/designs/tasks-good/steps/map/reopen")  # Back, in another tab
     page.wait_for_selector("#accept:has-text('Accept map')")
@@ -1108,14 +1126,19 @@ def test_a_map_looked_at_is_loaded_again_when_its_step_is_reopened_elsewhere(pag
 def test_a_save_or_a_click_that_does_not_reach_the_server_says_so(page, server_url):
     errors = []
     page.on("pageerror", lambda e: errors.append(e))
+    page.clock.install()  # the page's own clock: its ten seconds of patience are run on, not waited for
     open_design(page, server_url, "zones-sample")
     page.route("**/designs/zones-sample/steps/zones/run*", lambda route: route.abort())
     page.click("#run")
     page.wait_for_selector("#toast:has-text('The server cannot be reached')")
     page.route("**/designs/zones-sample/steps/zones/changes*", lambda route: None if route.request.method == "PUT" else route.continue_())  # never answered
     page.fill("#comments", "do not lose me")
-    page.locator("#comments").blur()
-    page.wait_for_selector("#toast:has-text('The server did not answer')", timeout=15000)
+    with page.expect_request(lambda r: r.method == "PUT" and "/changes" in r.url):
+        page.locator("#comments").blur()
+    page.clock.run_for(9000)
+    assert page.locator("#toast:has-text('The server did not answer')").count() == 0  # not before its time
+    page.clock.run_for(2000)
+    page.wait_for_selector("#toast:has-text('The server did not answer')")
     assert errors == [] and page.input_value("#comments") == "do not lose me"
 
 
@@ -1217,6 +1240,7 @@ def test_the_agent_working_stays_under_the_bar_while_an_earlier_step_is_looked_a
 
 # ---------- the round's list of changes, in the bar ----------
 
+@pytest.mark.quick_rounds
 def test_the_first_round_of_a_map_that_started_again_is_not_read_although_round_1_was(page, server_url):
     def first_round():
         api_post(server_url, "/designs/map-first/steps/map/run")
@@ -1233,6 +1257,7 @@ def test_the_first_round_of_a_map_that_started_again_is_not_read_although_round_
     assert page.locator("#changes-box.unread").count() == 1
 
 
+@pytest.mark.quick_rounds
 def test_the_rounds_list_of_changes_opens_from_the_bar_and_its_mark_clears(page, server_url):
     open_design(page, server_url, "team-invitations")
     page.wait_for_selector("iframe#map")
@@ -1245,12 +1270,12 @@ def test_the_rounds_list_of_changes_opens_from_the_bar_and_its_mark_clears(page,
     assert points.count() == 6 and points.nth(0).inner_text() == "Removed: 'Passwordless sign-in' (your rejection)"
     assert points.nth(4).locator("li").all_inner_texts() == ["Expiry on the row", "Accept page"]
     # nothing of the map is covered, and working on the map does not shut the list
-    page.wait_for_timeout(300)
+    still(page)
     box = page.frame_locator("#map").locator("#save").bounding_box()
     assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).tagName", [box["x"] + 20, box["y"] + 10]) == "IFRAME"
     page.frame_locator("#map").locator("#ttl").click()
     page.click("#strip b")
-    page.wait_for_timeout(1500)  # the polling too
+    next_look(page)  # the polling too
     assert page.locator("#changes").is_visible()
     # a round that arrives while the list is open is shown in it, and is read
     api_post(server_url, "/designs/team-invitations/steps/map/run")
@@ -1299,7 +1324,7 @@ def test_the_agent_working_has_no_panel_on_the_running_mode_step_whatever_was_re
     page.fill("#feature", "x")
     page.click("#start")
     page.wait_for_selector("#basic")
-    page.wait_for_timeout(1500)  # a look or two of the polling
+    next_look(page)  # a look of the polling
     assert page.locator("#glimpse").is_hidden() and page.locator("#glimpse-btn").count() == 0
     page.click("#basic")  # the zones step: a round can run, so the remembered panel and its button are back
     page.wait_for_selector("#glimpse:not([hidden])")
@@ -1520,7 +1545,7 @@ def test_an_unfolded_block_stays_unfolded_while_lines_arrive_and_nothing_jumps(p
     assert page.locator("#glimpse .out").first.inner_text() == "\n".join(f"  | line {i}" for i in range(40))
     more.append(["  | b 9", "  | b 10", "the newest word"])  # the polling brings more: the open block grows, a new one comes
     page.wait_for_selector("#glimpse .blk:has-text('the newest word')")
-    page.wait_for_timeout(1200)  # and a look with nothing new
+    next_look(page, "/stream")  # and a look with nothing new
     assert page.locator("#glimpse .tool").first.inner_text() == "> Bash\n>   command: cat a.py\n>   description: Read it"
     assert page.locator("#glimpse .out").first.inner_text() == "\n".join(f"  | line {i}" for i in range(40))
     assert page.locator("#glimpse .out").nth(1).inner_text() == "\n".join(f"  | b {i}" for i in range(11))
@@ -1730,11 +1755,12 @@ def test_changes_log_and_sessions_float_over_the_map_and_move_nothing(browser, s
         page.route("**/designs/team-invitations/steps/map/rounds/*", long_points)
         open_design(page, server_url, "team-invitations")
         page.wait_for_selector("iframe#map")
-        page.wait_for_timeout(600)
+        page.frame_locator("#map").locator("#ttl:not(:empty)").wait_for()
+        still(page)
         bar, before = _box(page, "#strip"), _box(page, "iframe#map")
         assert before["y"] == bar["height"] and before["width"] == width and before["y"] + before["height"] == height
         page.click("#changes-box")
-        page.wait_for_timeout(300)
+        still(page)
         assert _box(page, "iframe#map") == before and _box(page, "#strip") == bar, width  # nothing is pushed, nothing is made smaller
         ch = _box(page, "#changes")
         assert 340 <= ch["width"] <= 420 and ch["x"] < 30 and ch["y"] > bar["height"]  # a readable measure, not the window's width
@@ -1750,7 +1776,7 @@ def test_changes_log_and_sessions_float_over_the_map_and_move_nothing(browser, s
         assert page.locator("#changes").is_visible()
         for toggle, panel in (("#log-box", "#log"), ("#sessions-box", "#sessions")):
             page.click(toggle)
-            page.wait_for_timeout(250)
+            still(page)
             box = _box(page, panel)
             assert _box(page, "iframe#map") == before, (width, panel)
             assert 380 <= box["width"] <= 540 and box["x"] + box["width"] <= width and box["y"] >= bar["height"] and box["height"] < height * .7  # as tall as what it holds
@@ -1765,7 +1791,7 @@ def test_changes_log_and_sessions_float_over_the_map_and_move_nothing(browser, s
         # with the terminal open the map starts lower, and so does the list: still under the map's title
         page.click("#glimpse-btn")
         page.click("#changes-box")
-        page.wait_for_timeout(300)
+        still(page)
         m, ch, ttl = _box(page, "iframe#map"), _box(page, "#changes"), _box(page, "#ttl", "#map")
         assert m["y"] > before["y"] + 100 and ch["y"] >= ttl["y"] + ttl["height"] > m["y"]
         page.unroute_all(behavior="ignoreErrors")
@@ -1779,7 +1805,7 @@ def test_changes_on_the_zones_step_floats_over_the_map_side_and_never_over_the_t
         page.wait_for_selector("#zmap")
         before = [_box(page, x) for x in (".panel.table", ".zmap", ".zhead")]
         page.click("#changes-box")
-        page.wait_for_timeout(300)
+        still(page)
         assert [_box(page, x) for x in (".panel.table", ".zmap", ".zhead")] == before  # the screen keeps its place
         ch, table, zmap = _box(page, "#changes"), before[0], before[1]
         assert _apart(ch, table) and _apart(ch, before[2]) and ch["x"] >= zmap["x"] and ch["x"] + ch["width"] <= zmap["x"] + zmap["width"] and ch["y"] >= zmap["y"]
