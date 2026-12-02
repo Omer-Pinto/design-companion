@@ -217,16 +217,6 @@ def test_before_the_first_round_the_map_place_is_a_calm_empty_state(page, server
     assert page.is_visible("#no-zones")
 
 
-def test_a_passed_zones_step_shows_the_map_and_no_controls(page, server_url):
-    page.goto(f"{server_url}/app/?project=%2Ftmp&design=team-invitations")
-    page.wait_for_selector("iframe#map")
-    page.click(".step[data-step=zones]")
-    page.wait_for_selector("iframe#zmap")
-    page.frame_locator("#zmap").locator("#scene[aria-label*='as planets']").wait_for()
-    assert page.locator("tr[data-zone]").count() == 5
-    assert page.locator("#add-zone, #comments, .edit, .delete").count() == 0
-
-
 def test_the_toast_goes_away_by_itself_and_by_its_x(page, server_url):
     page.goto(f"{server_url}/app/?project=%2Ftmp&design=zones-sample")
     page.wait_for_selector("#run")
@@ -535,6 +525,7 @@ def test_the_zones_looked_at_from_a_later_step_show_table_and_map_and_their_roun
     page.click(".step[data-step=zones]")
     planets(page, 3)
     assert zone_names(page) == ROUND_3 and page.is_visible("#looking")
+    assert page.locator("#add-zone, #comments, .edit, .delete").count() == 0  # the latest round too: to read only
     page.click("#changes-box")
     assert page.inner_text("#changes h3").split("\n")[0] == "Round 3: what changed"  # the zones' list, not the map's
     page.click("#zrounds .stop[data-round='1']")

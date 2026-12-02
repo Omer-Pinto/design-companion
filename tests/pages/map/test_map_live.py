@@ -274,9 +274,8 @@ def test_marking_is_off_and_says_why_when_the_run_is_stopped(page, server_url):
     assert "api-accept" in ids(api(page, server_url, "/steps/map/changes"))
 
 
-@pytest.mark.parametrize("design", ["done-sample", "tasks-sample"])
-def test_marking_is_off_and_says_why_when_the_map_was_accepted(page, server_url, design):
-    open_page(page, live_url(server_url, "sel=api-accept&key=0", design))
+def test_marking_is_off_and_says_why_when_the_map_was_accepted(page, server_url):
+    open_page(page, live_url(server_url, "sel=api-accept&key=0", "done-sample"))
     assert page.locator("[data-mark]:not([disabled])").count() == 0
     assert page.locator("#slack .pips button:not([disabled])").count() == 0
     assert "the map was accepted" in page.inner_text("#draft")

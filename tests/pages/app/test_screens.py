@@ -149,13 +149,6 @@ def test_stop_calls_the_server(page, server_url):
     assert ("POST", "/designs/zones-sample/steps/zones/stop") in seen
 
 
-def test_failed_round_shows_its_faults(page, server_url):
-    open_design(page, server_url, "failed-sample")
-    page.wait_for_selector("#faults")
-    assert "depends on db-cache" in page.inner_text("#faults")
-    assert page.locator("#faults li").count() == 2
-
-
 def test_accept_and_back(page, server_url):
     open_design(page, server_url, "zones-sample")
     seen = calls(page)
@@ -1677,7 +1670,9 @@ def test_the_faults_of_a_failed_round_are_seen_without_a_click(page, server_url)
     for design, n in (("failed-sample", 2), ("zones-failed", 1), ("tasks-failed", 1)):
         open_design(page, server_url, design)
         faults = page.locator("#faults li")
-        assert faults.count() >= n and all(faults.nth(i).is_visible() for i in range(faults.count()))
+        faults.first.wait_for()
+        assert faults.count() == n and all(faults.nth(i).is_visible() for i in range(faults.count()))
+        assert design != "failed-sample" or "depends on db-cache" in page.inner_text("#faults")  # the round's own faults, in its words
         assert page.locator("#faults").evaluate("e => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight")  # whole, not cut
         assert page.locator("#why-off").is_visible() and "failed" in page.inner_text("#status")
         assert page.locator("#drawer").is_hidden()  # nothing was opened for it
