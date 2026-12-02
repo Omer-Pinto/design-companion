@@ -156,6 +156,23 @@ def test_a_mark_a_comment_and_an_undo_are_saved_and_found_after_a_reload(page, s
     assert page.inner_text("#cnt") == marks
 
 
+def test_pressing_the_same_mark_or_option_again_clears_it(page, server_url):
+    """Brief B10: clicking an active mark again clears it, on the screen and on the server; a fork's option the same."""
+    for hash_, button, key, value, tally in (("sel=api-accept", "[data-mark=approve]", "mark", "approve", "1 approved"),
+                                             ("sel=api-bulk", "[data-choice=fifty]", "choice", "fifty", "1 chosen")):
+        did = hash_.split("=")[1]
+        open_page(page, live_url(server_url, hash_ + "&key=0"))
+        page.click(button)
+        saved(page, server_url, lambda c: ids(c).get(did, {}).get(key) == value)
+        assert page.get_attribute(button, "aria-pressed") == "true" and page.inner_text("#cnt") == tally
+        page.click(button)  # the same one again
+        saved(page, server_url, lambda c: not ids(c).get(did, {}).get(key))
+        assert page.get_attribute(button, "aria-pressed") == "false" and page.inner_text("#cnt") == "nothing marked yet"
+        page.reload()
+        page.wait_for_selector(f"{button}[aria-pressed=false]")
+        assert page.inner_text("#cnt") == "nothing marked yet"
+
+
 def test_a_fork_choice_a_zone_comment_a_rename_and_a_setting_are_saved_too(page, server_url):
     open_page(page, live_url(server_url, "sel=api-bulk&key=0"))
     page.click("[data-choice=fifty]")
