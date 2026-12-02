@@ -39,6 +39,7 @@ let saving = Promise.resolve();
 // What he typed and has not saved yet (a comment before its blur, a new zone half written), kept across a redraw of the screen.
 // It belongs to one round of one step, and is dropped when a round starts: by then everything was saved and sent.
 let typed = {};
+let nothingToSend = false; // the task breakdown: a good plan, no comment typed and the same layout chosen, so a round would only throw the plan away
 const typedOn = (key) => (typed.key === key ? typed : (typed = { key }));
 const DEFAULT_SETTINGS = { agent_runway: 3 }; // the map's default runway, used when no round exists yet
 // While a round runs the server refuses edits, so the screen is read-only.
@@ -265,7 +266,7 @@ function strip() {
       await refresh(true).catch(() => {}); } }));
   else if (!look) {
     if (i > 1) acts.append(h("button", { id: "back", class: "act", text: "Back", title: i > 2 ? "Back: reopen an earlier step" : `Back: reopen ${label(ORDER[1])}`, disabled: blocked ? "" : null, onclick: askBack })); // words, no icon: it moves nothing forward
-    if (cur === "zones" || cur === "tasks" || !goodMap || again) acts.append(actBtn("run", "run", word, press, { onclick: async (e) => { e.currentTarget.disabled = true; await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
+    if (cur === "zones" || cur === "tasks" || !goodMap || again) acts.append(actBtn("run", "run", word, press, { ...(cur === "tasks" && nothingToSend ? { disabled: "", title: "Write a comment first" } : {}), onclick: async (e) => { e.currentTarget.disabled = true; await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
     if (working && goodMap) acts.append(actBtn("accept", "accept", ...Array(2).fill({ zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur]), { class: "act go", disabled: blocked ? "" : null, onclick: async (e) => { e.currentTarget.disabled = true; await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
   }
   // The list of changes of the round on the screen, a map round or a zones round; a round without a list has no toggle.
@@ -645,9 +646,16 @@ async function tasks() {
   const ch = { layout: saved.layout || "waves", comment: mine.comment ?? saved.comment ?? "" };
   const save = () => (saving = call("PUT", `${D}/steps/tasks/changes`, ch).catch(() => {}));
   if (mine.comment != null && mine.comment !== (saved.comment || "")) save();
-  const radio = (v, label) => h("label", {}, h("input", { type: "radio", name: "layout", value: v, ...(ch.layout === v ? { checked: "" } : {}), onchange: () => { ch.layout = v; save(); } }), ` ${label}`);
-  const comment = h("textarea", { id: "comments", placeholder: "What to change in the plan: the order, a task to split, a task that is missing", oninput: () => (mine.comment = comment.value), onchange: () => { ch.comment = comment.value; save(); } });
+  // With a good plan on the screen, Run asks for a change: it is off until a comment is typed or the other layout is chosen (owner, 2026-12-02).
+  const gate = () => {
+    nothingToSend = !!round && !["running", "stopped", "failed"].includes(status.state) && !comment.value.trim() && ch.layout === (round.mode || "waves");
+    const b = $("run");
+    if (b && state.step === "tasks") { b.disabled = nothingToSend; b.title = nothingToSend ? "Write a comment first" : b.getAttribute("aria-label"); }
+  };
+  const radio = (v, label) => h("label", {}, h("input", { type: "radio", name: "layout", value: v, ...(ch.layout === v ? { checked: "" } : {}), onchange: () => { ch.layout = v; save(); gate(); } }), ` ${label}`);
+  const comment = h("textarea", { id: "comments", placeholder: "What to change in the plan: the order, a task to split, a task that is missing", oninput: () => { mine.comment = comment.value; gate(); }, onchange: () => { ch.comment = comment.value; save(); } });
   comment.value = ch.comment;
+  gate();
   box.append(h("div", { id: "send" }, h("div", { id: "layout", role: "radiogroup", "aria-label": "The plan as" }, h("span", { class: "label", text: "The plan as" }), radio("waves", "Wave system"), radio("flat", "Flat list")),
     field("Comments for the agents", comment), state.steps.tasks.has_result ? resultLink("tasks", "Task breakdown result") : null));
   return lock(box);

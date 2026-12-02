@@ -886,6 +886,16 @@ def test_the_tasks_screen_shows_the_reviewers_verdict_in_plain_lines(page, serve
     assert page.locator("input[value=waves]").is_visible() and page.locator("#comments").is_visible()
     shot(page, "5B-tasks-verdict")
     seen = calls(page)
+    # a good plan and nothing asked: the green button is off, so one click cannot throw the plan away (owner, 2026-12-02)
+    assert page.is_disabled("#run") and page.is_enabled("#accept")
+    page.check("input[value=flat]")  # the other layout is a change to ask for
+    assert page.is_enabled("#run")
+    page.check("input[value=waves]")
+    assert page.is_disabled("#run")
+    page.fill("#comments", "   ")
+    assert page.is_disabled("#run")
+    page.fill("#comments", "split task 2")
+    assert page.is_enabled("#run")
     page.click("#run")
     page.wait_for_selector("#stop")
     assert ("POST", "/designs/tasks-sample/steps/tasks/run") in seen
