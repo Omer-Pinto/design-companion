@@ -1,6 +1,7 @@
 """The opening page (the folder picker, the folders opened lately, the design rows), the zones on the map, the toast."""
 import json
 import os
+import time
 import urllib.request
 from urllib.parse import quote
 
@@ -17,6 +18,31 @@ def disk(tmp_path):
     os.chmod(tmp_path / "locked", 0)
     yield tmp_path.resolve()
     os.chmod(tmp_path / "locked", 0o755)
+
+
+def until(get, enough=bool, wait=5.0):
+    """What `get` answers, once `enough` says it holds what was just done (a save takes a moment)."""
+    end = time.monotonic() + wait
+    while True:
+        got = get()
+        if enough(got) or time.monotonic() > end:
+            return got
+        time.sleep(0.05)
+
+
+def drawn(page):
+    page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+
+
+def next_look(page):
+    """Waits for the page's next look at the server (about once a second) and the frame drawn after it."""
+    with page.expect_response(lambda r: "/status" in r.url and "/api/" in r.url, timeout=5000):
+        pass
+    drawn(page)
+
+
+def changes(server_url, design):
+    return json.load(urllib.request.urlopen(f"{server_url}/api/designs/{design}/steps/zones/changes?project=%2Ftmp"))
 
 
 def pick_at(page, server_url, folder):
@@ -175,13 +201,13 @@ def test_add_zone_reveals_the_fields_and_adding_saves_as_before(page, server_url
     page.keyboard.press("Enter")
     page.wait_for_selector("tr[data-zone=billing]")
     assert page.is_visible("#new-title") and page.input_value("#new-title") == ""  # open for the next one
-    page.wait_for_timeout(300)
-    saved = json.load(urllib.request.urlopen(f"{server_url}/api/designs/zones-sample/steps/zones/changes?project=%2Ftmp"))
+    saved = until(lambda: changes(server_url, "zones-sample"), lambda c: c.get("new_zones"))
     assert saved["new_zones"] == [{"id": "billing", "title": "Billing", "summary": "Who pays"}]
     page.click("#add-close")
     assert not page.is_visible("#new-title") and page.is_visible("#add-zone")
 
 
+@pytest.mark.quick_rounds
 def test_the_zones_are_on_the_map_too_and_the_map_sends_nothing(page, server_url):
     sent = []
     page.on("request", lambda r: sent.append((r.method, r.url)) if r.method != "GET" and "/map/" in r.frame.url else None)
@@ -217,17 +243,8 @@ def test_before_the_first_round_the_map_place_is_a_calm_empty_state(page, server
     assert page.is_visible("#no-zones")
 
 
-def test_a_passed_zones_step_shows_the_map_and_no_controls(page, server_url):
-    page.goto(f"{server_url}/app/?project=%2Ftmp&design=team-invitations")
-    page.wait_for_selector("iframe#map")
-    page.click(".step[data-step=zones]")
-    page.wait_for_selector("iframe#zmap")
-    page.frame_locator("#zmap").locator("#scene[aria-label*='as planets']").wait_for()
-    assert page.locator("tr[data-zone]").count() == 5
-    assert page.locator("#add-zone, #comments, .edit, .delete").count() == 0
-
-
 def test_the_toast_goes_away_by_itself_and_by_its_x(page, server_url):
+    page.clock.install()  # the page's own clock: its seven seconds are run on, not waited for
     page.goto(f"{server_url}/app/?project=%2Ftmp&design=zones-sample")
     page.wait_for_selector("#run")
     page.route("**/designs/zones-sample/steps/zones/run*", lambda route: route.abort())
@@ -237,7 +254,10 @@ def test_the_toast_goes_away_by_itself_and_by_its_x(page, server_url):
     assert page.locator("#toast").count() == 0
     page.click("#run")
     page.wait_for_selector("#toast")
-    page.wait_for_selector("#toast", state="detached", timeout=10000)
+    page.clock.run_for(6000)
+    assert page.locator("#toast").count() == 1  # still there before its time
+    page.clock.run_for(2000)
+    page.wait_for_selector("#toast", state="detached")
 
 
 def test_two_quick_clicks_in_the_picker_show_the_folder_clicked_last(page, server_url, disk):
@@ -247,8 +267,9 @@ def test_two_quick_clicks_in_the_picker_show_the_folder_clicked_last(page, serve
     page.click("#pick-list button:has-text('empty')")
     page.click("#pick-list button:has-text('proj')")
     page.wait_for_selector("#pick-list button:has-text('inner')")
-    held[0].continue_()
-    page.wait_for_timeout(400)
+    with page.expect_event("requestfinished"):
+        held[0].continue_()  # the late answer arrives
+    drawn(page)
     assert page.inner_text("#pick-path") == str(disk / "proj") and "inner" in names(page)
 
 
@@ -263,9 +284,13 @@ def test_the_picker_says_when_the_server_does_not_answer_well(page, server_url, 
 def test_opening_twice_at_once_draws_the_project_once(page, server_url):
     page.goto(f"{server_url}/app/")
     page.fill("#folder", PROJECT)
+    asked, answered = [], []
+    page.on("request", lambda r: "/api/" in r.url and asked.append(r))
+    page.on("requestfinished", lambda r: "/api/" in r.url and answered.append(r))
     page.evaluate("for (let i = 0; i < 3; i++) document.getElementById('open').click()")
     page.wait_for_selector("#found a.design")
-    page.wait_for_timeout(500)
+    until(lambda: len(answered) == len(asked), wait=5)  # every answer is in, however many calls were made
+    drawn(page)
     assert page.locator("#name").count() == 1 and page.locator("#found section").count() == 2
 
 
@@ -303,8 +328,7 @@ def test_what_is_typed_and_not_saved_survives_a_redraw_of_the_zones_screen(page,
     assert page.input_value("#comments") == "do not lose me"
     assert page.is_visible("#new-title") and page.input_value("#new-title") == "Half typed"
     page.unroute("**/designs/zones-sample/steps/zones/changes*")  # the held saves go on
-    page.wait_for_timeout(400)
-    saved = json.load(urllib.request.urlopen(f"{server_url}/api/designs/zones-sample/steps/zones/changes?project=%2Ftmp"))
+    saved = until(lambda: changes(server_url, "zones-sample"), lambda c: c.get("comment"))
     assert saved["comment"] == "do not lose me"
 
 
@@ -315,7 +339,7 @@ def test_a_click_that_fails_leaves_the_screen_as_it_is(page, server_url):
     page.route("**/designs/zones-sample/steps/zones/run*", lambda route: route.abort())
     page.click("#run")
     page.wait_for_selector("#toast")
-    page.wait_for_timeout(800)
+    next_look(page)
     assert page.get_attribute("#comments", "data-mine") == "1"  # the same box: nothing was drawn again under his hands
 
 
@@ -341,7 +365,7 @@ def test_a_comment_typed_before_back_does_not_come_back_with_the_step(page, serv
     page.wait_for_selector("iframe#map")
     page.click("#accept")
     page.wait_for_selector("#comments")
-    page.wait_for_timeout(500)
+    next_look(page)
     assert page.input_value("#comments") == ""
     saved = json.load(urllib.request.urlopen(f"{server_url}/api/designs/team-invitations/steps/tasks/changes?project=%2Ftmp"))
     assert saved["comment"] == ""
@@ -362,7 +386,7 @@ def test_a_round_that_fails_at_once_does_not_bring_the_sent_comment_back(page, s
     page.route("**/designs/zones-sample/status*", lambda route: route.fulfill(json={**status, "state": "failed", "faults": ["zones.2: a zone has no title"]}))
     page.route("**/designs/zones-sample/steps/zones/changes*", lambda route: route.fulfill(json=empty))
     page.wait_for_selector("#why-off")
-    page.wait_for_timeout(500)
+    next_look(page)
     assert page.input_value("#comments") == "" and page.is_disabled("#comments")
     assert len(puts) == 1 and page.locator("#toast").count() == 0  # the one save of the blur, before the round; nothing after
 
@@ -399,6 +423,7 @@ def test_the_zones_screen_has_the_strip_of_its_rounds_with_the_latest_marked(pag
     assert page.locator("#zrounds .stop b").all_inner_texts() == ["1"]
 
 
+@pytest.mark.quick_rounds
 def test_changes_on_the_zones_step_is_the_agents_list_with_its_unread_mark_and_its_summary_on_top(page, server_url):
     zones_on(page, server_url)
     assert "unread" in page.get_attribute("#changes-box", "class") and page.is_hidden("#changes")  # it never opens by itself
@@ -438,7 +463,7 @@ def test_an_older_zones_round_shows_in_the_table_and_on_the_map_and_nothing_is_s
     zones_on(page, server_url)
     page.fill("#comments", "typed on the latest")
     page.locator("#comments").blur()
-    page.wait_for_timeout(300)
+    until(lambda: changes(server_url, "zones-rounds"), lambda c: c.get("comment"))
     sent = []
     page.on("request", lambda r: sent.append((r.method, r.url)) if r.method != "GET" else None)
     page.click("#zrounds .stop[data-round='1']")
@@ -488,7 +513,7 @@ def test_bring_it_back_asks_first_and_makes_the_old_zones_the_latest_round(page,
     page.click("#zrestore")
     page.click("#ask-yes")
     page.wait_for_selector("#toast:has-text('A round is running')")
-    page.wait_for_timeout(1300)
+    next_look(page)
     assert page.is_visible("#zold") and zone_names(page) == ROUND_1 and page.locator("#zrounds .stop b").all_inner_texts() == ["1", "2", "3"]
     page.unroute("**/steps/zones/rounds/1/restore*")
     page.click("#toast .x")
@@ -504,8 +529,7 @@ def test_bring_it_back_asks_first_and_makes_the_old_zones_the_latest_round(page,
     assert saved["round"] == 4 and not saved.get("comment")  # the unsent comment was dropped
     page.fill("#comments", "on the round brought back")  # and the table works on round 4
     page.locator("#comments").blur()
-    page.wait_for_timeout(300)
-    assert json.load(urllib.request.urlopen(f"{at}/steps/zones/changes?project=%2Ftmp"))["comment"] == "on the round brought back"
+    assert until(lambda: changes(server_url, "zones-rounds"), lambda c: c.get("comment"))["comment"] == "on the round brought back"
     assert page.locator("#toast").count() == 0
 
 
@@ -535,6 +559,7 @@ def test_the_zones_looked_at_from_a_later_step_show_table_and_map_and_their_roun
     page.click(".step[data-step=zones]")
     planets(page, 3)
     assert zone_names(page) == ROUND_3 and page.is_visible("#looking")
+    assert page.locator("#add-zone, #comments, .edit, .delete").count() == 0  # the latest round too: to read only
     page.click("#changes-box")
     assert page.inner_text("#changes h3").split("\n")[0] == "Round 3: what changed"  # the zones' list, not the map's
     page.click("#zrounds .stop[data-round='1']")

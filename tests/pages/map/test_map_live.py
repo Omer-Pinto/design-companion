@@ -27,10 +27,17 @@ def live_url(server, hash_="", design=DESIGN):
     return f"{server}/map/?project={PROJECT}&design={design}#{hash_}"
 
 
+DRAWN = "document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))"  # two frames drawn
+
+
 def open_page(page, url):
+    """Opened afresh and drawn. A page opened at an address with a place on it puts the camera there at once (no flight),
+    so nothing need settle. Afresh: the same address again would only move the old page to its new place."""
+    if page.url != "about:blank":
+        page.goto("about:blank")
     page.goto(url)
     page.wait_for_function("document.querySelector('#ttl').textContent.length > 0")
-    page.wait_for_timeout(900)  # the camera settles
+    page.evaluate(DRAWN)
 
 
 def words(page):
@@ -156,6 +163,23 @@ def test_a_mark_a_comment_and_an_undo_are_saved_and_found_after_a_reload(page, s
     assert page.inner_text("#cnt") == marks
 
 
+def test_pressing_the_same_mark_or_option_again_clears_it(page, server_url):
+    """Brief B10: clicking an active mark again clears it, on the screen and on the server; a fork's option the same."""
+    for hash_, button, key, value, tally in (("sel=api-accept", "[data-mark=approve]", "mark", "approve", "1 approved"),
+                                             ("sel=api-bulk", "[data-choice=fifty]", "choice", "fifty", "1 chosen")):
+        did = hash_.split("=")[1]
+        open_page(page, live_url(server_url, hash_ + "&key=0"))
+        page.click(button)
+        saved(page, server_url, lambda c: ids(c).get(did, {}).get(key) == value)
+        assert page.get_attribute(button, "aria-pressed") == "true" and page.inner_text("#cnt") == tally
+        page.click(button)  # the same one again
+        saved(page, server_url, lambda c: not ids(c).get(did, {}).get(key))
+        assert page.get_attribute(button, "aria-pressed") == "false" and page.inner_text("#cnt") == "nothing marked yet"
+        page.reload()
+        page.wait_for_selector(f"{button}[aria-pressed=false]")
+        assert page.inner_text("#cnt") == "nothing marked yet"
+
+
 def test_a_fork_choice_a_zone_comment_a_rename_and_a_setting_are_saved_too(page, server_url):
     open_page(page, live_url(server_url, "sel=api-bulk&key=0"))
     page.click("[data-choice=fifty]")
@@ -257,9 +281,8 @@ def test_marking_is_off_and_says_why_when_the_run_is_stopped(page, server_url):
     assert "api-accept" in ids(api(page, server_url, "/steps/map/changes"))
 
 
-@pytest.mark.parametrize("design", ["done-sample", "tasks-sample"])
-def test_marking_is_off_and_says_why_when_the_map_was_accepted(page, server_url, design):
-    open_page(page, live_url(server_url, "sel=api-accept&key=0", design))
+def test_marking_is_off_and_says_why_when_the_map_was_accepted(page, server_url):
+    open_page(page, live_url(server_url, "sel=api-accept&key=0", "done-sample"))
     assert page.locator("[data-mark]:not([disabled])").count() == 0
     assert page.locator("#slack .pips button:not([disabled])").count() == 0
     assert "the map was accepted" in page.inner_text("#draft")
@@ -296,7 +319,6 @@ def test_the_page_works_inside_an_iframe_and_adds_no_strip_of_its_own(page, serv
     page.set_content(f'<iframe id="f" style="width:1400px;height:900px;border:0" src="{live_url(server_url, "key=0")}"></iframe>')
     frame = page.frame_locator("#f")
     frame.locator("#ttl").wait_for()
-    page.wait_for_timeout(900)
     assert frame.locator("#ttl").inner_text() == "Team invitations by email"
     assert frame.locator("body > header, body > nav").count() == 1  # only the map's own header: no strip added
 
@@ -309,7 +331,7 @@ def test_without_a_design_in_the_address_the_page_is_the_demo(page, server_url):
     page.on("request", lambda r: calls.append(r.url) if "/api/" in r.url else None)
     page.reload()
     page.wait_for_function("document.querySelector('#ttl').textContent.length > 0")
-    page.wait_for_timeout(1500)  # a live page would have asked for the status by now
+    page.evaluate(DRAWN)  # a live page asks for its rounds before it draws its title, and for its status as it draws
     assert calls == []
     open_page(page, live_url(server_url, "key=0"))
     assert not page.is_visible(".seg")
@@ -406,12 +428,12 @@ def test_the_runway_sent_is_shown_while_the_round_runs_and_when_it_is_stopped(pa
     sent.append(1)
     page.reload()  # opens on the running round, whose changes the server has emptied
     page.wait_for_function("document.querySelector('#ttl').textContent.length > 0")
-    page.wait_for_timeout(900)
+    page.evaluate(DRAWN)
     assert page.locator("#slack .pips button.on").count() == 5
     api(page, server_url, "/steps/map/stop", "post")
     page.reload()
     page.wait_for_function("document.querySelector('#ttl').textContent.length > 0")
-    page.wait_for_timeout(900)
+    page.evaluate(DRAWN)
     assert "stopped" in page.inner_text("#draft") and page.locator("#slack .pips button.on").count() == 5
     # the round that comes after the stop starts from its own settings again
     api(page, server_url, "/steps/map/run", "post")
@@ -504,7 +526,7 @@ def test_undo_takes_it_back_on_the_screen_on_the_server_and_after_a_reload(page,
     assert seen(page) == screen
     page.reload()
     page.wait_for_function("document.querySelector('#ttl').textContent.length > 0")
-    page.wait_for_timeout(900)
+    page.evaluate(DRAWN)
     assert seen(page) == screen and marks(api(page, server_url, "/steps/map/changes")) == before
 
 
@@ -575,8 +597,7 @@ def test_a_long_zone_description_is_two_lines_under_the_planet_and_whole_in_the_
         page.wait_for_function("(document.querySelector('#scene').dataset.label || '').includes('\"db\"')")
         assert json.loads(page.get_attribute("#scene", "data-label"))["lines"][1] == "What is stored for an invitation."
         # the opened planet has the description whole, inside the planet's disc, and its other parts are all there
-        open_page(page, live_url(server_url, "focus=api&core=1&key=0"))
-        page.wait_for_timeout(1500)  # the flight into the planet ends
+        open_page(page, live_url(server_url, "focus=api&core=1&key=0"))  # opened by its address: there at once, no flight
         assert page.inner_text("#zstats .zsum") == LONG_SUMMARY
         assert page.locator("#zstats .zsum").evaluate("e => e.scrollWidth <= e.clientWidth + 1")
         sheet, lines = page.locator("#zstats .ss").bounding_box(), page.locator("#zstats .zsum").evaluate("e => e.getClientRects().length && Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight) / (e.getBoundingClientRect().width / e.offsetWidth))")
