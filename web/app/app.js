@@ -176,7 +176,7 @@ const copyBtn = (cmd) => h("button", { class: "copy", text: "Copy", onclick: asy
   setTimeout(() => (e.target.textContent = "Copy"), 1500);
 } });
 
-// Back asks first, and asks which earlier step: the steps after the chosen one start over, their rounds set aside.
+// Back asks first, and asks which earlier step: the steps after the chosen one start again from nothing, their rounds dropped.
 const label = (k) => (k === "idea" ? "Idea" : STEPS.find(([x]) => x === k)[1]);
 // Looking at a passed step asks the server for nothing but reads.
 function see(e) { const k = e.currentTarget.dataset.step; look = k === state.step ? null : k; leave(); strip(); render(); }
@@ -185,12 +185,12 @@ function askBack(e) {
   closeBack();
   const at = ORDER.indexOf(state.step), can = ORDER.slice(1, at); // the working steps before this one; the nearest is the usual one
   let to = can.at(-1);
-  // What the chosen step costs: every step after it starts over, and its rounds are set aside (the done step has no rounds of its own).
+  // What the chosen step costs: every step after it starts again from nothing, and its rounds are dropped (the done step has no rounds of its own).
   const says = () => {
     const lost = ORDER.slice(ORDER.indexOf(to) + 1, at + 1).filter((k) => state.steps[k]?.rounds?.length);
     const n = lost.reduce((sum, k) => sum + state.steps[k].rounds.length, 0), one = lost.length === 1;
     return !n ? "Nothing is lost: it opens again as you accepted it."
-      : `It is kept. The ${lost.map((k) => label(k).toLowerCase()).join(" and the ")} start${one ? "s" : ""} over: ${one ? "its" : "their"} ${n} round${n > 1 ? "s are" : " is"} set aside, not deleted.`;
+      : `The ${lost.map((k) => label(k).toLowerCase()).join(" and the ")} then start${one ? "s" : ""} again from nothing: ${one ? "its" : "their"} ${n} round${n > 1 ? "s are" : " is"} dropped.`;
   };
   const pick = (k) => { to = k; for (const b of $("back-to").children) b.setAttribute("aria-pressed", String(b.dataset.step === k)); $("back-says").textContent = says(); };
   $("strip").firstChild.after(h("div", { id: "back-box", class: "band" },
