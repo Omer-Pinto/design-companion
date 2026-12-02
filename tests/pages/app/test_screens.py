@@ -262,7 +262,7 @@ def test_a_decision_found_more_covered_than_the_plan_says_is_not_shown_as_a_faul
     page.wait_for_selector("#v-decisions tr[data-decision]")
     row = page.locator("#v-decisions tr[data-decision]")
     said = row.locator("td").nth(1)  # the row says it in a short line under what was found, and not in the colour of a fault
-    assert said.inner_text().startswith("In full") and "More than the plan says" in said.inner_text() and "in part" in said.inner_text()
+    assert said.inner_text().startswith("In full") and "More than the plan says" in said.inner_text() and "partially" in said.inner_text()
     bad = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--bad').trim()")
     assert row.get_attribute("data-short") is None and said.locator("small").evaluate("(e, bad) => { const p = document.createElement('i'); p.style.color = bad; e.append(p); const same = getComputedStyle(p).color === getComputedStyle(e).color; p.remove(); return !same; }", bad)
 
@@ -783,7 +783,7 @@ def test_the_tasks_screen_shows_the_reviewers_verdict_in_plain_lines(page, serve
     # the verdict opens with numbers, each over its short label, a percentage first; no word Good or Fix
     assert page.locator("#verdict > *").first.get_attribute("id") == "v-numbers"
     assert [n.replace("\n", " | ") for n in page.locator("#v-numbers .num").all_inner_texts()] == [
-        "47% | 9 of 19 | covered in full", "1 | covered in part", "9 | not covered", "1 | problem in the plan"]
+        "47% | 9 of 19 | covered in full", "1 | partially covered", "9 | not covered", "1 | problem in the plan"]
     assert states(page) == {"full": "bad", "part": "gap", "none": "gap", "faults": "bad"}  # the plan claims more than the reviewer found
     assert page.locator("#verdict b").count() == 4 and not {"Fix", "Good"} & set(page.inner_text("#v-numbers").split() + page.inner_text("#v-summary").split())
     # under them a small header, then the reviewer's two sentences
@@ -793,10 +793,10 @@ def test_the_tasks_screen_shows_the_reviewers_verdict_in_plain_lines(page, serve
     assert rows.count() == 3 and page.locator("#v-decisions th").count() == 3
     cells = lambda i: [c.replace("\n", " | ") for c in rows.nth(i).locator("td").all_inner_texts()]  # noqa: E731
     assert cells(0)[0] == "100 per hour | API" and cells(0)[1].startswith("Not covered") and cells(0)[2] == "1B task 2 counts per caller, not per team."
-    assert cells(1)[0] == "Send from a queue | Email" and cells(1)[1].startswith("In part") and cells(1)[2] == "Nothing retries a mail the service refused."
+    assert cells(1)[0] == "Send from a queue | Email" and cells(1)[1].startswith("Partially") and cells(1)[2] == "Nothing retries a mail the service refused."
     # found less than the plan claims: the row says what the plan says; a row that is as the plan says adds nothing
     assert "in full" in cells(0)[1] and "in full" in cells(1)[1]
-    assert cells(2) == ["Pending list | Site", "In part", "Cancelling from the list has no task."]
+    assert cells(2) == ["Pending list | Site", "Partially", "Cancelling from the list has no task."]
     assert page.locator("#v-decisions tr[data-short]").count() == 2 and "api-rate" not in text
     # each table under its own header; the first says in one line what it leaves out
     assert page.locator("section:has(#v-decisions) p").all_inner_texts() == ["Decisions the plan does not fully cover", "Fully covered decisions are not listed."]
@@ -806,7 +806,8 @@ def test_the_tasks_screen_shows_the_reviewers_verdict_in_plain_lines(page, serve
     # what the agents fixed between them is not on this screen at all (owner, 2026-12-02): the only fold is how the round went
     assert page.locator("#v-fixed, #v-passes").count() == 0 and page.locator(".tb details").count() == 1 and page.locator("details#how").count() == 1
     assert "Fixed before" not in page.text_content(".tb") and "now stores only the hash" not in page.text_content(".tb") and "2 times" not in page.text_content("#verdict")
-    assert page.locator("#verdict").bounding_box()["height"] < 660  # a compact block, not a page of text
+    # a compact block, not a page of text; the waves picture is counted apart: it grows with the plan's waves, 55 px a wave
+    assert page.locator("#verdict").bounding_box()["height"] - page.locator("#v-waves").bounding_box()["height"] < 690
     assert page.evaluate("document.querySelector('#main').scrollWidth <= document.querySelector('#main').clientWidth")  # nothing runs off sideways
     href = page.get_attribute("#plan-link", "href")
     assert page.inner_text("#plan-link") == "Read the whole plan"
@@ -826,8 +827,8 @@ def test_a_good_verdict_and_a_missing_review_and_no_round_yet(page, server_url):
     assert "Every approved decision is covered" in page.inner_text("#v-summary") and "Good" not in page.inner_text(".tb").split()
     assert numbers(page) == {"full": "47%", "part": "1", "none": "9"} and states(page) == {"full": "gap", "part": "gap", "none": "gap"}  # gaps, and no faults: no fourth number
     row = page.locator("#v-decisions tr[data-decision]")
-    assert row.count() == 1 and page.locator("#v-decisions tr[data-short]").count() == 0  # an honest "in part"
-    assert row.locator("td").nth(1).inner_text() == "In part"  # as the plan says: nothing more is said
+    assert row.count() == 1 and page.locator("#v-decisions tr[data-short]").count() == 0  # an honest "partially"
+    assert row.locator("td").nth(1).inner_text() == "Partially"  # as the plan says: nothing more is said
     assert page.locator("#v-faults").count() == 0 and page.locator("#v-fixed").count() == 0  # nothing to list leaves nothing on the screen
     open_design(page, server_url, "tasks-failed")  # its round has no `review`
     page.wait_for_selector("#no-review")
@@ -885,7 +886,7 @@ def test_the_numbers_are_the_coverage_of_the_maps_decisions_and_the_whole_plans_
         page.goto(server_url + page.get_attribute("#plan-link", "href"))
         page.click("#views a[data-view=coverage]")
         total = of.split(" of ")[1]
-        assert page.text_content("#sum") == f"{total} decisions: {of.split(' of ')[0]} in full, {got['part']} in part, {got['none']} not covered"
+        assert page.text_content("#sum") == f"{total} decisions: {of.split(' of ')[0]} in full, {got['part']} partially, {got['none']} not covered"
 
 
 def test_all_covered_is_green_and_a_round_that_says_nothing_of_coverage_shows_no_number(page, server_url):
@@ -966,6 +967,90 @@ def test_the_plan_link_of_the_verdict_screen_leads_to_the_wave_systems_page(page
     assert errors == []
 
 
+def waves_seen(page):
+    """The waves picture as it is read: per wave its number, its bars (the part and how wide it is drawn), and the count at the right."""
+    return page.evaluate("""[...document.querySelectorAll('#v-waves .wrow')].map(r => ({ id: r.querySelector('.id').textContent, name: r.querySelector('.nm').textContent,
+        right: r.querySelector('.t').textContent, wide: r.querySelector('.bar').getBoundingClientRect().width,
+        bars: [...r.querySelectorAll('.seg')].map(b => ({ part: b.textContent, wide: b.getBoundingClientRect().width, tip: b.title, hatched: getComputedStyle(b).backgroundImage.includes('gradient'), color: getComputedStyle(b).backgroundColor })) }))""")
+
+
+def test_the_waves_picture_has_a_row_per_wave_and_a_bar_per_part_as_long_as_its_tasks(page, server_url):
+    plan = api(server_url, "/designs/tasks-sample/steps/tasks/rounds/1")["content"]["plan"]
+    open_design(page, server_url, "tasks-sample")
+    page.wait_for_selector("#v-waves")
+    shot(page, "waves")
+    # where it stands: after the numbers and the warning, before the reviewer's verdict
+    assert page.evaluate("[...document.querySelectorAll('#verdict > *')].map(e => e.id)")[:4] == ["v-numbers", "v-warning", "v-waves", "v-summary"]
+    assert page.inner_text("#v-waves .v-head") == "Waves"
+    seen = waves_seen(page)
+    assert [w["id"] for w in seen] == [str(w["id"]) for w in plan["waves"]]
+    assert [[b["part"] for b in w["bars"]] for w in seen] == [[p["id"] for p in w["parts"]] for w in plan["waves"]]
+    totals = [sum(len(p["tasks"]) for p in w["parts"]) for w in plan["waves"]]
+    for w, drawn, total in zip(plan["waves"], seen, totals):
+        tests = sum(t.get("test", False) for p in w["parts"] for t in p["tasks"])
+        assert drawn["right"] == f"{total}" + (f" + {tests} test{'' if tests == 1 else 's'}" if tests else "")  # the counts at the right are the plan's
+        assert drawn["name"] == w["name"] + (" ⚑ heaviest" if w.get("heaviest") else "")
+        # a wave's row is as long as its tasks are many, and inside it each part's bar the same
+        assert abs(drawn["wide"] / max(x["wide"] for x in seen) - total / max(totals)) < 0.02
+        counts = [len(p["tasks"]) for p in w["parts"]]
+        for bar, n in zip(drawn["bars"], counts):
+            assert abs(bar["wide"] / sum(b["wide"] for b in drawn["bars"]) - n / sum(counts)) < 0.03
+    # hovering a bar gives the part's line
+    assert seen[1]["bars"][0]["tip"] == "1A · python-pro · Tokens · 2 tasks"
+    p1b = plan["waves"][1]["parts"][1]
+    assert seen[1]["bars"][1]["tip"] == f"{p1b['id']} · {p1b['type']} · {p1b['name']} · {len(p1b['tasks'])} tasks"
+    # one colour per agent type: two parts of one type share it, another type has another; the legend names each type once
+    assert seen[1]["bars"][1]["color"] == seen[1]["bars"][2]["color"] != seen[1]["bars"][0]["color"]
+    types = list(dict.fromkeys(p["type"] for w in plan["waves"] for p in w["parts"]))
+    assert page.locator("#v-waves .legend").inner_text().split() == [*types, "test-only", "part", "⚑", "heaviest"]
+    # a part that is tests only is hatched; the others are not
+    only_tests = {p["id"] for w in plan["waves"] for p in w["parts"] if all(t.get("test") for t in p["tasks"])}
+    assert only_tests and {b["part"] for w in seen for b in w["bars"] if b["hatched"]} == only_tests
+
+
+def test_the_waves_picture_holds_a_large_plan_at_1280_and_a_flat_plan_has_none(page, server_url):
+    types = ["general-purpose", "python-pro", "backend-developer", "frontend-developer", "typescript-pro", "postgres-pro", "websocket-engineer", "test-automator"]
+    def large(content):
+        content["plan"]["waves"] = [{"id": w, "name": f"wave {w}", "heaviest": w == 2, "parts": [
+            {"id": f"{w}{'ABCDE'[i]}", "type": types[(w + i) % 8], "name": f"Part {i}", "tasks": [{"n": n, "task": "t", "test": n > k or w == 6} for n in range(1, k + 2)]}
+            for i, k in enumerate([1, 1, 1, 1, 1] if w == 3 else [6, 5, 7, 4, 5] if w == 2 else [3, 2][: 1 + w % 2])]} for w in range(7)]
+    page.set_viewport_size({"width": 1280, "height": 900})
+    round_as(page, "tasks-sample", "tasks", large)
+    open_design(page, server_url, "tasks-sample")
+    page.wait_for_selector("#v-waves")
+    shot(page, "waves-large-1280")
+    seen = waves_seen(page)
+    assert len(seen) == 7 and [len(w["bars"]) for w in seen] == [1, 2, 5, 5, 1, 2, 1]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && document.querySelector('.tb').scrollWidth <= document.querySelector('.tb').clientWidth")  # no sideways scroll
+    assert page.evaluate("[...document.querySelectorAll('#v-waves .seg')].every(b => b.scrollWidth <= b.clientWidth)")  # every part's name is read whole, the small wave's five too
+    assert seen[2]["right"] == "32 + 5 tests" and seen[6]["right"] == "4 + 4 tests" and all(b["hatched"] for b in seen[6]["bars"])
+    assert page.locator("#v-waves .legend [data-type]").count() == 8 and len({b["color"] for w in seen[:6] for b in w["bars"]}) == 8
+    assert page.locator("#v-waves .id.heavy").inner_text() == "2" and page.locator("#v-waves .nm .heavy").count() == 1
+    for design in ("tasks-flat", "tasks-old"):  # a flat list has no waves: no picture
+        open_design(page, server_url, design)
+        page.wait_for_selector("#verdict")
+        assert page.locator("#v-waves").count() == 0
+
+
+def test_a_bar_of_the_waves_picture_opens_the_whole_plan_at_its_part_and_back_returns(page, server_url):
+    page.set_viewport_size({"width": 1600, "height": 600})
+    open_design(page, server_url, "tasks-sample")
+    page.wait_for_selector("#v-waves")
+    start = page.url
+    page.click("#v-waves .seg[data-part='2B']")
+    page.wait_for_selector("iframe#result")
+    assert len(page.context.pages) == 1 and page.url == start + "#result=plan&part=2B"
+    assert page.get_attribute("iframe#result", "src") == f"/result-pages/tasks-sample/tasks.html?project={quote(PROJECT, safe='')}&round=latest"  # the same page "Read the whole plan" opens
+    plan = page.frame_locator("iframe#result")
+    plan.locator("#v-plan h3").first.wait_for()
+    at = until(lambda: plan.locator("#v-plan h3", has_text="Part 2B:").evaluate("e => [e.getBoundingClientRect().top, innerHeight, scrollY]"), lambda v: v[2] > 0)
+    assert at[2] > 0 and -1 <= at[0] < at[1] / 2  # the plan stands at that part, not at its top
+    assert plan.locator("#v-plan.on").count() == 1  # the task breakdown, not the coverage
+    page.click("#result-back")
+    page.wait_for_selector("#v-waves")
+    assert page.url == start
+
+
 def test_a_tasks_round_of_an_earlier_version_still_opens_on_the_verdict_screen(page, server_url):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -975,7 +1060,7 @@ def test_a_tasks_round_of_an_earlier_version_still_opens_on_the_verdict_screen(p
     assert "earlier version" not in page.inner_text("#main").lower() and page.locator("#v-plan .fact").count() == 0
     assert page.locator("#v-summary b").count() == 0
     # its numbers are the ones its tasks give, as the whole plan's page counts them: one decision has a task, the others none
-    assert [n.replace("\n", " | ") for n in page.locator("#v-numbers .num").all_inner_texts()] == ["5% | 1 of 19 | covered in full", "0 | covered in part", "18 | not covered"]
+    assert [n.replace("\n", " | ") for n in page.locator("#v-numbers .num").all_inner_texts()] == ["5% | 1 of 19 | covered in full", "0 | partially covered", "18 | not covered"]
     assert states(page) == {"full": "gap", "part": "zero", "none": "gap"}
     # that version listed every decision: only the one that is not whole shows
     assert page.locator("#v-decisions tr[data-decision]").count() == 1 and page.locator("#v-decisions tr[data-decision]").get_attribute("data-decision") == "api-rate"

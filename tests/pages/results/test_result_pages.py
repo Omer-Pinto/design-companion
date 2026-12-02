@@ -80,14 +80,14 @@ def test_the_task_breakdown_page_is_the_wave_systems_page_and_opens_from_disk(tm
     shot(page, "task-breakdown")
 
     page.click("#views a[data-view=coverage]")  # every decision of the map, by zone: this application's one addition, a view of this page
-    assert page.inner_text("#sum") == "19 decisions: 9 in full, 1 in part, 9 not covered"
+    assert page.inner_text("#sum") == "19 decisions: 9 in full, 1 partially, 9 not covered"
     assert page.locator("#v-coverage tr[data-decision]").count() == 19 and page.locator("#v-coverage h2").all_inner_texts() == ["SECURITY", "EMAIL", "DATABASE", "API", "SITE"]
     assert [page.locator(f"#v-coverage tr[data-extent={k}]").count() for k in ("full", "part", "none")] == [9, 1, 9]
     open_one = page.locator("tr[data-decision=sec-lifetime]").inner_text()
     assert "Valid 72 hours" in open_one and "pending" in open_one and "not covered" in open_one and "Open in the map: the lifetime is not approved yet." in open_one
     queue = page.locator("tr[data-decision=mail-queue] .part").all_inner_texts()
     assert queue == ["1C · 1 ◐", "1B · 1 ◐"]  # two tasks, each a part, together the whole
-    assert "The reviewer found: in part. It counts per caller, not per team." in page.locator("tr[data-decision=api-rate]").inner_text()
+    assert "The reviewer found: partially. It counts per caller, not per team." in page.locator("tr[data-decision=api-rate]").inner_text()
     shot(page, "task-coverage")
     page.click("tr[data-decision=api-rate] .part")  # a task named in the coverage leads to its row in the plan
     assert page.is_visible("#v-plan") and page.locator("#t-1-1B-2.flash").count() == 1

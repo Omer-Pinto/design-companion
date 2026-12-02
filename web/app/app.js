@@ -681,12 +681,12 @@ function coverageOf(round) {
   for (const t of round.tasks) if (!whole || t.place) for (const c of t.covers || []) cov[c.decision] = { ...cov[c.decision], extent: c.extent === "full" || cov[c.decision]?.extent === "full" ? "full" : "part" };
   return cov;
 }
-// The verdict: two or three numbers first (the share of the map's decisions covered in full, how many in part, how many not,
+// The verdict: two or three numbers first (the share of the map's decisions covered in full, how many partially, how many not,
 // and the reviewer's count of problems), one line of warning when the map itself has holes, then the reviewer's two sentences
 // and a row for each thing that is not whole. Colour says state only. The counts are the whole plan's page's counts.
 function verdict(round, map) {
   const v = round.review, names = map.names, cov = coverageOf(round);
-  const WORD = { full: "in full", part: "in part", none: "not at all" }, FOUND = { full: "In full", part: "In part", none: "Not covered" }, RANK = { none: 0, part: 1, full: 2 };
+  const WORD = { full: "in full", part: "partially", none: "not at all" }, FOUND = { full: "In full", part: "Partially", none: "Not covered" }, RANK = { none: 0, part: 1, full: 2 };
   const head = (text) => h("p", { class: "v-head", text });
   const table = (id, title, note, heads, rows) => rows.length ? h("section", {}, head(title), note ? h("p", { class: "label", text: note }) : null,
     h("table", { id, class: "v-table" }, h("tr", {}, heads.map((t) => h("th", { text: t }))), rows)) : null;
@@ -699,7 +699,7 @@ function verdict(round, map) {
     const all = map.ids.length, n = (k) => map.ids.filter((id) => (cov[id]?.extent || "none") === k).length, full = n("full");
     const less = open.some((x) => RANK[x.found] < RANK[x.claimed]), gap = (k) => (k ? "gap" : "zero");
     numbers.push(num("full", `${full === all ? 100 : Math.min(99, Math.round(full / all * 100))}%`, "covered in full", less ? "bad" : full === all ? "ok" : "gap", `${full} of ${all}`),
-      num("part", n("part"), "covered in part", gap(n("part"))), num("none", n("none"), "not covered", gap(n("none"))));
+      num("part", n("part"), "partially covered", gap(n("part"))), num("none", n("none"), "not covered", gap(n("none"))));
   }
   if (faults.length) numbers.push(num("faults", faults.length, faults.length === 1 ? "problem in the plan" : "problems in the plan", "bad"));
   const holes = map.holes.filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
@@ -715,11 +715,42 @@ function verdict(round, map) {
   box.append(...[
     numbers.length ? h("div", { id: "v-numbers" }, numbers) : null,
     holes.length ? h("p", { id: "v-warning", text: `The map still has ${holes.length > 1 ? `${holes.slice(0, -1).join(", ")} and ` : ""}${holes.at(-1)}. A plan built on them will most probably be built wrong.` }) : null,
+    wavesChart(round, head),
     v ? h("section", { id: "v-summary" }, head("Reviewer's verdict"), h("p", { text: v.summary || "" }))
       : h("section", { id: "no-review" }, head("Reviewer's verdict"), h("p", { text: "The reviewer's verdict could not be used. Send the plan back to get one." })),
     table("v-decisions", "Decisions the plan does not fully cover", "Fully covered decisions are not listed.", ["Decision", "Covered", "What is missing"], open.map(decRow)),
     table("v-faults", "Problems in the plan", "", ["Where in the plan", "Problem", "Fix"], faults.map((f) => h("tr", {}, h("td", { class: "v-name", text: f.where }), h("td", { text: f.fault }), h("td", { text: f.fix }))))].filter(Boolean));
   return box;
+}
+// The waves picture: the wave system's own chart (the "Waves" panel of its app's plan screen), copied as it is: one row per
+// wave, one bar per part, as long as its tasks are many and coloured by the agent type that builds it; a part of tests only is
+// hatched green; the wave's total at the right, and its tests. Nothing added. The colours of the agent types are the chart's
+// own; the type is the screen's. A bar opens the whole plan at its part. A flat list has no waves, and no chart.
+const WAVE_COLORS = ["#5aa2e8", "#e8a33d", "#7fe07f", "#d98cf0", "#f0a08a", "#6fd6d0", "#c9c26a", "#9ecbff"];
+function wavesChart(round, head) {
+  const list = (x) => (Array.isArray(x) ? x : []), waves = round.mode === "flat" ? [] : list(round.plan?.waves);
+  if (!waves.length) return null;
+  const seen = {}, color = (t) => (seen[t] ??= WAVE_COLORS[Object.keys(seen).length % WAVE_COLORS.length]); // a type's colour: by the order the types first appear
+  const total = (w) => list(w.parts).reduce((n, p) => n + list(p.tasks).length, 0), max = Math.max(...waves.map(total), 1);
+  const rows = waves.map((w) => {
+    const tot = total(w), tests = list(w.parts).reduce((n, p) => n + list(p.tasks).filter((t) => t.test).length, 0);
+    const bars = list(w.parts).map((p) => {
+      const n = list(p.tasks).length, onlyTests = list(p.tasks).every((t) => t.test);
+      return h("a", { class: `seg${onlyTests ? " tt" : ""}`, "data-part": p.id, href: `#result=plan&part=${enc(p.id)}`, style: `flex:${n} 0 0;${onlyTests ? "" : `background:${color(p.type)}`}`,
+        title: `${p.id} · ${p.type} · ${p.name} · ${n} tasks`, text: p.id });
+    });
+    return h("div", { class: "wrow", "data-wave": w.id }, h("div", { class: `id${w.heaviest ? " heavy" : ""}`, text: w.id }),
+      h("div", {}, h("div", { class: "bar", style: `width:${Math.round(tot / max * 100)}%` }, bars), h("div", { class: "nm label" }, w.name, w.heaviest ? h("span", { class: "heavy", text: " ⚑ heaviest" }) : null)),
+      h("div", { class: "t label" }, h("span", { class: "n", text: tot }), tests ? h("span", { class: "tests", text: ` + ${tests} test${tests === 1 ? "" : "s"}` }) : null));
+  });
+  const types = [...new Set(waves.flatMap((w) => list(w.parts).map((p) => p.type)))];
+  return h("section", { id: "v-waves" }, head("Waves"), h("div", { class: "bars" }, rows),
+    h("div", { class: "legend label" }, types.map((t) => h("span", { "data-type": t }, h("i", { style: `background:${color(t)}` }), t)), h("span", { class: "right" }, h("i", { class: "tt" }), "test-only part"), h("span", { class: "heavy", text: "⚑ heaviest" })));
+}
+// The whole plan, opened from a bar of the waves picture, stands at that part: its heading is found in the page as it is.
+function atPart(doc) {
+  const part = new URLSearchParams(location.hash.slice(1)).get("part");
+  if (part && PLAN_PAGE[asked()] === "tasks") [...doc.querySelectorAll("#v-plan h3")].find((x) => x.textContent.startsWith(`Part ${part}:`))?.scrollIntoView();
 }
 // ---------- done, and the results ----------
 // A result opens inside the site: the bar stays, the result's own page shows under it. The address says which one
@@ -743,7 +774,7 @@ function resultShown(e) {
   const f = e.target; let doc = null, why = "";
   try { doc = f.contentDocument; } catch {}
   if (!doc || f.getAttribute("src") === "about:blank") return;
-  if (doc.contentType === "text/html") return void follow(doc);
+  if (doc.contentType === "text/html") return void (atPart(doc), follow(doc));
   try { why = String(JSON.parse((doc.querySelector("pre") || doc.body).textContent).error || ""); } catch {}
   if (!/ [a-z]/.test(why)) why = ""; // a bare code of the server ("Not Found") says nothing to him
   f.replaceWith(h("p", { id: "result-none", role: "alert" }, h("b", { text: "This page could not be shown." }), why ? h("span", { class: "muted", text: ` ${why}` }) : null));
@@ -765,7 +796,8 @@ function follow(doc) {
 document.addEventListener("click", (e) => { if (e.target.closest?.("#plan-link") && !(e.metaKey || e.ctrlKey || e.shiftKey || e.button)) { e.preventDefault(); location.hash = "result=plan"; } });
 async function resultView(k) {
   const view = PLAN_PAGE[k] === "tasks" && new URLSearchParams(location.hash.slice(1)).get("view") === "coverage" ? "#coverage" : ""; // the coverage is a view of the task breakdown
-  const old = $("result-view"), key = `${k}${view}:${look || state.step}:${state.steps.tasks.rounds.length}`; // a new round of the plan is another page
+  const at = early(k) ? new URLSearchParams(location.hash.slice(1)).get("part") || "" : ""; // opened from a bar of the waves picture
+  const old = $("result-view"), key = `${k}${view}@${at}:${look || state.step}:${state.steps.tasks.rounds.length}`; // a new round of the plan is another page
   if (old?.dataset.k === key) return old; // the polling draws the screen again: the page he reads is not loaded again
   const url = (k === "map" || k === "tasks" ? (await call("GET", `${D}/steps/${k}/result`)).url
     : `/result-pages/${enc(design)}/${PLAN_PAGE[k]}.html?project=${enc(project)}${early(k) ? "&round=latest" : ""}`) + view;

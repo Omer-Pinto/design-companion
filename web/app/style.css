@@ -372,6 +372,24 @@ dialog::backdrop { background: rgba(2, 3, 10, .62); backdrop-filter: blur(3px); 
 .found.part::before { background: var(--gold); }
 .found.none::before { background: var(--bad); }
 .tb .v-claim.short { color: var(--bad); }
+/* the waves picture, as the wave system's own app draws it: a row per wave, a bar per part. The colours of the bars are the
+   agent types' and are the chart's own; everything written is one of the screen's three styles. */
+#v-waves .bars { display: flex; flex-direction: column; gap: 9px; margin-top: 10px; }
+.wrow { display: grid; grid-template-columns: 30px minmax(0, 1fr) 110px; gap: 12px; align-items: center; }
+.wrow .id { font-weight: 600; text-align: right; }
+.wrow .bar { display: flex; gap: 2px; height: 26px; }
+.tb .seg { display: flex; align-items: center; min-width: 14px; padding: 0 7px; border-radius: 4px; overflow: hidden; white-space: nowrap; overflow-wrap: normal; font: 600 var(--small)/1 var(--sans); color: #111; text-decoration: none; transition: filter .12s; }
+.tb .seg:hover, .tb .seg:focus-visible { filter: brightness(1.14); }
+.seg.tt, #v-waves .legend i.tt { background: repeating-linear-gradient(45deg, #7fe07f, #7fe07f 4px, #4c9a4c 4px, #4c9a4c 8px); }
+#v-waves .legend i.tt { background: repeating-linear-gradient(45deg, #7fe07f, #7fe07f 3px, #4c9a4c 3px, #4c9a4c 6px); }
+.wrow .nm { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wrow .t { text-align: right; white-space: nowrap; color: var(--soft); }
+.wrow .t .n { font-weight: 600; color: var(--ink); }
+.wrow .t .tests { color: #7fe07f; }
+#v-waves .heavy { color: var(--gold); }
+#v-waves .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px; color: var(--soft); }
+#v-waves .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 3px; vertical-align: -1px; }
+#v-waves .legend .right { margin-left: auto; }
 /* what opens by a click: one closed line each, the same everywhere */
 .fold > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 9px; border-radius: 4px; }
 .fold > summary::-webkit-details-marker { display: none; }

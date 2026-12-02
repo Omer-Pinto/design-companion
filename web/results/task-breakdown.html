@@ -162,14 +162,14 @@ function renderCoverage(){
   const ds=(DATA.decisions||[]).filter(d=>d.status!=='rejected');
   const ext=d=>(cov[d.id]||{}).extent||'none';
   const n=k=>ds.filter(d=>ext(d)===k).length;
-  const WORD={full:'in full',part:'in part',none:'not covered'};
-  const chip={full:'<span class="chip c-done">✓ in full</span>',part:'<span class="chip c-part">◐ in part</span>',none:'<span class="chip c-blocked">○ not covered</span>'};
+  const WORD={full:'in full',part:'partially',none:'not covered'};
+  const chip={full:'<span class="chip c-done">✓ in full</span>',part:'<span class="chip c-part">◐ partially</span>',none:'<span class="chip c-blocked">○ not covered</span>'};
   const h=[`<h1>${esc(plan.project)} — Coverage of the map</h1>`,
     `<div class="meta">Every decision of the accepted map, and the tasks that build it. The builder says how far each is covered; where the reviewer found otherwise, the row says so.</div>`,
     `<div class="tiles">
       <div class="tile"><div class="v">${ds.length}</div><div class="l">Decisions</div><div class="sub">of the accepted map</div></div>
       <div class="tile"><div class="v">${n('full')}</div><div class="l">Covered in full</div><div class="barwrap"><div class="bar" style="width:${ds.length?Math.round(n('full')/ds.length*100):0}%"></div></div></div>
-      <div class="tile"><div class="v">${n('part')}</div><div class="l">Covered in part</div><div class="sub">${n('part')?'the rows say what is missing':'none'}</div></div>
+      <div class="tile"><div class="v">${n('part')}</div><div class="l">Partially covered</div><div class="sub">${n('part')?'the rows say what is missing':'none'}</div></div>
       <div class="tile"><div class="v">${n('none')}</div><div class="l">Not covered</div><div class="sub">${n('none')?'the rows say why':'none'}</div></div>
     </div>`];
   const zones=[...new Set(ds.map(d=>d.zone))];
@@ -186,7 +186,7 @@ function renderCoverage(){
     h.push('</table></div>');
   }
   document.getElementById('v-coverage').innerHTML=h.join('\n');
-  document.getElementById('sum').textContent=`${ds.length} decisions: ${n('full')} in full, ${n('part')} in part, ${n('none')} not covered`;
+  document.getElementById('sum').textContent=`${ds.length} decisions: ${n('full')} in full, ${n('part')} partially, ${n('none')} not covered`;
 }
 
 function show(name){
