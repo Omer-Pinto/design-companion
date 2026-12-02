@@ -65,6 +65,7 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | B10 | The human's marks on a decision: approve, needs details, reject; on a fork, choosing an option; on a candidate for removal, keep it. Clicking an active mark again clears it. | ruled |
 | B11 | A free-text comment is always possible on a decision, with or without a mark. A comment with no mark is talk on top of the map: it changes no state. | ruled |
 | B12 | A free-text comment is possible on a zone, for anything that is not about one decision. | ruled |
+| B25 | A free-text comment is possible on the whole design, for anything that is not about one zone or one decision ("we need to start wrapping this up", "this round was good, go on"): it is typed on the sun, like a zone's on its planet, and goes to the agents as the reply's general comment. (owner, 2026-12-02) | ruled |
 | B13 | Every comment lives for one round: it goes back with the changes and does not carry on. It is not shown when looking back: a round is only what the agents made, and the human's comments were changes on top of it, not part of it. | ruled |
 | B14 | A zone is done when the agents say they have nothing to add and every decision in it is approved. All-approved alone is not done. | ruled |
 | B15 | A comment on a done zone sends it back as open. A comment on one decision of a done zone does not reopen the zone; the agents decide. | ruled |
@@ -100,7 +101,7 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | D4 | A decision, by distance: far, colour and shape only; nearer, its title; near, its statement; clicked, the card. | ruled |
 | D5 | The card: one line of zone, status and kind; the statement; Approve, Needs details, Reject; the comment field; three tabs, closed at first: Why (`details`), What changed (what changed, the agents' answer to the last comment, the earlier wording), Links. Its structure is settled. | ruled |
 | D6 | Links in the card are two short columns of chips, Depends on and Needed by; a chip is status, zone and title, and clicking it goes there. Never a paragraph. | ruled |
-| D7 | The feature as a whole has a place for its numbers: counts per status, zones done, bars per round; more when opened. The verdict shows in a frozen round only. | ruled |
+| D7 | The feature as a whole has a place for its numbers: counts per status, zones done, bars per round; more when opened. The verdict shows in a frozen round only. Opened in current changes, the sun ends with the comment on the whole design (B25): the same field, in the same place, as the zone comment of an opened planet. A frozen round has no such field. | ruled |
 | D8 | All rounds are on one strip; any can be opened, shown exactly as it arrived, and brought back (A7). Current changes is not on the strip: it sits beside it, marked with a pencil. While the human is on it, it is a mark of the place, not a button: a gold disc with the pencil, like the number of the round in view, and the count of his marks. From an old round it is a button, with a dashed gold line, that returns to it. Gold fill is for Send changes alone. | ruled |
 | D9 | "New in round N": one switch. It opens the frozen round N; decisions that did not change lose their colour and go dark; the changed ones say new, changed, or back for approval; the human can step through them one by one; removed ones are listed on demand. | ruled |
 | D10 | Undo steps back through the human's own marks and comments of the round. | ruled |
@@ -115,7 +116,7 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | D19 | A decision that depends on a rejected one is shown as "may be removed", with a look of its own, different from the rejected decision itself. Its card says what it depends on and offers "Keep it". | ruled |
 | D20 | A card in a frozen round has no marking buttons; it offers "Mark it in current changes", which opens the same decision in the scratchpad. | ruled |
 | D21 | Marking never replaces a text on the map. A decision keeps its title whatever is done to it; words such as "rejected · 4 may go with it", "may be removed", "kept by you" are added as a small line beside it. | ruled |
-| D22 | Count chips are links: a "came with" chip starts the walk for that kind; a "your marks" chip goes to the first decision with that mark. | ruled |
+| D22 | Count chips are links: a "came with" chip starts the walk for that kind; a "your marks" chip goes to the first decision with that mark. The "general comment" chip of the opened sun puts the cursor in its field. | ruled |
 | D23 | Close on a planet, links that leave it end at the edge of the screen as small labels naming the other end; clicking one goes there. | ruled |
 
 ## E. The look
@@ -130,7 +131,7 @@ It is for a feature or a large feature. It is not a diagram of a whole applicati
 | E7 | Planets revolve around the sun. Motion stops while the human points at something, has a card open, or searches. | ruled |
 | E8 | A fork is a twin moon. | ruled |
 | E10 | A prototype is a satellite, not a moon. It turns blue when it worked and red when it failed, with no words beside it; "don't prototype" makes it a black hole like any rejected decision. Blue and red are used on the satellite only. | ruled |
-| E9 | A rejected decision is a black hole that pulls what it takes with it. A decision or zone with the human's comment sends out pulse rings. A done planet has a green glow. A pivotal decision is a ringed moon. A decision new this round has a comet tail, shown in the This-round view. | ruled |
+| E9 | A rejected decision is a black hole that pulls what it takes with it. A decision or zone with the human's comment sends out pulse rings; so does the sun, when the whole design has one (B25). A done planet has a green glow. A pivotal decision is a ringed moon. A decision new this round has a comet tail, shown in the This-round view. | ruled |
 
 ## See it in the mock
 
@@ -147,7 +148,7 @@ Each link opens the lead mock on the screen that shows the line. An address neve
 | D5 | Card tab: Why | [open](mocks/visual_design_map_mock.html#sel=api-accept&tab=why&key=0) |
 | D5 | Card tab: What changed | [open](mocks/visual_design_map_mock.html#sel=api-accept&tab=round&key=0) |
 | D6 | Card tab: Links, as chips | [open](mocks/visual_design_map_mock.html#sel=api-accept&tab=links&key=0) |
-| D7, D18 | The opened sun in current changes | [open](mocks/visual_design_map_mock.html#focus=sun&key=0) |
+| D7, D18, B25, E9 | The opened sun in current changes: type a comment on the whole design, then go back to the whole system for the sun's rings | [open](mocks/visual_design_map_mock.html#focus=sun&key=0) |
 | C4, C7, D18 | The opened sun in frozen round 4: came with, verdict, bars | [open](mocks/visual_design_map_mock.html#round=4&focus=sun&key=0) |
 | D8 | An old round, read-only | [open](mocks/visual_design_map_mock.html#round=2&key=0) |
 | D9 | New in round 4 on | [open](mocks/visual_design_map_mock.html#tr=1&key=0) |
@@ -269,6 +270,7 @@ Rules that compare two places in the map. A check of the schema alone (each fiel
   "sent_by": "human",
   "settings": { "agent_runway": 3 },
   "restored_from": null,
+  "comment": "We need to start wrapping this up.",
   "zones": [
     { "id": "mail", "mark": "reopen", "comment": "The queue is not thought through.", "rename": null },
     { "id": "old", "delete": true },
@@ -292,7 +294,7 @@ Rules for the reply:
 - A decision's `mark`: `approve`, `reject`, `needs_details`, `keep` (on a candidate for removal), or null. On a prototype: `prototype_worked`, `prototype_failed`, `reject` (don't prototype), `keep`, or null. `choice` picks an option on a fork and needs no mark. `comment` is allowed with any mark or with none.
 - A zone's `comment` is the zone comment; on a done zone the page also sets `mark` to `reopen`. `rename` is a new title for the zone, or null. In the `zones` phase the same entry carries the review of the zone itself: `delete: true` deletes the zone, and `summary` is a new description for it (F8). A zone the human adds is listed in `new_zones` with its id, title and description (`summary`); the agents keep it.
 - The agents read only the latest round's map and the changes sent on it.
-- The reply may carry one general `comment` for the agents, beside the comments on zones and decisions. It is the comments box of zone selection. Like every comment it lives for one round (B13).
+- The reply may carry one general `comment` for the agents, beside the comments on zones and decisions. In zone selection it is the comments box; on the map it is the comment typed on the sun (B25). Each step keeps its own, so one never overwrites the other. The map page leaves the field out of the reply when nothing was typed. The agents answer it in the round's summary (`report.summary`). Like every comment it lives for one round (B13).
 
 ## For the next session
 

@@ -279,8 +279,9 @@
   .zpair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; width: 420px; align-items: start; }
   .zpair .zrow { max-width: none; }
   .zend { display: flex; align-items: flex-start; gap: 8px; width: 380px; }
-  #znote { flex: 1; min-height: 34px; max-height: 58px; field-sizing: content; resize: none; background: rgba(0, 0, 0, .4); border: 1px solid rgba(255, 255, 255, .18); border-radius: 9px; padding: 7px 10px; font-size: 13px; text-align: left; }
-  #znote::placeholder { color: var(--muted); }
+  #znote, #snote { flex: 1; min-height: 34px; max-height: 58px; field-sizing: content; resize: none; background: rgba(0, 0, 0, .4); border: 1px solid rgba(255, 255, 255, .18); border-radius: 9px; padding: 7px 10px; font-size: 13px; text-align: left; }
+  #znote::placeholder, #snote::placeholder { color: var(--muted); }
+  #sunstats .zend { pointer-events: auto; }   /* the comment on the whole design, in the opened sun: the same field as a zone's */
   .zend .donebtn { margin-top: 3px; }
   .quiet { margin: -9px 0 0; font-size: 11.5px; color: var(--muted); }
 
@@ -397,7 +398,8 @@ const SUN = 70, PLANET = 24, ORB = k => 235 + 140 * k, RING = k => 56 + 29 * k, 
 
 // Every round is the map as it arrived, frozen, with no marks of the human in it. What the human does now is not a round:
 // it is the working copy ("current changes"), the last round's map plus the marks, and the last stop of the strip. The next round is what comes back after sending.
-SRC.forEach(m => { m.decisions.forEach(d => (d.from_human = { mark: null, choice: null, comment: "" })); m.zones.forEach(z => (z.from_human = { mark: null, comment: "" })); });
+SRC.forEach(m => { m.decisions.forEach(d => (d.from_human = { mark: null, choice: null, comment: "" })); m.zones.forEach(z => (z.from_human = { mark: null, comment: "" })); m.from_human = { comment: "" }; });
+const said = m => m.from_human.comment.trim();   // the human's comment on the whole design (the reply's general comment), typed on the sun
 // nothing may depend on a prototype: it is replaced by real decisions (or by nothing) once it is built and looked at
 SRC.forEach(m => { const pr = new Set(m.decisions.filter(isP).map(d => d.id)); m.decisions.forEach(d => console.assert(!d.depends_on.some(p => pr.has(p)), "a decision depends on a prototype", d.id)); });
 const S = { rounds: [...SRC, clone(SRC[SRC.length - 1])], cur: SRC.length, view: SRC.length, focus: null, core: false, sel: null, tab: null, more: false, zmore: false, tr: false, walk: { kind: null, i: -1 }, zw: null,
@@ -562,7 +564,7 @@ function replyRow(zid) {
   const m = map(), ds = m.decisions.filter(d => !zid || d.zone === zid), zs = m.zones.filter(z => !zid || z.id === zid), t = trimSet();
   const of = (list, word, col, zone) => kchip(list.length, typeof word === "string" ? word : word[list.length === 1 ? 0 : 1], col, list.length ? (zone ? `data-zone="${list[0].id}"` : `data-go="${list[0].id}"`) : ""), mk = k => ds.filter(d => d.from_human.mark === k);
   return of(mk("reject"), "rejected", COL.rejected) + of(ds.filter(d => t.has(d.id) && look(d) !== "rejected"), "may be removed", GONE) + of(mk("approve"), "approved", COL.approved) + of(mk("keep"), "kept", "#fff") + of(ds.filter(d => d.from_human.choice), "chosen", COL.fork)
-    + of(mk("needs_details"), "asked for details", "#f2c877") + of(mk("prototype_worked"), "prototype worked", PCOL.prototype_worked) + of(mk("prototype_failed"), "prototype failed", PCOL.prototype_failed) + of(ds.filter(d => d.from_human.comment.trim()), ["comment", "comments"], "#6fe0ff") + of(zs.filter(z => z.from_human.comment.trim()), ["zone comment", "zone comments"], "#6fe0ff", true) + of(zs.filter(z => z.from_human.rename), "renamed", "#8ea2ff", true);
+    + of(mk("needs_details"), "asked for details", "#f2c877") + of(mk("prototype_worked"), "prototype worked", PCOL.prototype_worked) + of(mk("prototype_failed"), "prototype failed", PCOL.prototype_failed) + of(ds.filter(d => d.from_human.comment.trim()), ["comment", "comments"], "#6fe0ff") + of(zs.filter(z => z.from_human.comment.trim()), ["zone comment", "zone comments"], "#6fe0ff", true) + (!zid && said(m) ? kchip(1, "general comment", "#6fe0ff", `data-act="gnote"`) : "") + of(zs.filter(z => z.from_human.rename), "renamed", "#8ea2ff", true);
 }
 function parts(i, zid, s) {
   const R = S.rounds[i].round;
@@ -704,6 +706,7 @@ function drawSun(p, st) {
   g.lineWidth = lw; g.strokeStyle = "rgba(3,4,12,.55)"; g.beginPath(); g.arc(x, y, rr, 0, TAU); g.stroke();
   g.lineCap = "butt";
   for (const k of [...ORDER, "gone"]) { const n = st.counts[k]; if (!n) continue; const span = n / st.n * TAU, gap = Math.min(.035, span * .2); g.strokeStyle = COL[k] || GONE; g.beginPath(); g.arc(x, y, rr, a + gap, a + span - gap); g.stroke(); a += span; }
+  if (said(map()) && inside < .3) pulse(x, y, rr + lw / 2, 20 + R * .5, 1);   // a comment on the whole design: the sun sends out the rings a commented planet does
   if (inside < 1) {
     g.globalAlpha = 1 - inside; g.fillStyle = "#3d1c02"; g.textAlign = "center"; g.textBaseline = "middle";
     g.font = `600 ${Math.max(11, R * .15)}px ${SANS}`; g.letterSpacing = "3px"; g.fillText(S.pct ? "APPROVED" : "ROUND", x + 1.5, y - R * .4);
@@ -1016,7 +1019,7 @@ function resize() { DPR = devicePixelRatio || 1; W = innerWidth; H = innerHeight
 
 // ---------- the chrome around the sky ----------
 const now = () => S.rounds[S.cur];
-const nMarks = () => now().decisions.filter(d => d.from_human.mark || d.from_human.choice || d.from_human.comment.trim()).length + now().zones.filter(z => z.from_human.comment.trim() || z.from_human.rename).length;
+const nMarks = () => now().decisions.filter(d => d.from_human.mark || d.from_human.choice || d.from_human.comment.trim()).length + now().zones.filter(z => z.from_human.comment.trim() || z.from_human.rename).length + (said(now()) ? 1 : 0);
 const DEF = { max_new_per_round: 8 };
 // the draft: your marks, comments, renames and settings of the current round, kept in this browser so a reload does not lose them
 // shortcut: a round brought back from an old one lives only in this session, so it keeps no draft; store brought-back rounds first to upgrade
@@ -1025,9 +1028,10 @@ const dkey = () => `ddm-draft:${now().map_id}:${now().round}`;
 function saveDraft() {
   if (!DRAFT || S.sent || now().restored_from) return;
   const m = now(), d = { settings: m.settings, zones: {}, decisions: {} };
+  if (said(m)) d.comment = m.from_human.comment;
   m.zones.forEach(z => { if (z.from_human.comment.trim() || z.from_human.rename) d.zones[z.id] = z.from_human; });
   m.decisions.forEach(x => { const h = x.from_human; if (h.mark || h.choice || h.comment.trim()) d.decisions[x.id] = h; });
-  S.drafted = !!(Object.keys(d.zones).length || Object.keys(d.decisions).length || JSON.stringify(m.settings) !== S.set0);
+  S.drafted = !!(d.comment || Object.keys(d.zones).length || Object.keys(d.decisions).length || JSON.stringify(m.settings) !== S.set0);
   try { if (S.drafted) localStorage.setItem(dkey(), JSON.stringify(d)); else localStorage.removeItem(dkey()); } catch (_) { S.drafted = false; }
 }
 function loadDraft() {
@@ -1036,6 +1040,7 @@ function loadDraft() {
   const str = v => (typeof v === "string" ? v.slice(0, 4000) : "");   // what comes back from storage is checked, field by field
   for (const [id, h] of Object.entries(d.decisions || {})) { const x = cur(id); if (!x || !h) continue; x.from_human = { mark: ["approve", "reject", "needs_details", "keep", "prototype_worked", "prototype_failed"].includes(h.mark) ? h.mark : null, choice: x.options.some(o => o.id === h.choice) ? h.choice : null, comment: str(h.comment) }; }
   for (const [id, h] of Object.entries(d.zones || {})) { const z = curZ(id); if (!z || !h) continue; z.from_human.comment = str(h.comment); z.from_human.rename = str(h.rename).slice(0, 40) || null; }
+  now().from_human.comment = str(d.comment);
   const st = d.settings || {}, m = now().settings;
   if ([1, 2, 3, 4, 5].includes(st.agent_runway)) m.agent_runway = st.agent_runway;
   if (Number.isInteger(st.max_new_per_round)) m.max_new_per_round = clamp(st.max_new_per_round, 1, 30);
@@ -1048,6 +1053,7 @@ function tally() {
   const parts = Object.entries(c).filter(e => e[1]).map(([k, v]) => `${v} ${k === "comments" && v === 1 ? "comment" : k}`);
   const zc = m.zones.filter(z => z.from_human.comment.trim()), re = zc.filter(z => z.state === "complete").length;
   if (zc.length) parts.push(pl(zc.length, "zone comment")); if (re) parts.push(`${pl(re, "zone")} reopened`);
+  if (said(m)) parts.push("1 general comment");
   const rn = m.zones.filter(z => z.from_human.rename).length; if (rn) parts.push(`${pl(rn, "zone")} renamed`);
   if (JSON.stringify(m.settings) !== S.set0) parts.push("settings changed");
   return parts.length ? parts.join(" · ") : "nothing marked yet";
@@ -1130,11 +1136,13 @@ function stubs() {
   [...el.children].forEach((b, j) => (STUBS[j].w = b.offsetWidth));
 }
 function sunStats() {
-  const i = S.view, s = stats(i), v = verdict(i);
+  if (document.activeElement && document.activeElement.id === "snote") return;   // do not rebuild the field while it is being typed in
+  const i = S.view, s = stats(i), v = verdict(i), ro = readOnly();
   $("#sunstats").innerHTML = `<div class="ss">
     <div><p class="k">${past() ? `Round ${map().round}, as it arrived` : `✎ Current changes on round ${map().round}`}</p><h2>${esc(map().title)}</h2></div>
     ${parts(i, null, s)}
-    ${bars(null, i, 440, 132)}</div>`;
+    ${bars(null, i, 440, 132)}
+    ${past() ? "" : `<div class="zend"><textarea id="snote" rows="1" aria-label="Comment on the whole design" placeholder="Say something about the whole design…" ${ro ? "readonly" : ""}>${esc(map().from_human.comment)}</textarea><button class="donebtn" data-act="done">Done ↵</button></div>`}</div>`;
 }
 const zchips = (list, more) => { const show = more ? list : list.slice(0, 5); return show.map(q => `<button class="chip" data-go="${q.id}">${dot(q)}${esc(q.title)}</button>`).join("") + (list.length > show.length ? `<button class="link" data-act="zmore">+${list.length - show.length} more</button>` : ""); };
 // the opened planet, top to bottom: state and name, its description whole, counts, verdict, rounds, what waits for you, the zones it needs and that need it, your comment
@@ -1159,7 +1167,7 @@ function zoneStats() {
 // the reply is the human's part only: the settings, and the zones and decisions the human touched
 function replyJSON() {
   const m = now();
-  return JSON.stringify({ map_id: m.map_id, round: m.round, sent_by: "human", settings: m.settings, restored_from: m.restored_from,
+  return JSON.stringify({ map_id: m.map_id, round: m.round, sent_by: "human", settings: m.settings, restored_from: m.restored_from, ...(said(m) ? { comment: m.from_human.comment } : {}),   // the general comment: only when there is one
     zones: m.zones.filter(z => z.from_human.comment.trim() || z.from_human.rename).map(z => ({ id: z.id, mark: z.state === "complete" && z.from_human.comment.trim() ? "reopen" : null, comment: z.from_human.comment, rename: z.from_human.rename || null })),
     decisions: m.decisions.filter(d => d.from_human.mark || d.from_human.choice || d.from_human.comment.trim()).map(d => ({ id: d.id, mark: d.from_human.mark, choice: d.from_human.choice, comment: d.from_human.comment })) }, null, 2);
 }
@@ -1227,7 +1235,7 @@ function step(dir, snap) {
 // Done, or Enter: what was typed is kept, the box closes, and so does the card or the opened planet. In a walk the next card opens; after the last one you are back at the planet, or at the whole system.
 function done() {
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
-  if (!S.sel) return void (S.core && fly(S.focus));
+  if (!S.sel) return void (S.core ? fly(S.focus) : S.focus === "sun" && fly(null));   // the opened planet closes; so does the opened sun
   const w = walking(), list = w ? walkIds() : [], i = list.indexOf(S.sel);
   if (i < 0) { S.sel = null; return chrome(); }
   w.i = i; if (i < list.length - 1) return step(1);
@@ -1239,7 +1247,7 @@ function showRound(i) { if (i === S.cur) S.tr = false; S.view = i; S.sel = null;
 function restore(note) {
   const old = map(), base = clone(old); base.round = now().round; base.restored_from = { round: old.round, note }; base.sent_by = "human"; base.removed = [];
   base.decisions.forEach(d => { d.from_human = { mark: null, choice: null, comment: "" }; d.from_agents = { change: null, change_note: "", reply: "" }; });
-  base.zones.forEach(z => (z.from_human = { mark: null, comment: "" }));
+  base.zones.forEach(z => (z.from_human = { mark: null, comment: "" })); base.from_human = { comment: "" };
   S.rounds[S.cur] = base; S.undo = []; S.sent = false; S.set0 = JSON.stringify(base.settings); showRound(S.cur);
   toast(`Your current changes now start from round ${old.round}.`);
 }
@@ -1317,6 +1325,7 @@ document.addEventListener("click", e => {
   else if (a === "save") { const p = S.sent ? "save" : "send"; S.pop = S.pop === p ? null : p; S.json = false; chrome(); }
   else if (a === "send") send();
   else if (a === "notyet") { S.pop = null; chrome(); }
+  else if (a === "gnote") { const n = $("#snote"); if (n) n.focus(); }
   else if (a === "unsend") { S.sent = false; S.pop = null; chrome(); }   // mock only: back to the unsent state, marks as they were
   else if (a === "json") { S.json = !S.json; popup(); }
   else if (a === "removed") { S.pop = S.pop === "removed" ? null : "removed"; chrome(); }
@@ -1328,13 +1337,18 @@ $("#tr").addEventListener("change", e => { const on = e.target.checked; if (on &
 $("#stubs").addEventListener("pointerover", e => { const b = e.target.closest(".stub"); S.stub = b ? b.dataset.stub : null; });
 $("#stubs").addEventListener("pointerleave", () => { S.stub = null; });
 document.addEventListener("focusout", e => {
-  const id = e.target.id; if (id === "note" || id === "znote" || id === "zname") delete e.target.dataset.used;
+  const id = e.target.id; if (id === "note" || id === "znote" || id === "zname" || id === "snote") delete e.target.dataset.used;
+  if (id === "snote" && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest("#sunstats button"))) setTimeout(sunStats, 0);
   // shortcut: a click on a button of the opened planet must land before the planet is redrawn, so the redraw is left to that click (relatedTarget is empty in Safari; use pointerdown there)
   if ((id === "znote" || id === "zname") && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest("#zstats button"))) setTimeout(zoneStats, 0);
 });
 document.addEventListener("input", e => {
-  const t = e.target, zone = t.id === "znote" || t.id === "zname"; if (t.id !== "note" && !zone) return;
-  if (zone) {   // a comment on the whole zone (on a done zone it reopens the zone at once), or a new name for it
+  const t = e.target, zone = t.id === "znote" || t.id === "zname"; if (t.id !== "note" && t.id !== "snote" && !zone) return;
+  if (t.id === "snote") {   // a comment on the whole design, typed on the sun
+    if (readOnly()) return; const m = now();
+    if (!t.dataset.used) { const was = m.from_human.comment; S.undo.push(() => { now().from_human.comment = was; }); t.dataset.used = "1"; }
+    m.from_human.comment = t.value;
+  } else if (zone) {   // a comment on the whole zone (on a done zone it reopens the zone at once), or a new name for it
     const z = curZ(S.focus); if (!z || readOnly()) return;
     if (!t.dataset.used) { const was = clone(z.from_human), id = z.id; S.undo.push(() => { curZ(id).from_human = was; }); t.dataset.used = "1"; }   // one undo step per visit to the field
     if (t.id === "zname") { const v = t.value.trim(); z.from_human.rename = v && v !== z.title ? v : null; $("#home").textContent = `← ${zt(z)}`; }
@@ -1351,7 +1365,7 @@ addEventListener("keydown", e => {
   const tid = e.target.id;
   if (e.key === "Enter" && tid === "why") return $("[data-act=restore]").click();
   // Enter finishes what you were doing; Shift + Enter is a new line
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && (tid === "note" || tid === "znote")) { e.preventDefault(); return done(); }
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && (tid === "note" || tid === "znote" || tid === "snote")) { e.preventDefault(); return done(); }
   if (e.key === "Enter" && tid === "zname") return e.target.blur();
   if (e.key === "Enter" && !typing && !e.target.closest("button, a, label") && (S.sel || S.core)) { e.preventDefault(); return done(); }
   if (inQ && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); S.hi = (S.hi || 0) + (e.key === "ArrowDown" ? 1 : -1); return renderHits(); }   // the arrows move through the results; Enter picks the lit one
@@ -1434,8 +1448,9 @@ addEventListener("hashchange", () => {
   if (HASH.get("round")) S.view = clamp(+HASH.get("round") - 1, 0, S.cur - 1);
   else if (HASH.get("tr") === "1" || HASH.has("walk") || HASH.has("kind") || HASH.get("pop") === "removed") S.view = S.cur - 1;
   S.set0 = JSON.stringify(now().settings);
-  DRAFT = !["zc", "rename", "slack", "sent", "pop"].some(k => HASH.has(k)); if (DRAFT) loadDraft();
+  DRAFT = !["zc", "gc", "rename", "slack", "sent", "pop"].some(k => HASH.has(k)); if (DRAFT) loadDraft();
   for (const part of (HASH.get("zc") || "").split(",").filter(Boolean)) { const [id, what] = part.split(":"), z = curZ(id); if (z) z.from_human.comment = what || "A note about the zone"; }
+  if (HASH.has("gc")) now().from_human.comment = HASH.get("gc") || "A note about the whole design";
   for (const part of (HASH.get("rename") || "").split(",").filter(Boolean)) { const [id, what] = part.split(":"), z = curZ(id); if (z && what) z.from_human.rename = what; }
   if (HASH.has("slack")) now().settings.agent_runway = clamp(+HASH.get("slack"), 1, 5);
   S.tr = HASH.get("tr") === "1"; S.edges = HASH.get("edges") !== "0"; S.pct = HASH.get("pct") === "1"; build(); resize(); cam.g = home();
