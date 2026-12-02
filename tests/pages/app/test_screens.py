@@ -261,8 +261,10 @@ def test_a_decision_found_more_covered_than_the_plan_says_is_not_shown_as_a_faul
     open_design(page, server_url, "tasks-good")
     page.wait_for_selector("#v-decisions tr[data-decision]")
     row = page.locator("#v-decisions tr[data-decision]")
-    assert row.locator("td").nth(1).inner_text() == "In full" and row.locator("td").nth(2).inner_text() == "More than the plan says (in part)"
-    assert row.get_attribute("data-short") is None and not row.locator("td").nth(2).evaluate("e => e.classList.contains('bad')")
+    said = row.locator("td").nth(1)  # the row says it in a short line under what was found, and not in the colour of a fault
+    assert said.inner_text().startswith("In full") and "More than the plan says" in said.inner_text() and "in part" in said.inner_text()
+    bad = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--bad').trim()")
+    assert row.get_attribute("data-short") is None and said.locator("small").evaluate("(e, bad) => { const p = document.createElement('i'); p.style.color = bad; e.append(p); const same = getComputedStyle(p).color === getComputedStyle(e).color; p.remove(); return !same; }", bad)
 
 
 def test_done_says_what_was_made_with_counts_from_the_accepted_map_and_plan(page, server_url):
@@ -745,25 +747,37 @@ def api_post(server_url, path):
 def test_the_tasks_screen_shows_the_reviewers_verdict_in_plain_lines(page, server_url):
     open_design(page, server_url, "tasks-sample")
     page.wait_for_selector("#verdict")
-    text = page.inner_text("#verdict")
-    assert "Round 1" in text and "null" not in text and "undefined" not in text
+    text = page.inner_text(".tb")
+    assert "null" not in text and "undefined" not in text
+    # one heading for the screen, and it carries the round
+    assert page.locator(".tb h2, .tb h3").count() == 1 and "round 1" in page.inner_text(".tb h2").lower()
     # the plan in one line: its shape and how the map is covered, with the whole plan one click away
-    assert page.locator("#v-plan .fact").all_inner_texts() == ["4 waves, 7 parts, 14 tasks", "6 of them tests", "19 decisions: 9 in full, 1 in part, 9 not covered"]
+    plan = page.inner_text("#v-plan")
+    for fact in ["4 waves, 7 parts, 14 tasks", "6 of them tests", "19 decisions: 9 in full, 1 in part, 9 not covered", "Read the whole plan"]:
+        assert fact in plan
+    assert page.locator("#v-old").count() == 0  # today's round has no notice
     # the verdict: one word, then the two sentences
-    assert page.inner_text("#v-summary b") == "Fix" and page.inner_text("#v-summary") == "Fix Two decisions are covered less than the plan says. One task runs before the task it needs."
-    # one row per decision that is not whole: its title and zone (not its id), what was found, and against the plan's claim
+    assert page.inner_text("#v-summary b") == "Fix" and page.inner_text("#v-summary p") == "Two decisions are covered less than the plan says. One task runs before the task it needs."
+    # one row per decision that is not whole: its title and zone (not its id), what was found, and what is missing
     rows = page.locator("#v-decisions tr[data-decision]")
-    assert rows.count() == 3 and page.locator("#v-decisions th").all_inner_texts() == ["DECISION", "COVERED", "AGAINST THE PLAN", "WHAT IS MISSING"]
+    assert rows.count() == 3 and page.locator("#v-decisions th").count() == 3
     cells = lambda i: [c.replace("\n", " | ") for c in rows.nth(i).locator("td").all_inner_texts()]  # noqa: E731
-    assert cells(0) == ["100 per hour | API", "Not covered", "The plan says in full", "1B task 2 counts per caller, not per team."]
-    assert cells(1) == ["Send from a queue | Email", "In part", "The plan says in full", "Nothing retries a mail the service refused."]
-    assert cells(2) == ["Pending list | Site", "In part", "As the plan says", "Cancelling from the list has no task."]
+    assert cells(0)[0] == "100 per hour | API" and cells(0)[1].startswith("Not covered") and cells(0)[2] == "1B task 2 counts per caller, not per team."
+    assert cells(1)[0] == "Send from a queue | Email" and cells(1)[1].startswith("In part") and cells(1)[2] == "Nothing retries a mail the service refused."
+    # found less than the plan claims: the row says what the plan says; a row that is as the plan says adds nothing
+    assert "in full" in cells(0)[1] and "in full" in cells(1)[1]
+    assert cells(2) == ["Pending list | Site", "In part", "Cancelling from the list has no task."]
     assert page.locator("#v-decisions tr[data-short]").count() == 2 and "api-rate" not in text
     assert page.locator("#v-faults tr").nth(1).locator("td").all_inner_texts() == [
         "2B task 1", "Needs the route that 2A task 1 posts to, in the same wave.", "Move it into 2A, after task 1."]
-    assert page.locator("#v-fixed li").all_inner_texts() == ["1A task 1 now stores only the hash."]
-    assert "2 times" in page.inner_text("#v-passes")
+    # what was fixed before he saw the plan: one closed fold that says how many, opened by a click
+    assert page.locator("#v-fixed").get_attribute("open") is None and "(1)" in page.inner_text("#v-fixed summary") and page.locator("#v-fixed li").first.is_hidden()
+    page.click("#v-fixed summary")
+    assert page.locator("#v-fixed li").all_inner_texts() == ["1A task 1 now stores only the hash."] and page.locator("#v-fixed li").first.is_visible()
+    assert "2 times" in page.inner_text("#v-fixed")
+    page.click("#v-fixed summary")
     assert page.locator("#verdict").bounding_box()["height"] < 460  # a compact block, not a page of text
+    assert page.evaluate("document.querySelector('#main').scrollWidth <= document.querySelector('#main').clientWidth")  # nothing runs off sideways
     href = page.get_attribute("#plan-link", "href")
     assert page.inner_text("#plan-link") == "Read the whole plan"
     assert href.startswith("/result-pages/tasks-sample/tasks.html?project=") and href.endswith("&round=latest")
@@ -780,16 +794,17 @@ def test_a_good_verdict_and_a_missing_review_and_no_round_yet(page, server_url):
     open_design(page, server_url, "tasks-good")
     page.wait_for_selector("#verdict")
     assert page.inner_text("#v-summary b") == "Good" and "Every approved decision is covered" in page.inner_text("#v-summary")
-    assert page.locator("#v-decisions tr[data-decision]").count() == 1 and page.locator("#v-decisions tr[data-short]").count() == 0  # an honest "in part"
+    row = page.locator("#v-decisions tr[data-decision]")
+    assert row.count() == 1 and page.locator("#v-decisions tr[data-short]").count() == 0  # an honest "in part"
+    assert row.locator("td").nth(1).inner_text() == "In part"  # as the plan says: nothing more is said
     assert page.locator("#v-faults").count() == 0 and page.locator("#v-fixed").count() == 0  # nothing to list leaves nothing on the screen
-    assert "The reviewer read this plan once." in page.inner_text("#v-passes")
     open_design(page, server_url, "tasks-failed")  # its round has no `review`
     page.wait_for_selector("#no-review")
-    assert page.inner_text("#no-review") == "This plan has no review: the reviewer's verdict could not be used. Send it back to get one."
-    assert page.locator("#plan-link").count() == 1
+    assert "No review" in page.inner_text("#no-review") and "Send the plan back" in page.inner_text("#no-review")
+    assert page.locator("#plan-link").count() == 1 and page.locator("#v-summary").count() == 0
     open_design(page, server_url, "tasks-flat")  # a flat list says so, and counts no waves
     page.wait_for_selector("#verdict")
-    assert page.locator("#v-plan .fact").first.inner_text() == "Flat list: 14 tasks"
+    assert "Flat list: 14 tasks" in page.inner_text("#v-plan") and "wave" not in page.inner_text("#v-plan")
     # before the first round: as it was, and the button says Run Round
     open_design(page, server_url, "tasks-good")
     page.wait_for_selector("#verdict")
@@ -819,7 +834,9 @@ def test_a_tasks_round_of_an_earlier_version_still_opens_on_the_verdict_screen(p
     page.on("pageerror", lambda e: errors.append(str(e)))
     open_design(page, server_url, "tasks-old")
     page.wait_for_selector("#verdict")
-    assert "An earlier version" in page.inner_text("#v-old") and page.locator("#v-plan .fact").count() == 0
+    # the notice sits directly under the heading, before everything else; the plan's counts are not known
+    assert "earlier version" in page.inner_text("#v-old") and "Send it back" in page.inner_text("#v-old") and page.locator("#v-plan .fact").count() == 0
+    assert page.locator(".tb h2 + #v-old").count() == 1
     assert page.inner_text("#v-summary b") == "Good"
     # that version listed every decision: only the one that is not whole shows
     assert page.locator("#v-decisions tr[data-decision]").count() == 1 and page.locator("#v-decisions tr[data-decision]").get_attribute("data-decision") == "api-rate"
