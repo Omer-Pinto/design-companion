@@ -18,43 +18,14 @@ It prints the address to open, for example `http://127.0.0.1:8765/app/`. It neve
 
 ## Run a design
 
-1. **Open the project.** Open the printed address. Press Pick and browse to the project's folder, or type its full path and press Open. The folder does not have to be a git repository. Folders you opened lately are offered again, one click each.
-2. **Start a design.** Under "Start a new design" give a name and the feature in a few lines. Press Start, then Use Basic. A design you already have is in the list above, with the step it is on: click it to go on.
-3. **Zones.** Press Run. The zones come back as a table, and as planets on the map beside it (to look at only).
-   - Edit or delete a zone, press "Add zone" for your own, write a comment, and run again if you want. Your edits show on the map after the next round.
-   - The rounds are numbered above the table. Click an older one to read it; "Bring it back" makes it the latest again.
-   - Press Accept Zones.
-4. **Design map.** Press Run for the first map. It reads the code first, so it is the longest round. Then mark on the map and press "Send changes" for each next round. A comment about the whole round is typed on the sun; the agents' answer shows there when the next round arrives. Press Accept map when it is good enough; open decisions may stay.
-5. **Task breakdown.** Choose the wave system or a flat list and press Run. One agent writes the plan (waves, parts, tasks, test tasks) from the accepted map. A second agent reviews it. The page shows each step as it happens, one short line each.
-   - Then read the summary: how much of the map the plan covers, in numbers (covered in full as a percentage, partially covered, not covered, problems in the plan); a warning when the map still has open prototypes, unsolved forks or decisions you have not approved; the waves as a picture, one bar per part; the reviewer's two sentences; and a row for each decision that is not fully covered and each problem in the plan.
-   - "Read the whole plan" opens the plan as the wave system shows it. Its bar on top leads to the coverage of the map and to the progress page.
-   - The plan is the wave system's own: the site puts no limit on its length or its shape.
-   - Write a comment and press "Send back", or press Accept. While a plan is shown, "Send back" is off until you type a comment or pick the other layout.
-6. **Done.** The page counts what the design holds (zones, decisions, tasks, waves) and says when each step was accepted.
-   - Three cards open the three results inside the site: the design map, the task breakdown and the progress. A button leads back to Done.
-   - The task breakdown and the progress are two pages, as in the wave system, and each leads to the other. The coverage of the map is a view of the task breakdown.
-   - All three are also files in the design's folder (see below). They open without the site.
+1. Open the printed address and pick the project's folder.
+2. Give the design a name and the feature in a few lines. Press Start, then Use Basic.
+3. **Zones:** press Run, edit the zones, press Accept Zones.
+4. **Design map:** press Run, mark on the map, press "Send changes" for each next round, then Accept map.
+5. **Task breakdown:** press Run, read the summary, write a comment and press "Send back", or press Accept.
+6. **Done:** the design map, the task breakdown and the progress open as pages, and are files in the design's folder.
 
-To delete a design, press the trash button at the end of its row on the opening page. It asks first. The design's folder is removed from the project; its Claude Code sessions are not. It does not work while a round runs on that design.
-
-### The top bar
-
-One row, the same on every step.
-
-- **Left:** the logo (back to the opening page), the design's name, and the steps. Click a step you already passed to look at it. Nothing changes, and a button brings you back.
-- **Middle, the buttons that move the design:** **Back** (asks which earlier step to reopen, the nearest chosen already, and names the steps you lose: every step after the chosen one starts again from the beginning), **Run** and **Accept**. While a round runs, **Stop** stands in their place, with one line of what the agent is doing now.
-- **Right, what you only open and close:**
-  - **Log**: its button says what the design is doing now, for example "Round 4 running 2:14". Open, it lists everything that ran, each line with its time.
-  - **Changes**: the agent's list of what the round on the screen changed. It is marked until you read it, and it stays open while you work.
-  - **Terminal**: the agent's session, whole, to read only. Long parts are folded to a line; click one to open it, or press "Unfold all".
-  - **Sessions**: the command that opens each agent's session in a terminal.
-  - **Help**: the map, explained. Escape closes it.
-
-A round that failed says so in a band under the bar, with what to do: press Run to try again. The exact problems are one click away. Until then nothing else works.
-
-The address in the browser holds the project's folder and the design's name (`/app/?project=<folder>&design=<name>`), so it can be kept as a bookmark or opened from another machine.
-
-Close the browser or stop the server at any time. Open the same address again and the design is where it was. A round that a server stop cut off is picked up when the server starts again.
+The **Help** button in the top bar explains the map and the bar. Close the browser or stop the server at any time: the design is where it was when you open the address again.
 
 ## Where a design's files are
 
@@ -76,14 +47,7 @@ Everything is in the project, under `.design-companion/<design name>/`:
 
 ## The limits on what agents write
 
-One file, `skills/limits.json`, holds every limit on how long a text may be that this application's agents write for the map, the zones, and the reviewer's verdict (with the line that says why a decision is not fully covered). Example: a decision's statement, a zone's name, a point in Changes. `skills/LIMITS.md` says what each number is.
-
-The task breakdown has no limit there. It is the wave system's plan, written by the wave system's own rules.
-
-- Change a number and save. It holds from the next check of a round, with no restart.
-- Text an earlier round already held is not judged again.
-- If the file is broken, no round starts and the site says why.
-- There is no settings page for it.
+`skills/limits.json` holds every limit on the length of the texts the agents write; `skills/LIMITS.md` says what each number is. A changed number holds from the next round, with no restart. The task breakdown's plan has no limit.
 
 ## Reattach to a session
 
