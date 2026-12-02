@@ -329,8 +329,17 @@ def create_app(**run_kw) -> FastAPI:
         return RedirectResponse("/map/")
 
     for name in ("map", "app", "results"):
-        app.mount(f"/{name}", StaticFiles(directory=WEB / name, html=True), name=name)
+        app.mount(f"/{name}", Fresh(directory=WEB / name, html=True), name=name)
     return app
+
+
+class Fresh(StaticFiles):
+    """The site's own pages, never from the browser's old copy: it asks every time, and gets the file only when it changed."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 app = create_app()

@@ -515,3 +515,8 @@ def test_run_is_refused_with_the_reason_when_the_limits_file_cannot_be_used(clie
     r = client.post(f"/api/designs/{design}/steps/zones/run", params=q(project))
     assert r.status_code == 409 and r.json()["error"] == f'the limits file {broken} cannot be read: "points.most_points" is missing'
     assert Design(project, design).state()["steps"]["zones"]["status"] != "running"
+
+
+def test_the_sites_pages_are_never_served_from_the_browsers_old_copy(client):
+    for url in ("/app/app.js", "/app/style.css", "/map/", "/results/task-breakdown.html"):
+        assert client.get(url).headers["cache-control"] == "no-cache", url
