@@ -202,6 +202,41 @@ def _handed_in(plan: dict, fixed: bool = False) -> str:
     return f"The {'fixed plan' if fixed else 'builder’s plan'}: {shape}".replace("’", "'")
 
 
+KEPT = "The plan is kept: no comment was sent"
+
+
+def _comment(d: Design, n: int) -> dict | None:
+    """What the human asked of tasks round `n`, as {"layout", "comment"}; None when its review is missing or cannot be read."""
+    try:
+        review = d.read_review("tasks", n)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(review, dict) or not isinstance(review.get("comment", ""), str):
+        return None
+    return {"layout": review.get("layout"), "comment": review.get("comment", "").strip()}
+
+
+def _kept(d: Design) -> dict | None:
+    """D6: the last good plan, as its builder handed it in, when the human asked for no change to it; else None and the builder runs.
+
+    No change = the last good round still passes a hand-in's checks against the accepted map (so it is today's shape), and the review
+    has no comment and asks for the layout the plan already has. A comment on a failed round after it counts as a comment."""
+    good = last_good(d, "tasks")
+    if not good:
+        return None
+    try:
+        plan = {k: v for k, v in d.read_round("tasks", good).items() if k != "review"}  # the round is the plan and its verdict
+    except (OSError, ValueError, AttributeError):
+        return None
+    if plan_faults(plan, _map(d)):  # an earlier version's shape, or the map changed under it: the same check a hand-in passes
+        return None
+    for n in {good, step_rounds(d, "tasks")[-1]}:
+        asked = _comment(d, n)
+        if asked is None or asked["comment"] or asked["layout"] not in (None, plan.get("mode")):
+            return None
+    return plan
+
+
 def _answered(d: Design, step: str, good: int | None) -> dict:
     """The review a hand-in answers, as it was saved: the last good round's, or the human's notes before the first round."""
     try:
@@ -299,6 +334,12 @@ def _run(d: Design, step: str, *, plugin: Path, model: str, extra: str, notes: t
         _set(d, step, status="stopped", recovered=False, error=result.result if result and result.is_error and not result.stopped else None)
         d.log(step, f"{_label(d, step)} was stopped")
 
+    if tasks and (kept := _kept(d)):  # D6: nothing was asked, so the builder is not started: only what the reviewer finds can change the plan
+        hand_in.write_text(json.dumps(kept))
+        d.log(step, KEPT)
+        d.stream([KEPT])
+        on_line and on_line(KEPT)
+        return _review(d, kept, ask, stopped, base, _review_file(d, step, review))
     for attempt in range(RETURNS + 1):
         hand_in.unlink(missing_ok=True)  # a leftover would be judged as this call's
         (d.dir / step / "open-work.json").unlink(missing_ok=True)
@@ -532,6 +573,8 @@ def _serve(d: Design, step: str) -> bool:
         if step == "tasks" and stored:
             stored = {k: v for k, v in stored.items() if k != "review"}  # the plan was stored with its verdict
         same = bool(mine) and json.loads(hand_in.read_bytes()) == stored
+        if step == "tasks" and same and (d.dir / step / f"review-{mine[-1]:03d}.json").exists():
+            same = False  # that round was already answered: this is the next round's plan, equal to it (a kept plan), still to be reviewed
     except ValueError:
         same = False
     if same:

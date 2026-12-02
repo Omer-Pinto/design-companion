@@ -265,6 +265,7 @@ def test_a_good_first_verdict_is_one_call_each(design):
     call = two_agents([plan(1), plan(2)], [verdict("good"), verdict("good")])
     assert go(design, call, "tasks") == 1 and [c["who"] for c in call.calls] == ["builder", "reviewer"]
     assert design.read_round("tasks", 1)["review"] == verdict("good") | {"passes": 0}
+    design.save_changes("tasks", {"layout": "waves", "comment": "split task 1"})
     assert go(design, call, "tasks") == 2  # the next run continues both sessions
     assert [c["session_id"] for c in call.calls[2:]] == ["b1", "r1"]
 
@@ -432,6 +433,7 @@ def test_recovery_of_the_tasks_step_serves_a_stored_plan_else_starts_from_the_bu
     assert rounds.recover(p) == {"d/tasks": "served"} and design.state()["steps"]["tasks"]["status"] == "idle"
     assert design.rounds("tasks") == [1]
     # a plan that was never reviewed is not served: the builder runs again, then the reviewer
+    design.save_changes("tasks", {"layout": "waves", "comment": "split task 1"})
     (design.dir / "tasks" / "incoming.json").write_text(json.dumps(plan(2)))
     rounds._set(design, "tasks", status="running", pid=999999)
     call = two_agents([plan(2)], [verdict("good")])
