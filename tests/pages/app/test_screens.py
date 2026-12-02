@@ -200,7 +200,7 @@ def test_back_asks_first(page, server_url):
     page.wait_for_selector("#verdict")
     seen = calls(page)
     page.click("#back")
-    assert page.inner_text("#back-says") == "Drops 1 round."
+    assert page.inner_text("#back-says") == "You lose: Task breakdown."
     assert seen == [] and page.locator("#back-yes").count() == 1
     page.click("#back-no")
     assert page.locator("#back-box").count() == 0 and seen == [] and page.locator("#verdict").count() == 1
@@ -240,7 +240,7 @@ def test_back_asks_which_earlier_step_and_says_what_each_costs(page, server_url)
     assert page.locator("#back-to").count() == 0
     n = len(api(server_url, "/designs/team-invitations/state")["steps"]["map"]["rounds"])
     assert page.inner_text("#back-box").startswith("Go back to Zones?")
-    assert page.inner_text("#back-says") == f"Drops {n} rounds."
+    assert page.inner_text("#back-says") == "You lose: Design map."
     page.click("#back-no")
     # from the task breakdown: the design map (chosen already) or the zones; the words follow the chosen step
     open_design(page, server_url, "tasks-good")
@@ -249,10 +249,10 @@ def test_back_asks_which_earlier_step_and_says_what_each_costs(page, server_url)
     page.click("#back")
     assert page.locator("#back-to button").evaluate_all(steps) == ["zones", "map"]
     assert page.locator("#back-to [aria-pressed=true]").evaluate_all(steps) == ["map"]
-    assert page.inner_text("#back-says") == "Drops 1 round."
+    assert page.inner_text("#back-says") == "You lose: Task breakdown."
     page.click("#back-to [data-step=zones]")
     assert page.locator("#back-to [aria-pressed=true]").evaluate_all(steps) == ["zones"] and seen == []  # choosing sends nothing
-    assert page.inner_text("#back-says") == f"Drops {n + 1} rounds."
+    assert page.inner_text("#back-says") == "You lose: Design map, Task breakdown."
     page.click("#back-yes")
     page.wait_for_selector("tr[data-zone]")
     assert seen == [("POST", "/designs/tasks-good/steps/zones/reopen")]
@@ -265,7 +265,7 @@ def test_back_asks_which_earlier_step_and_says_what_each_costs(page, server_url)
     assert page.locator("#back-to button").evaluate_all(steps) == ["zones", "map", "tasks"]
     assert page.locator("#back-to [aria-pressed=true]").evaluate_all(steps) == ["tasks"]
     page.click("#back-to [data-step=map]")
-    assert page.inner_text("#back-says").startswith("Drops ")
+    assert page.inner_text("#back-says")== "You lose: Task breakdown."
     page.click("#back-yes")
     page.wait_for_selector("iframe#map")
     s = api(server_url, "/designs/done-sample/state")
