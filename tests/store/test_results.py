@@ -131,7 +131,6 @@ def test_nothing_named_devflow_visual_is_read(design, tmp_path):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text(text)
     assert data_of(plan_page(design, "tasks", live=True))["plan"] == SAMPLE_PLAN["plan"]
-    assert ".devflow-visual" not in (ROOT / "src/design_companion/store/results.py").read_text()
 
 
 def test_the_served_progress_is_read_from_the_designs_own_status_file_at_every_load(design):

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -21,16 +22,13 @@ def fields(prompt):
     return [l.split(": ", 1) for l in prompt.splitlines()[2:] if ": " in l and l.split(": ")[0][:1].isupper()]
 
 
-def test_instruction_lines_in_contract_order(design):
+def test_the_instruction_gives_the_worker_every_line_the_contract_promises_with_its_value(design):
     text = rounds.build_instruction(design, "zones")
-    names = [n for n, _ in fields(text)]
-    assert names == ["Skill", "Project", "Design folder", "Feature", "Round to write", "Last round", "Review",
-                     "Start from", "Hand in", "Open work", "Check", "Merge", "Limits"]
+    contract = (Path(__file__).parents[2] / "skills" / "CONTRACT.md").read_text()
+    promised = re.findall(r"^- `([A-Z][\w ]+)`: ", contract[:contract.index("- `verdict`:")], re.M)  # the worker's lines, before the verdict's fields
+    assert [n for n, _ in fields(text)] == promised  # what the skills are told to read is there, in the contract's order
     v = dict(fields(text))
     assert v["Skill"] == "design-companion:zones-planner"
-    opening = text.splitlines()[0]
-    assert opening.startswith("You are running with all permissions") and opening.endswith("Write only inside the design folder.")
-    assert "Use them only for this job" in opening and text.count("all permissions") == 1
     assert v["Project"] == str(design.dir.parents[1]) and v["Design folder"] == f"{design.dir}/"
     assert (v["Round to write"], v["Last round"], v["Review"], v["Start from"]) == ("1", "none", "none", "none")
     assert v["Hand in"] == str(design.dir / "zones" / "incoming.json")

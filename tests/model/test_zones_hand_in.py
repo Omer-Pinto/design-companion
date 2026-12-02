@@ -52,11 +52,11 @@ def test_the_summary_of_a_zones_round_is_held_as_short_as_the_maps_with_the_same
 
 
 def test_the_workers_own_long_name_and_description_go_back():
-    assert (len(LONG_TITLE), limits.read()["zones"]) == (34, {"title": 24, "summary": 90})
-    assert faults(zmap(1, [zone("a"), zone("b", LONG_TITLE, LONG_SUMMARY)])) == [
-        "zones.1.title: 34 characters; a zone's name sits under its planet, two or three words, at most 24",
-        f"zones.1.summary: {len(LONG_SUMMARY)} characters; a zone's description is one short line under its name, at most 90"]
-    assert faults(zmap(1, [zone("a", "x" * 24, "y" * 90)])) == []
+    most = limits.read()["zones"]  # one character over the file's numbers goes back; as long as them passes
+    said = faults(zmap(1, [zone("a"), zone("b", "x" * (most["title"] + 1), "y" * (most["summary"] + 1))]))
+    assert [(f.split(": ")[0], f.endswith(f"at most {most[k]}")) for f, k in zip(said, ("title", "summary"))] == [
+        ("zones.1.title", True), ("zones.1.summary", True)] and len(said) == 2
+    assert faults(zmap(1, [zone("a", "x" * most["title"], "y" * most["summary"])])) == []
 
 
 def test_what_the_human_wrote_is_never_judged():

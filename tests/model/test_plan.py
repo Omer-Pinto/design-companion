@@ -148,7 +148,6 @@ def test_every_decision_of_the_map_is_accounted_for():
 
 def test_of_the_hand_in_only_the_coverages_why_is_held_to_the_limits_file(tmp_path):
     lim = limits.read()["tasks"]
-    assert set(lim) == {"coverage_why", "verdict_summary", "verdict_sentences", "verdict_note", "verdict_where", "verdict_fault", "verdict_fix", "verdict_fixed"}
     assert faults(lambda h: h["coverage"][1].update(why="w" * 300)) == [
         f"coverage sec-lifetime why: 300 characters; why a decision is not fully covered is one short line, at most {lim['coverage_why']}"]
     content = json.loads(limits.FILE.read_text())

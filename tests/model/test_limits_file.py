@@ -1,17 +1,20 @@
 """skills/limits.json is the only place a limit's number lives: the check reads it at every call, and a broken one is one plain line."""
-import ast
 import json
 import re
 from pathlib import Path
 
 import pytest
 
-from design_companion.model import check, limits
+from design_companion.model import check, limits, plan
 from design_companion.model.check import NEEDS, hand_in_faults, main
 from design_companion.model.map import Map
 
+from mock_samples import strip_mock_only
+
 REPO = Path(__file__).parents[2]
 FILE = REPO / "skills" / "limits.json"
+SAMPLES = REPO / "src" / "design_companion" / "server" / "sample"
+SAMPLE_MAP, SAMPLE_PLAN = json.loads((SAMPLES / "rounds.json").read_text())[-1], json.loads((SAMPLES / "tasks.json").read_text())
 
 
 def zmap(title="Short", summary="s", **more):
@@ -29,26 +32,45 @@ def changed(tmp_path, **sections) -> Path:
     return tmp_path / "limits.json"
 
 
-def test_the_file_is_where_the_loader_looks_and_holds_what_the_check_asks_for():
-    assert limits.FILE == FILE
+def every_number(tmp_path, n: int) -> Path:
+    """A copy of the real file with every number set to n."""
     content = json.loads(FILE.read_text())
-    assert isinstance(content["_about"], str) and content["tasks"] is not None  # the note is passed over; the tasks section may be empty
-    read = limits.read(needs=NEEDS)
-    assert "_about" not in read and set(read) == {"points", "map", "zones", "tasks"}
-    for name, keys in NEEDS.items():
-        assert set(keys) <= set(read[name])
-    assert all(type(n) is int and n > 0 for section in read.values() for n in section.values())
+    for name, section in content.items():
+        if not name.startswith("_"):
+            content[name] = {k: (v if k.startswith("_") else n) for k, v in section.items()}
+    (tmp_path / f"limits-{n}.json").write_text(json.dumps(content))
+    return tmp_path / f"limits-{n}.json"
 
 
-def test_no_limit_number_is_written_in_the_python_source():
-    for name in ("check.py", "limits.py", "plan.py", "verdict.py"):
-        source = (REPO / "src" / "design_companion" / "model" / name).read_text()
-        assert re.findall(r"\b\d{2,}\b", source) == [], name  # what is left are places in argv and exit codes
-        bare = lambda v: (isinstance(v, ast.Constant) and type(v.value) is int) or (isinstance(v, ast.Tuple) and any(map(bare, v.elts)))
-        named = [ast.unparse(t) for n in ast.walk(ast.parse(source)) if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value and bare(n.value)
-                 for t in (n.targets if isinstance(n, ast.Assign) else [n.target])]
-        assert [x for x in named if x.isupper()] == [], name  # no constant holds a whole number, however small
-    assert not hasattr(check, "MAX_CHARS") and not hasattr(check, "TEXT") and not hasattr(check, "ZONE_TITLE")
+def all_faults(path: Path) -> list[str]:
+    """What the checks say about one hand-in of each kind, with a text in every place a limit holds, under this limits file."""
+    design = strip_mock_only(json.loads(json.dumps(SAMPLE_MAP)))
+    design["report"]["progress"] = "Half of it."
+    linked = next(d for d in design["decisions"] if d["depends_on"])
+    linked["depends_why"] = {linked["depends_on"][0]: "It needs it."}
+    zones = zmap(title="Two words", summary="Line.")
+    verdict = {"verdict": "fix", "summary": "Two things. Both small.", "plan_faults": [{"where": "1A task 1", "fault": "f.", "fix": "x."}], "fixed": ["y."],
+               "decisions": [{"decision": "sec-token", "claimed": "full", "found": "part", "note": "n."}]}
+    return (hand_in_faults(Map.model_validate(design), limits=path) + hand_in_faults(zones, limits=path)
+            + plan.hand_in_faults(SAMPLE_PLAN, SAMPLE_MAP, path) + plan.verdict_faults(json.dumps(verdict).encode(), SAMPLE_MAP, path))
+
+
+# how the checks name the text each number of the file holds
+SAID = {("map", k): what for k, what in check.WHAT.items()} | {("tasks", k): what for k, what in plan.WHAT.items()} | {
+    ("points", "most_points"): "the list is at most", ("points", "most_sub_points"): "a point holds at most",
+    ("points", "most_characters"): "a point is one short line", ("zones", "title"): "a zone's name", ("zones", "summary"): "a zone's description",
+    ("tasks", "verdict_sentences"): "sentences; the summary is at most"}
+
+
+def test_every_limit_the_checks_hold_is_the_files_number_and_no_other(tmp_path):
+    """The file is the only place a limit's number lives: with every number at 1, every text is held to 1, each number of
+    the file is used, and no fault names another number; with every number far up, nothing is held at all."""
+    tight = all_faults(every_number(tmp_path, 1))
+    assert tight and [f for f in tight if not re.search(r"at most 1( short sentences)?$", f)] == []
+    for name, section in limits.read().items():
+        for key in section:
+            assert any(SAID[name, key] in f for f in tight), f"{name}.{key} is in the file, but no check holds a text to it"
+    assert all_faults(every_number(tmp_path, 10**6)) == []
 
 
 def test_a_changed_number_changes_what_the_check_holds(tmp_path):
