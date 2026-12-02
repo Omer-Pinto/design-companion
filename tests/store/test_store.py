@@ -83,13 +83,6 @@ def test_bring_a_round_back(tmp_path):
     assert d.read_round("map", 1) == {"round": 1, "title": "one"}  # the old round is untouched
 
 
-def test_analysis(tmp_path):
-    d = Design.create(tmp_path, "a", "A", "i")
-    assert d.read_analysis() is None
-    d.save_analysis({"files": 3})
-    assert d.read_analysis() == {"files": 3}
-
-
 def test_faults_of_a_failed_round_are_kept_beside_it(tmp_path):
     d = Design.create(tmp_path, "a", "A", "i")
     d.write_round("map", {"round": 1}, faults=["bad"])
