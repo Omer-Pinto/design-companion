@@ -189,7 +189,7 @@ def test_back_from_done_asks_and_says_nothing_is_lost(page, server_url):
     page.wait_for_selector("#back")
     page.click("#back")
     assert page.get_attribute("#back-to [aria-pressed=true]", "data-step") == "tasks"  # the step just before is chosen already
-    assert page.inner_text("#back-says") == "Nothing is lost: it opens again as you accepted it."
+    assert page.inner_text("#back-says") == ""  # nothing is dropped: nothing is said
     page.click("#back-yes")
     page.wait_for_function("document.querySelector('.step.now').dataset.step === 'tasks'")
     assert api(server_url, "/designs/done-sample/state")["step"] == "tasks"
@@ -200,7 +200,7 @@ def test_back_asks_first(page, server_url):
     page.wait_for_selector("#verdict")
     seen = calls(page)
     page.click("#back")
-    assert page.inner_text("#back-says") == "The task breakdown then starts again from nothing: its 1 round is dropped."
+    assert page.inner_text("#back-says") == "Drops 1 round."
     assert seen == [] and page.locator("#back-yes").count() == 1
     page.click("#back-no")
     assert page.locator("#back-box").count() == 0 and seen == [] and page.locator("#verdict").count() == 1
@@ -240,7 +240,7 @@ def test_back_asks_which_earlier_step_and_says_what_each_costs(page, server_url)
     assert page.locator("#back-to").count() == 0
     n = len(api(server_url, "/designs/team-invitations/state")["steps"]["map"]["rounds"])
     assert page.inner_text("#back-box").startswith("Go back to Zones?")
-    assert page.inner_text("#back-says") == f"The design map then starts again from nothing: its {n} rounds are dropped."
+    assert page.inner_text("#back-says") == f"Drops {n} rounds."
     page.click("#back-no")
     # from the task breakdown: the design map (chosen already) or the zones; the words follow the chosen step
     open_design(page, server_url, "tasks-good")
@@ -249,10 +249,10 @@ def test_back_asks_which_earlier_step_and_says_what_each_costs(page, server_url)
     page.click("#back")
     assert page.locator("#back-to button").evaluate_all(steps) == ["zones", "map"]
     assert page.locator("#back-to [aria-pressed=true]").evaluate_all(steps) == ["map"]
-    assert page.inner_text("#back-says") == "The task breakdown then starts again from nothing: its 1 round is dropped."
+    assert page.inner_text("#back-says") == "Drops 1 round."
     page.click("#back-to [data-step=zones]")
     assert page.locator("#back-to [aria-pressed=true]").evaluate_all(steps) == ["zones"] and seen == []  # choosing sends nothing
-    assert page.inner_text("#back-says") == f"The design map and the task breakdown then start again from nothing: their {n + 1} rounds are dropped."
+    assert page.inner_text("#back-says") == f"Drops {n + 1} rounds."
     page.click("#back-yes")
     page.wait_for_selector("tr[data-zone]")
     assert seen == [("POST", "/designs/tasks-good/steps/zones/reopen")]
@@ -265,7 +265,7 @@ def test_back_asks_which_earlier_step_and_says_what_each_costs(page, server_url)
     assert page.locator("#back-to button").evaluate_all(steps) == ["zones", "map", "tasks"]
     assert page.locator("#back-to [aria-pressed=true]").evaluate_all(steps) == ["tasks"]
     page.click("#back-to [data-step=map]")
-    assert page.inner_text("#back-says").startswith("The task breakdown then starts again from nothing: ")
+    assert page.inner_text("#back-says").startswith("Drops ")
     page.click("#back-yes")
     page.wait_for_selector("iframe#map")
     s = api(server_url, "/designs/done-sample/state")

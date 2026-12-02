@@ -188,9 +188,8 @@ function askBack(e) {
   // What the chosen step costs: every step after it starts again from nothing, and its rounds are dropped (the done step has no rounds of its own).
   const says = () => {
     const lost = ORDER.slice(ORDER.indexOf(to) + 1, at + 1).filter((k) => state.steps[k]?.rounds?.length);
-    const n = lost.reduce((sum, k) => sum + state.steps[k].rounds.length, 0), one = lost.length === 1;
-    return !n ? "Nothing is lost: it opens again as you accepted it."
-      : `The ${lost.map((k) => label(k).toLowerCase()).join(" and the ")} then start${one ? "s" : ""} again from nothing: ${one ? "its" : "their"} ${n} round${n > 1 ? "s are" : " is"} dropped.`;
+    const n = lost.reduce((sum, k) => sum + state.steps[k].rounds.length, 0);
+    return n ? `Drops ${n} round${n > 1 ? "s" : ""}.` : "";
   };
   const pick = (k) => { to = k; for (const b of $("back-to").children) b.setAttribute("aria-pressed", String(b.dataset.step === k)); $("back-says").textContent = says(); };
   $("strip").firstChild.after(h("div", { id: "back-box", class: "band" },
