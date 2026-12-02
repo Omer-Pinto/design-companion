@@ -188,7 +188,8 @@ def test_back_from_done_asks_and_says_nothing_is_lost(page, server_url):
     open_design(page, server_url, "done-sample")
     page.wait_for_selector("#back")
     page.click("#back")
-    assert page.inner_text("#back-box").startswith("Go back to Task breakdown? Nothing is lost: it opens again as you accepted it.")
+    assert page.get_attribute("#back-to [aria-pressed=true]", "data-step") == "tasks"  # the step just before is chosen already
+    assert page.inner_text("#back-says") == "Nothing is lost: it opens again as you accepted it."
     page.click("#back-yes")
     page.wait_for_function("document.querySelector('.step.now').dataset.step === 'tasks'")
     assert api(server_url, "/designs/done-sample/state")["step"] == "tasks"
@@ -199,7 +200,7 @@ def test_back_asks_first(page, server_url):
     page.wait_for_selector("#verdict")
     seen = calls(page)
     page.click("#back")
-    assert page.inner_text("#back-box").startswith("Go back to Design map? The task breakdown then starts again from nothing: its 1 round is dropped.")
+    assert page.inner_text("#back-says") == "It is kept. The task breakdown starts over: its 1 round is set aside, not deleted."
     assert seen == [] and page.locator("#back-yes").count() == 1
     page.click("#back-no")
     assert page.locator("#back-box").count() == 0 and seen == [] and page.locator("#verdict").count() == 1
@@ -213,6 +214,75 @@ def test_back_asks_first(page, server_url):
     page.click("#back-yes")
     page.wait_for_selector("iframe#map")
     assert ("POST", "/designs/tasks-good/steps/map/reopen") in seen
+
+
+def test_back_is_words_and_looks_like_neither_run_nor_accept(page, server_url):
+    for design in ("team-invitations", "tasks-good", "done-sample", "failed-sample"):
+        open_design(page, server_url, design)
+        back = page.locator("#back")
+        back.wait_for()
+        assert back.inner_text() == "Back" and back.locator("svg").count() == 0  # the word, not an icon-only button
+        box = back.bounding_box()
+        assert box["width"] > box["height"] * 1.4  # wide as its word, not a round button
+        look = "e => { const c = getComputedStyle(e); return [c.backgroundColor, c.borderColor, c.color].join(' ') }"
+        mine = back.evaluate(look)
+        assert "255, 93, 93" not in mine and "255, 123, 123" not in mine  # not red
+        for other in ("#run", "#accept"):
+            assert page.locator(other).count() == 0 or page.locator(other).evaluate(look) != mine
+
+
+def test_back_asks_which_earlier_step_and_says_what_each_costs(page, server_url):
+    steps = "els => els.map(e => e.dataset.step)"
+    # from the design map there is one step to go back to: no choice, the question alone
+    open_design(page, server_url, "team-invitations")
+    page.wait_for_selector("iframe#map")
+    page.click("#back")
+    assert page.locator("#back-to").count() == 0
+    n = len(api(server_url, "/designs/team-invitations/state")["steps"]["map"]["rounds"])
+    assert page.inner_text("#back-box").startswith("Go back to Zones?")
+    assert page.inner_text("#back-says") == f"It is kept. The design map starts over: its {n} rounds are set aside, not deleted."
+    page.click("#back-no")
+    # from the task breakdown: the design map (chosen already) or the zones; the words follow the chosen step
+    open_design(page, server_url, "tasks-good")
+    page.wait_for_selector("#verdict")
+    seen = calls(page)
+    page.click("#back")
+    assert page.locator("#back-to button").evaluate_all(steps) == ["zones", "map"]
+    assert page.locator("#back-to [aria-pressed=true]").evaluate_all(steps) == ["map"]
+    assert page.inner_text("#back-says") == "It is kept. The task breakdown starts over: its 1 round is set aside, not deleted."
+    page.click("#back-to [data-step=zones]")
+    assert page.locator("#back-to [aria-pressed=true]").evaluate_all(steps) == ["zones"] and seen == []  # choosing sends nothing
+    assert page.inner_text("#back-says") == f"It is kept. The design map and the task breakdown start over: their {n + 1} rounds are set aside, not deleted."
+    page.click("#back-yes")
+    page.wait_for_selector("tr[data-zone]")
+    assert seen == [("POST", "/designs/tasks-good/steps/zones/reopen")]
+    s = api(server_url, "/designs/tasks-good/state")
+    assert (s["step"], s["steps"]["map"]["rounds"], s["steps"]["tasks"]["rounds"]) == ("zones", [], [])
+    assert (s["steps"]["zones"]["status"], s["steps"]["map"]["status"], s["steps"]["tasks"]["status"]) == ("open", "not_started", "not_started")
+    # from Done: any of the three, the task breakdown chosen already; a far one goes there
+    open_design(page, server_url, "done-sample")
+    page.click("#back")
+    assert page.locator("#back-to button").evaluate_all(steps) == ["zones", "map", "tasks"]
+    assert page.locator("#back-to [aria-pressed=true]").evaluate_all(steps) == ["tasks"]
+    page.click("#back-to [data-step=map]")
+    assert page.inner_text("#back-says").startswith("It is kept. The task breakdown starts over: ")
+    page.click("#back-yes")
+    page.wait_for_selector("iframe#map")
+    s = api(server_url, "/designs/done-sample/state")
+    assert (s["step"], s["steps"]["tasks"]["rounds"], s["steps"]["map"]["status"]) == ("map", [], "open") and s["steps"]["map"]["rounds"]
+
+
+def test_the_back_question_keeps_the_bar_one_row_at_both_widths(browser, server_url):
+    for width, height in ((1600, 1000), (1280, 800)):
+        page = browser.new_page(viewport={"width": width, "height": height})
+        for design in ("team-invitations", "tasks-good", "done-sample"):
+            open_design(page, server_url, design)
+            page.click("#back")
+            _one_row_and_nothing_cut(page)
+            box = page.locator("#back-box").bounding_box()
+            assert box["x"] + box["width"] <= width and page.locator("#back-box *").evaluate_all("els => els.every(e => e.scrollWidth <= e.clientWidth + 1 || !e.clientWidth)")
+            assert page.locator("#back-yes").is_visible() and page.locator("#back-no").is_visible()
+        page.close()
 
 
 def test_map_step_strip_and_iframe(page, server_url):

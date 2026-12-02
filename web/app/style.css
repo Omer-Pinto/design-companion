@@ -83,8 +83,8 @@ td input:not([type=checkbox], [type=radio]) { padding: 5px 9px; }
 .acts:empty { display: none; }
 #strip .act { display: inline-flex; align-items: center; gap: 7px; height: 31px; padding: 0 14px 0 11px; }
 .act svg { flex: none; width: 15px; height: 15px; }
-#strip #back { width: 31px; padding: 0; justify-content: center; border-color: rgba(255, 255, 255, .22); color: var(--soft); } /* the arrow says it; its name is its tooltip */
-#back span { display: none; }
+#strip #back { padding: 0 13px; border-color: rgba(255, 255, 255, .22); color: var(--soft); } /* the word alone, quiet: it moves nothing forward */
+#strip #back:hover:not(:disabled) { color: var(--ink); border-color: rgba(255, 255, 255, .5); background: rgba(255, 255, 255, .06); }
 #strip .go:disabled { background: none; color: var(--gold); border-color: var(--line); } /* off, not muddy */
 #run { border-color: rgba(47, 217, 122, .5); color: #c9f7dc; }
 #run svg { color: var(--ok); }
@@ -114,7 +114,7 @@ td input:not([type=checkbox], [type=radio]) { padding: 5px 9px; }
 .tog.unread::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 3px rgba(242, 200, 119, .25); margin-left: 7px; vertical-align: 1px; animation: pulse 1.6s infinite; }
 /* a laptop: everything draws closer, then the title gives way, then the live line */
 @media (max-width: 1440px) { #strip { font-size: 14px; } #strip .row { gap: 6px; padding: 0 8px; } #home + b { font-size: 17.5px; min-width: 5.6em; } #strip .step { margin-left: 3px; padding: 5px 4px; } .step + .step::before { width: 3px; } #strip button { padding: 4px 8px; }
-  #strip .act { padding: 0 10px 0 8px; gap: 5px; } #strip .tog { padding: 5px 6px; } .acts { gap: 4px; padding-left: 6px; } #log-box { gap: 5px; } .views { gap: 2px; } }
+  #strip .act { padding: 0 10px 0 8px; gap: 5px; } #strip #back { padding: 0 9px; } #strip .tog { padding: 5px 6px; } .acts { gap: 4px; padding-left: 6px; } #log-box { gap: 5px; } .views { gap: 2px; } }
 /* what the toggles open: panels that float over the page from under the bar, each as tall as what it holds, up to a limit,
    with its own scroll. The page under them is not moved and not made smaller. */
 #drawer { position: absolute; top: 100%; left: 0; right: 0; height: 0; z-index: 6; }
@@ -159,6 +159,12 @@ body:has(#main > .zones):has(#glimpse:not([hidden])) #changes { top: calc(20vh +
 #strip .band button { flex: none; }
 #looking { color: var(--gold); background: rgba(242, 200, 119, .07); }
 #back-box { background: rgba(40, 28, 6, .9); border-top-color: var(--line); }
+#back-box { flex-wrap: nowrap; } /* the words give way first: a long line folds in its own place, the buttons stay beside it */
+#back-box > * { flex: none; } #back-says { flex: 0 1 auto; min-width: 0; }
+@media (max-width: 999px) { #back-box { flex-wrap: wrap; } }
+#back-to { display: inline-flex; gap: 5px; } /* which earlier step: the nearest is chosen already */
+#strip #back-to button { padding: 3px 11px; border-color: rgba(255, 255, 255, .2); color: var(--soft); }
+#strip #back-to button[aria-pressed=true] { color: var(--gold); border-color: var(--gold); background: rgba(242, 200, 119, .13); }
 #failed { align-items: baseline; background: rgba(255, 93, 93, .08); border-top-color: rgba(255, 93, 93, .4); }
 #faults { flex: 0 1 auto; min-width: 0; max-height: 20vh; overflow: auto; margin: 0; padding-left: 18px; }
 #faults li::marker { color: var(--bad); }

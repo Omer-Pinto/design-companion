@@ -425,13 +425,15 @@ def create_app() -> FastAPI:
     def reopen(design: str, step: Step, project: str) -> DesignState:
         d = get(design)
         not_running(d)
-        if ORDER.index(d["step"]) != ORDER.index(step) + 1:
+        if ORDER.index(d["step"]) <= ORDER.index(step):
             raise HTTPException(409, "The design is on another step now. Reload the page.")
-        if d["step"] != "done":
-            d["status"][d["step"]], d["rounds"][d["step"]] = "not_started", []
-            d["changes"].pop(d["step"], None)
-            d["again"] = {**d.get("again", {}), d["step"]: d.get("again", {}).get(d["step"], 0) + 1}
-        d["status"][step], d["step"] = "open", step
+        while d["step"] != step:  # a far step: one step back at a time, as if Back was pressed once per step
+            if d["step"] != "done":
+                d["status"][d["step"]], d["rounds"][d["step"]] = "not_started", []
+                d["changes"].pop(d["step"], None)
+                d["again"] = {**d.get("again", {}), d["step"]: d.get("again", {}).get(d["step"], 0) + 1}
+            d["step"] = ORDER[ORDER.index(d["step"]) - 1]
+            d["status"][d["step"]] = "open"
         return state(d)
 
     @app.get("/api/designs/{design}/steps/{step}/result")

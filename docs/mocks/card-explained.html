@@ -300,7 +300,10 @@
   .tb-a { display: inline-flex; align-items: center; gap: .5em; height: 2.2em; padding: 0 1em 0 .8em; border: 1px solid var(--line); border-radius: 999px; background: rgba(9, 12, 28, .86); white-space: nowrap; flex: none; }
   .tb-a svg { width: 1.1em; height: 1.1em; flex: none; }
   .tb-a.plain { padding: 0 1em; }
-  .tb-a.back { width: 2.2em; padding: 0; justify-content: center; border-color: rgba(255, 255, 255, .22); color: var(--soft); }
+  .tb-a.back { padding: 0 1em; border-color: rgba(255, 255, 255, .22); color: var(--soft); }
+  .tb-pick { display: inline-flex; gap: .4em; }
+  .tb-a.to { height: 1.9em; border-color: rgba(255, 255, 255, .2); color: var(--soft); }
+  .tb-a.to.on { color: var(--gold); border-color: var(--gold); background: rgba(242, 200, 119, .13); }
   .tb-a.run { border-color: rgba(47, 217, 122, .5); color: #c9f7dc; }
   .tb-a.run svg { color: var(--ok); }
   .tb-a.stop { border-color: rgba(255, 123, 123, .55); color: #ffc9c9; }
@@ -434,7 +437,6 @@
     <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3.2"/></filter>
     <!-- the site's top bar: its logo and the icons of its four actions -->
     <symbol id="tb-logo" viewBox="0 0 64 64"><g transform="rotate(-24 32 32)" fill="none" stroke="#f2c877"><ellipse cx="32" cy="32" rx="29" ry="13.5" stroke-width="1.8" stroke-opacity=".55"/><ellipse cx="32" cy="32" rx="19" ry="8" stroke-width="1.6" stroke-opacity=".4"/></g><circle cx="32" cy="32" r="10.5" fill="url(#sun)"/><circle cx="57.5" cy="18" r="5.2" fill="url(#planet)"/><circle cx="15.5" cy="41.500" r="3.600" fill="url(#planet2)"/></symbol>
-    <symbol id="tb-back" viewBox="0 0 20 20"><path d="M9 4.5 3.5 10 9 15.5M4 10h12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="tb-run" viewBox="0 0 20 20"><path d="M6.5 4.2v11.6a.7.7 0 0 0 1.1.6l8.7-5.8a.7.7 0 0 0 0-1.2L7.6 3.6a.7.7 0 0 0-1.1.6z" fill="currentColor"/></symbol>
     <symbol id="tb-accept" viewBox="0 0 20 20"><path d="M4 10.5 8.2 14.5 16 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="tb-stop" viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10" rx="2" fill="currentColor"/></symbol>
@@ -1313,7 +1315,7 @@
           <span class="tb-g"><svg class="tb-logo" aria-hidden="true"><use href="#tb-logo"/></svg><span class="tb-title">Team invitations by email</span>
             <span class="tb-steps"><span class="tb-s past">Idea</span><span class="tb-s past">Running mode</span><span class="tb-s past">Zones</span><span class="tb-s now">Design map</span><span class="tb-s">Task breakdown</span><span class="tb-s">Done</span></span>
             <span class="tb-cap">Where you are</span></span>
-          <span class="tb-g tb-acts"><span class="tb-a back"><svg aria-hidden="true"><use href="#tb-back"/></svg></span><span class="tb-a go"><svg aria-hidden="true"><use href="#tb-accept"/></svg>Accept map</span>
+          <span class="tb-g tb-acts"><span class="tb-a back">Back</span><span class="tb-a go"><svg aria-hidden="true"><use href="#tb-accept"/></svg>Accept map</span>
             <span class="tb-cap">The actions</span></span>
           <span class="tb-g"><span class="tb-views"><span class="tb-t"><span class="c">Log</span><span class="s">Round 4 arrived 14:02</span></span><span class="tb-t">Changes</span><span class="tb-t">Terminal</span><span class="tb-t">Sessions</span><span class="tb-t">Help</span></span>
             <span class="tb-cap">The toggles</span></span>
@@ -1350,9 +1352,10 @@
     <p class="eg">Three buttons move the design. While a round runs, one button stands in their place.</p>
     <ol class="tiles quad">
       <li class="step">
-        <span class="dist">Back</span><div class="fig"><div class="tb"><div class="tb-row"><span class="tb-a back"><svg aria-hidden="true"><use href="#tb-back"/></svg></span></div><div class="tb-band ask"><span>Go back to Zones? The design map then starts again from nothing: its 4 rounds are dropped.</span><span class="tb-a plain">Go back</span><span class="tb-a plain">Stay</span></div></div></div>
-        <p class="note">The arrow. It reopens the step before: from the design map, the zones. It is there from the design map on.</p>
-        <p class="note">It asks first and says what is lost. The zones agent goes on from where it stopped. Later the design map starts again with a new agent, its rounds counted from 1.</p>
+        <span class="dist">Back</span><div class="fig"><div class="tb"><div class="tb-row"><span class="tb-a back">Back</span></div><div class="tb-band ask"><span>Go back to</span><span class="tb-pick"><span class="tb-a plain to on">Zones</span><span class="tb-a plain to">Design map</span></span><span>It is kept. The design map and the task breakdown start over: their 5 rounds are set aside, not deleted.</span><span class="tb-a plain">Go back</span><span class="tb-a plain">Stay</span></div></div></div>
+        <p class="note">The word Back. It reopens a step you passed. It is there from the design map on.</p>
+        <p class="note">It asks first, and you choose the step: the one just before is chosen already. From the design map there is only the zones, so no choice shows.</p>
+        <p class="note">The chosen step is kept, and its agent goes on from where it stopped. Every step after it starts over with a new agent, its rounds counted from 1. The old rounds are set aside, not deleted.</p>
       </li>
       <li class="step">
         <span class="dist">Run Round</span><div class="fig rowf"><span class="tb-a run"><svg aria-hidden="true"><use href="#tb-run"/></svg>Run</span><span class="tb-a run"><svg aria-hidden="true"><use href="#tb-run"/></svg>Send back</span></div>

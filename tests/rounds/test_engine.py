@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -598,6 +599,65 @@ def test_accept_and_reopen(design):
     rounds.accept(p, "d", "zones")
     with pytest.raises(RoundError):
         rounds.reopen(p, "d", "map")  # only the step before the current one
+
+
+def _three_steps(design, upto):
+    """Zones, map and tasks each with rounds and a session, accepted up to `upto`; returns each later step's files as they were."""
+    p = design.dir.parents[1]
+    for step in ("zones", "map", "tasks"):
+        design.write_round(step, zones_map(1)), design.write_round(step, zones_map(2))
+        design.save_changes(step, {"comment": step})
+        rounds._set(design, step, session_id=step + "-s")
+        if step == upto:
+            break
+        rounds.accept(p, "d", step)
+    return {step: {f.name: f.read_bytes() for f in (design.dir / step).iterdir()} for step in ("map", "tasks") if (design.dir / step).is_dir()}
+
+
+def _once_per_step(design, presses):
+    """The same design after Back pressed once per step: what a far Back must equal."""
+    for step in presses:
+        rounds.reopen(design.dir.parents[1], "d", step)
+    return design.state(), sorted(str(f.relative_to(design.dir)) for f in design.dir.rglob("*") if f.name != "log.jsonl"), texts(design)
+
+
+@pytest.mark.parametrize("upto, to, presses", [("tasks", "zones", ["map", "zones"]), ("done", "map", ["tasks", "map"]),
+                                               ("done", "zones", ["tasks", "map", "zones"])])
+def test_back_to_a_far_step_is_back_pressed_once_per_step(design, tmp_path, upto, to, presses):
+    p, kept = design.dir.parents[1], _three_steps(design, upto)
+    twin = shutil.copytree(design.dir, tmp_path / "twin" / design.dir.parent.name / "d")  # the same design, for the one-by-one presses
+    rounds.reopen(p, "d", to)
+    s = design.state()
+    assert s["step"] == to and not s["steps"][to]["accepted"] and s["steps"][to]["session_id"] == to + "-s"  # its session goes on
+    assert design.rounds(to) == [1, 2]  # the reopened step keeps its rounds
+    later = ["map", "tasks"][["zones", "map"].index(to):]
+    for step in later:  # every step after it: files set aside as they were, a fresh session, rounds from 1 again
+        aside = design.dir / step / "before-reopen-1"
+        assert {f.name: f.read_bytes() for f in aside.iterdir()} == kept[step] and [f.name for f in (design.dir / step).iterdir()] == [aside.name]
+        st = s["steps"][step]
+        assert (st["session_id"], st["status"], st["accepted"]) == (None, "idle", False) and design.rounds(step) == [] and design.read_changes(step) == {}
+    assert texts(design)[-len(presses):] == [f"{rounds.NAMES[x]} reopened" for x in presses]  # one line per reopened step, the nearest first
+    one = _once_per_step(Design(twin.parents[1], "d"), presses)
+    assert (s, sorted(str(f.relative_to(design.dir)) for f in design.dir.rglob("*") if f.name != "log.jsonl"), texts(design)) == one
+    # the steps after start again from 1
+    rounds.accept(p, "d", to)
+    nxt = later[0]
+    assert dict(fields(rounds.build_instruction(design, nxt)))["Round to write"] == "1"
+
+
+def test_back_to_a_far_step_is_refused_while_a_round_runs_and_never_goes_forward(design):
+    p = design.dir.parents[1]
+    _three_steps(design, "tasks")
+    rounds._set(design, "tasks", status="running")
+    with pytest.raises(RoundError):
+        rounds.reopen(p, "d", "zones")
+    assert design.state()["step"] == "tasks" and design.rounds("tasks") == [1, 2] and design.rounds("map") == [1, 2]
+    rounds._set(design, "tasks", status="idle")
+    with pytest.raises(RoundError):
+        rounds.reopen(p, "d", "tasks")  # the current step itself is not a step back
+    rounds.reopen(p, "d", "zones")
+    with pytest.raises(RoundError):
+        rounds.reopen(p, "d", "map")  # a step ahead
 
 
 def test_reopen_takes_the_next_free_folder_and_writes_the_state_only_after_the_move(design, monkeypatch):

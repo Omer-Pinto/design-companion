@@ -438,14 +438,25 @@ def accept(project: Path, design_id: str, step: str) -> None:
 
 
 def reopen(project: Path, design_id: str, step: str) -> None:
-    """F11: reopen `step`, the one before the current. Its session continues; the step after starts again, fresh."""
+    """F11: reopen `step`, a step before the current. Its session continues; every step after it starts again, fresh.
+
+    A far step is reopened one step at a time, the nearest first: the design ends exactly as if Back was pressed once per step.
+    """
     d = Design(project, design_id)
-    after = NEXT.get(step)
-    if after is None or d.state()["step"] != after:
+    order, cur = [*NEXT, "done"], d.state()["step"]
+    if step not in NEXT or cur not in order or order.index(step) >= order.index(cur):
         raise RoundError("The design is on another step now. Reload the page.")
     with _lock:
-        if after != "done" and _get(d, after, "status") == "running":
+        if cur != "done" and _get(d, cur, "status") == "running":
             raise RoundError("A round is running. Stop it first, or wait for it.")
+        for before in reversed(order[order.index(step):order.index(cur)]):
+            _reopen_one(d, before)
+
+
+def _reopen_one(d: Design, step: str) -> None:
+    """Reopen `step`, the one before the current: one press of Back."""
+    after = NEXT[step]
+    with _lock:
         if after != "done":
             # the old session's files are moved aside, never deleted: the step counts its rounds from 1 again.
             # Before any state is written: after a move that fails halfway the step is still the old session's

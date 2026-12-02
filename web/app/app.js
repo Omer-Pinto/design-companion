@@ -176,20 +176,28 @@ const copyBtn = (cmd) => h("button", { class: "copy", text: "Copy", onclick: asy
   setTimeout(() => (e.target.textContent = "Copy"), 1500);
 } });
 
-// Back asks first: it drops the current step's session and stops using its rounds.
+// Back asks first, and asks which earlier step: the steps after the chosen one start over, their rounds set aside.
 const label = (k) => (k === "idea" ? "Idea" : STEPS.find(([x]) => x === k)[1]);
 // Looking at a passed step asks the server for nothing but reads.
 function see(e) { const k = e.currentTarget.dataset.step; look = k === state.step ? null : k; leave(); strip(); render(); }
 function askBack(e) {
   e.stopPropagation();
   closeBack();
-  const cur = state.step, before = ORDER[ORDER.indexOf(cur) - 1], n = (state.steps[cur]?.rounds || []).length; // the done step has no rounds of its own
-  const first = `Go back to ${label(before)}? `;
-  const says = cur === "done" ? "Nothing is lost: it opens again as you accepted it."
-    : !n ? "Nothing is lost: this step has no round yet."
-    : `The ${label(cur).toLowerCase()} then starts again from nothing: its ${n} round${n > 1 ? "s are" : " is"} dropped.`;
-  $("strip").firstChild.after(h("div", { id: "back-box", class: "band" }, h("span", { text: first + says }),
-    h("button", { id: "back-yes", text: "Go back", onclick: async () => { closeBack(); typed = {}; await act("POST", `${D}/steps/${before}/reopen`); } }), // the step starts again: what was typed on it must not come back
+  const at = ORDER.indexOf(state.step), can = ORDER.slice(1, at); // the working steps before this one; the nearest is the usual one
+  let to = can.at(-1);
+  // What the chosen step costs: every step after it starts over, and its rounds are set aside (the done step has no rounds of its own).
+  const says = () => {
+    const lost = ORDER.slice(ORDER.indexOf(to) + 1, at + 1).filter((k) => state.steps[k]?.rounds?.length);
+    const n = lost.reduce((sum, k) => sum + state.steps[k].rounds.length, 0), one = lost.length === 1;
+    return !n ? "Nothing is lost: it opens again as you accepted it."
+      : `It is kept. The ${lost.map((k) => label(k).toLowerCase()).join(" and the ")} start${one ? "s" : ""} over: ${one ? "its" : "their"} ${n} round${n > 1 ? "s are" : " is"} set aside, not deleted.`;
+  };
+  const pick = (k) => { to = k; for (const b of $("back-to").children) b.setAttribute("aria-pressed", String(b.dataset.step === k)); $("back-says").textContent = says(); };
+  $("strip").firstChild.after(h("div", { id: "back-box", class: "band" },
+    h("span", { text: can.length > 1 ? "Go back to" : `Go back to ${label(to)}?` }),
+    can.length > 1 ? h("span", { id: "back-to", role: "group", "aria-label": "The step to go back to" }, can.map((k) => h("button", { "data-step": k, "aria-pressed": String(k === to), text: label(k), onclick: () => pick(k) }))) : null,
+    h("span", { id: "back-says", text: says() }),
+    h("button", { id: "back-yes", text: "Go back", onclick: async () => { closeBack(); typed = {}; await act("POST", `${D}/steps/${to}/reopen`); } }), // the step starts again: what was typed on it must not come back
     h("button", { id: "back-no", text: "Stay", onclick: closeBack })));
 }
 const closeBack = () => $("back-box")?.remove();
@@ -230,8 +238,8 @@ document.addEventListener("keydown", (e) => {
   for (const k in open) if (open[k]) show(k, false);
 });
 
-// An action of the bar: one family of compact buttons, an icon and at most a short word; its full name is its label and its tooltip.
-const ICONS = { back: '<path d="M9 4.5 3.5 10 9 15.5M4 10h12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>', run: '<path d="M6.5 4.2v11.6a.7.7 0 0 0 1.1.6l8.7-5.8a.7.7 0 0 0 0-1.2L7.6 3.6a.7.7 0 0 0-1.1.6z" fill="currentColor"/>',
+// An action that moves the design forward (or stops it): a compact button, an icon and a short word; its full name is its label and its tooltip. Back is plain words.
+const ICONS = { run: '<path d="M6.5 4.2v11.6a.7.7 0 0 0 1.1.6l8.7-5.8a.7.7 0 0 0 0-1.2L7.6 3.6a.7.7 0 0 0-1.1.6z" fill="currentColor"/>',
   accept: '<path d="M4 10.5 8.2 14.5 16 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>', stop: '<rect x="5" y="5" width="10" height="10" rx="2" fill="currentColor"/>' };
 function actBtn(id, icon, name, word, props) {
   const b = h("button", { id, class: "act", "aria-label": name, title: name, ...props });
@@ -258,7 +266,7 @@ function strip() {
       await call("POST", `${D}/steps/${status.step}/stop`).catch(() => (stopping = false));
       await refresh(true).catch(() => {}); } }));
   else if (!look) {
-    if (i > 1) acts.append(actBtn("back", "back", `Back: reopen ${label(ORDER[i - 1])}`, "Back", { disabled: blocked ? "" : null, onclick: askBack }));
+    if (i > 1) acts.append(h("button", { id: "back", class: "act", text: "Back", title: i > 2 ? "Back: reopen an earlier step" : `Back: reopen ${label(ORDER[1])}`, disabled: blocked ? "" : null, onclick: askBack })); // words, no icon: it moves nothing forward
     if (cur === "zones" || cur === "tasks" || !goodMap || again) acts.append(actBtn("run", "run", word, press, { onclick: async (e) => { e.currentTarget.disabled = true; await saving; typed = {}; await act("POST", `${D}/steps/${cur}/run`); } })); // saved and now sent: a round that fails at once must not bring it back
     if (working && goodMap) acts.append(actBtn("accept", "accept", ...Array(2).fill({ zones: "Accept Zones", map: "Accept map", tasks: "Accept" }[cur]), { class: "act go", disabled: blocked ? "" : null, onclick: async (e) => { e.currentTarget.disabled = true; await saving; await act("POST", `${D}/steps/${cur}/accept`); } }));
   }

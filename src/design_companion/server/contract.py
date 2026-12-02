@@ -150,6 +150,6 @@ ROUTES: list[tuple[str, str, type | None, type, str]] = [
     ("POST", S + "/run", None, LiveStatus, "Run Round"),
     ("POST", S + "/stop", None, LiveStatus, "Stop the running round"),
     ("POST", S + "/accept", None, DesignState, "Accept the step"),
-    ("POST", S + "/reopen", None, DesignState, "reopen the step before the current one"),
+    ("POST", S + "/reopen", None, DesignState, "reopen a step before the current one: every step after it starts again"),
     ("GET", S + "/result", None, StepResult, "the result page of a step"),
 ]

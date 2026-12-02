@@ -259,6 +259,16 @@ def test_accept_reopen_and_result_pages(client, project):
     d.write_round("map", {"round": 1})
     assert client.get(f"/api/designs/{design}/state", params=q(project)).json()["steps"]["map"]["rounds"] == [1]
     assert client.get(f"/api/designs/{design}/status", params=q(project)).json()["latest_round"]["map"] == 1
+    # Back to a far step: from Done to the zones, every step after the zones starts again
+    client.post(base + "/map/accept", params=q(project))
+    d.write_round("tasks", {"round": 1})
+    d.update_step("tasks", accepted=True)
+    d.update_state(step="done")
+    s = client.post(base + "/zones/reopen", params=q(project)).json()
+    assert (s["step"], s["steps"]["map"]["rounds"], s["steps"]["tasks"]["rounds"]) == ("zones", [], [])
+    assert [s["steps"][k]["status"] for k in ("zones", "map", "tasks")] == ["open", "not_started", "not_started"]
+    assert not s["steps"]["map"]["has_result"] and not s["steps"]["tasks"]["has_result"]
+    assert (d.dir / "tasks" / "before-reopen-1" / "round-001.json").is_file() and (d.dir / "map" / "before-reopen-2" / "round-001.json").is_file()
 
 
 def test_help_page_and_home(client):
