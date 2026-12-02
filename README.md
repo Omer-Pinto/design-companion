@@ -2,19 +2,27 @@
 
 A website that runs the design of a feature from idea to task breakdown, round by round, around the design map. Basic mode: each step's work is done by a Claude Code session the site starts on your machine.
 
-## Start it
+## Install and start
+
+Works on macOS and Linux. You need:
+
+- Python 3.12 or newer, and [uv](https://docs.astral.sh/uv/).
+- Claude Code (`claude`), installed and logged in for the user who starts the server.
 
 ```
+git clone https://github.com/Omer-Pinto/design-companion.git
+cd design-companion
 uv sync
 uv run python -m design_companion.server
 ```
+
+Run it from this folder: the site's pages and the agents' instructions are read from it.
 
 It prints the address to open, for example `http://127.0.0.1:8765/app/`. It never opens a browser by itself.
 
 - **From another machine:** if this machine has a Tailscale address, the site listens on it too and prints it. Any other address is given by hand, and may repeat: `--host 127.0.0.1 --host <this machine's private address>`.
 - **Another port:** `--port 9000`.
 - The site has no login. Run it only on a network you trust: whoever reaches it can start sessions in any folder of this machine.
-- Claude Code (`claude`) must be installed and logged in for the user who starts the server.
 
 ## Run a design
 
@@ -63,6 +71,7 @@ Do not do this while a round is running on that step.
 ## Tests
 
 ```
+uv run playwright install chromium    # once: the page tests need it
 uv run pytest                         # everything that needs no session (about 4 minutes; the page tests need Chrome)
 uv run pytest --ignore=tests/pages    # the fast part (6 seconds)
 uv run pytest -m real_claude          # the tests that start real sessions, the end-to-end ones in tests/e2e included; they cost usage
