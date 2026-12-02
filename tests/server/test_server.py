@@ -167,6 +167,23 @@ def test_rounds_of_a_step_and_restore(client, project):
     assert new["round"] == 3 and new["content"]["restored_from"] == {"round": 1, "note": "back"}
 
 
+def test_a_round_says_whether_the_reply_it_was_made_from_carried_a_general_comment(client, project):
+    design = on_zones(client, project)
+    d = Design(project, design)
+    answers = lambda n: client.get(f"/api/designs/{design}/steps/zones/rounds/{n}", params=q(project)).json()["answers_comment"]
+    url = f"/api/designs/{design}/steps/zones/changes"
+    d.write_round("zones", {"round": 1, "zones": []})
+    client.put(url, params=q(project), json={**client.get(url, params=q(project)).json(), "comment": "Wrap this up."})
+    d.send("zones")
+    d.write_round("zones", {"round": 2, "zones": []}, faults=["a fault"])  # a failed round: the retry answers the same reply
+    d.write_round("zones", {"round": 3, "zones": []})
+    d.send("zones")  # nothing marked, no comment
+    d.write_round("zones", {"round": 4, "zones": []})
+    assert [answers(n) for n in (1, 2, 3, 4)] == [False, False, True, False]
+    new = client.post(f"/api/designs/{design}/steps/zones/rounds/3/restore", params=q(project), json={"note": "back"}).json()
+    assert new["round"] == 5 and new["answers_comment"] is False  # brought back: it answers nothing
+
+
 def test_running_round_refuses_everything(client, project):
     design = on_zones(client, project)
     Design(project, design).update_step("zones", status="running", started_at="2026-01-01T00:00:00+00:00")

@@ -263,6 +263,7 @@
   .zs .nums { gap: 14px; }
   .zs .nums b { font-size: 26px; }
   .zs .verdict { font-size: 19px; max-width: 380px; }
+  .zsaid { margin: 0 0 4px; max-width: 380px; font: italic 15px/1.4 var(--serif); overflow-wrap: anywhere; }   /* on the sun: the agents' answer to a comment on the whole design, where the page's word stands otherwise */
   .zs .verdict small { font-size: 12px; margin-top: 2px; }
   .zs .lg { color: var(--muted); }
   .zname { position: relative; display: inline-block; margin-top: 4px; }
@@ -529,6 +530,8 @@ function verdict(i, zid) {
   if (b.gained) return { word: "Converging", tone: 1, short: `${b.gained} more approved` };
   return { word: b.nw ? "Growing" : "Holding", tone: 0, short: b.nw ? `${b.nw} new` : "no change" };
 }
+// the agents' answer to a comment on the whole design: the summary of a round whose reply carried one, or ""
+const sunSaid = i => (S.rounds[i]._answers && (S.rounds[i].report || {}).summary || "").trim();
 const TONE = { "-2": "#ff9a8a", "-1": "#ffc27a", 0: "#fff1d2", 1: "#9df0bd" };
 if (!LARGE) console.assert(verdict(3).word === "Reopened" && ground(3).lost === 2 && ground(3).nw === 5, "round numbers are off");
 // one bar per round: its full height is the number of decisions (grey), the filled part is what is approved (green).
@@ -570,7 +573,7 @@ function parts(i, zid, s) {
   const R = S.rounds[i].round;
   if (i !== S.cur) { const v = verdict(i, zid);   // a frozen round: what arrived, and what it came with
     return `<div><p class="hh">As it arrived</p><div class="nums">${numbers(s, !zid)}</div></div>
-    <div><p class="hh">Round ${R} came with</p><p class="verdict" style="color:${TONE[v.tone]}">${v.word}</p><div class="krow">${agentsRow(i, zid)}</div></div>`; }
+    <div><p class="hh">Round ${R} came with</p>${!zid && sunSaid(i) ? `<p class="zsaid" style="color:${TONE[v.tone]}">${esc(sunSaid(i))}</p>` : `<p class="verdict" style="color:${TONE[v.tone]}">${v.word}</p>`}<div class="krow">${agentsRow(i, zid)}</div></div>`; }
   const y = replyRow(zid), b = S.cur - 1, n = S.rounds[b].decisions.filter(d => d.from_agents.change && (!zid || d.zone === zid)).length;   // the working copy: live counts and your marks; what the round came with is one link away, in the frozen round
   return `<div><p class="hh">Right now</p><div class="nums">${numbers(s, !zid)}</div></div>
     ${y ? `<div><p class="hh">${S.sent ? "Your marks, as sent" : "Your marks so far"}</p><div class="krow">${y}</div></div>` : ""}

@@ -271,7 +271,7 @@
   .zs .nums { gap: 14px; }
   .zs .nums b { font-size: 26px; }
   .zs .verdict { font-size: 19px; max-width: 380px; }
-  .zsaid { margin: 0 0 4px; max-width: 380px; font: italic 15px/1.4 var(--serif); overflow-wrap: anywhere; }   /* the agents' own sentence on the zone, where the page's word stands when they wrote none */
+  .zsaid { margin: 0 0 4px; max-width: 380px; font: italic 15px/1.4 var(--serif); overflow-wrap: anywhere; }   /* the agents' own sentence on the zone, where the page's word stands when they wrote none; on the sun, their answer to a comment on the whole design */
   .zs .verdict small { font-size: 12px; margin-top: 2px; }
   .zs .lg { color: var(--muted); }
   .zname { position: relative; display: inline-block; margin-top: 4px; }
@@ -555,6 +555,8 @@ function verdict(i, zid) {
   return { word: b.nw ? "Growing" : "Holding", tone: 0, short: b.nw ? `${b.nw} new` : "no change" };
 }
 const progress = i => ((S.rounds[i].report || {}).progress || "").trim();
+// the agents' answer to a comment on the whole design: the summary of a round whose reply carried one, or ""
+const sunSaid = i => (S.rounds[i]._answers && (S.rounds[i].report || {}).summary || "").trim();
 // the agents' own sentence on one zone in a round's report (it is also where they answer a zone comment), or ""
 const zoneSaid = (i, zid) => ((((S.rounds[i].report || {}).zones || []).find(z => z.zone === zid) || {}).summary || "").trim();
 const TONE = { "-2": "#ff9a8a", "-1": "#ffc27a", 0: "#fff1d2", 1: "#9df0bd" };
@@ -596,9 +598,9 @@ function replyRow(zid) {
 }
 function parts(i, zid, s) {
   const R = S.rounds[i].round;
-  if (i !== S.cur) { const v = verdict(i, zid);   // a frozen round: what arrived, and what it came with
+  if (i !== S.cur) { const v = verdict(i, zid), said = zid ? zoneSaid(i, zid) : sunSaid(i);   // a frozen round: what arrived, and what it came with; the agents' own sentence (on the sun: their answer to a comment on the whole design) stands where the page's word does
     return `<div><p class="hh">As it arrived</p><div class="nums">${numbers(s, !zid)}</div></div>
-    <div><p class="hh">Round ${R} came with</p>${!zid && progress(i) ? `<p class="verdict" style="color:${TONE[0]};font-size:19px">${esc(progress(i))}</p>` : zid && zoneSaid(i, zid) ? `<p class="zsaid" style="color:${TONE[v.tone]}">${esc(zoneSaid(i, zid))}</p>` : `<p class="verdict" style="color:${TONE[v.tone]}">${v.word}</p>`}<div class="krow">${agentsRow(i, zid)}</div></div>`; }
+    <div><p class="hh">Round ${R} came with</p>${!zid && progress(i) ? `<p class="verdict" style="color:${TONE[0]};font-size:19px">${esc(progress(i))}</p>` : ""}${said ? `<p class="zsaid" style="color:${TONE[v.tone]}">${esc(said)}</p>` : !zid && progress(i) ? "" : `<p class="verdict" style="color:${TONE[v.tone]}">${v.word}</p>`}<div class="krow">${agentsRow(i, zid)}</div></div>`; }
   const y = replyRow(zid), b = S.cur - 1, n = S.rounds[b].decisions.filter(d => d.from_agents.change && (!zid || d.zone === zid)).length;   // the working copy: live counts and your marks; what the round came with is one link away, in the frozen round
   return `<div><p class="hh">Right now</p><div class="nums">${numbers(s, !zid)}</div></div>
     ${y ? `<div><p class="hh">${S.sent ? "Your marks, as sent" : "Your marks so far"}</p><div class="krow">${y}</div></div>` : ""}

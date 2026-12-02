@@ -153,6 +153,49 @@ def test_the_suns_comment_is_sent_as_the_general_comment_and_is_gone_when_the_ne
     assert page.input_value("#snote") == ""
 
 
+SAID = "#sunstats .zsaid"
+LONG = ("You asked to wrap up. " * 8)[:160]  # the longest summary the agents may write (skills/limits.json, map.summary)
+
+
+@pytest.mark.quick_rounds
+def test_the_opened_sun_of_a_round_shows_the_agents_answer_only_when_a_general_comment_was_sent(page, server_url):
+    summary = lambda n: api(page, server_url, f"/steps/map/rounds/{n}")["content"]["report"]["summary"]
+    open_page(page, live_url(server_url, f"round=4&{SUN}"))  # round 4 came from a reply with no general comment
+    page.wait_for_selector("#sunstats .verdict")
+    assert page.locator(SAID).count() == 0 and summary(4) not in page.inner_text("#sunstats")
+    open_page(page, live_url(server_url, f"round=3&{SUN}"))  # the sample's round 3 answers one
+    assert page.inner_text(SAID) == summary(3)
+    assert page.locator("#sunstats .verdict").count() == 0  # it stands where the page's word stood, as on a planet
+    assert page.evaluate("document.querySelector('#sunstats .zsaid').previousElementSibling.textContent") == "Round 3 came with"
+    # a comment is sent from the sun: the round that comes back shows its answer, as it arrived; current changes do not
+    page.route("**/steps/map/rounds/5?*", lambda r: (lambda a: r.fulfill(response=a, json=a.json() | {"content": a.json()["content"] | {
+        "report": a.json()["content"]["report"] | {"summary": LONG}}}))(r.fetch()))
+    open_page(page, live_url(server_url, SUN))
+    assert page.locator(SAID).count() == 0
+    page.fill("#snote", TEXT)
+    page.press("#snote", "Tab")
+    saved(page, server_url, lambda c: c.get("comment"))
+    send_changes(page)
+    page.wait_for_function("document.querySelectorAll('#rounds .stop').length === 5", timeout=8000)
+    assert api(page, server_url, "/steps/map/rounds/5")["answers_comment"] is True
+    assert page.locator(SAID).count() == 0  # current changes on round 5: the planet shows no sentence there either
+    for size in ({"width": 1600, "height": 1000}, {"width": 1280, "height": 800}):
+        page.set_viewport_size(size)
+        open_page(page, live_url(server_url, f"round=5&{SUN}"))
+        assert page.inner_text(SAID) == LONG
+        # all of the sun's content, the long answer with it, stays inside the sun's dark core and on the screen
+        box = page.evaluate("""() => { const r = e => e.getBoundingClientRect(), all = [...document.querySelectorAll('#sunstats .ss > div')].map(r);
+            return [Math.min(...all.map(b => b.top)), Math.max(...all.map(b => b.bottom)), r(document.querySelector('#sunstats .zsaid')).width / r(document.querySelector('#sunstats .ss')).width, innerHeight]; }""")
+        assert box[0] > 115 and box[1] < box[3] - 65 and box[2] <= 380 / 460 + .01, box  # under the top band, over the round strip, no wider than a zone's sentence
+
+
+def test_in_the_mock_the_sun_of_the_round_that_answers_a_general_comment_shows_the_answer(page):
+    open_page(page, f"{MOCK}#round=3&{SUN}")
+    assert page.inner_text(SAID).startswith("As you asked") and page.locator("#sunstats .verdict").count() == 0
+    open_page(page, f"{MOCK}#round=4&{SUN}")
+    assert page.locator(SAID).count() == 0 and page.locator("#sunstats .verdict").count() == 1
+
+
 def test_the_suns_comment_is_not_offered_where_nothing_can_be_marked(page, server_url):
     open_page(page, live_url(server_url, SUN))
     page.fill("#snote", TEXT)

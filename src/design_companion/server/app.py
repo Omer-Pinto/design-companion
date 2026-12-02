@@ -141,8 +141,18 @@ def create_app(**run_kw) -> FastAPI:
     def round_of(d: Design, step: str, n: int) -> Round:
         if n not in rounds.step_rounds(d, step):
             raise HTTPException(404, f"There is no round {n} in this step.")
-        faults = d.read_faults(step, n)
-        return Round(step=step, round=n, failed=bool(faults), faults=faults, content=d.read_round(step, n))
+        faults, content = d.read_faults(step, n), d.read_round(step, n)
+        return Round(step=step, round=n, failed=bool(faults), faults=faults, content=content,
+                     answers_comment=not faults and not content.get("restored_from") and answers_comment(d, step, n))
+
+    def answers_comment(d: Design, step: str, n: int) -> bool:
+        """The review round n was made from (the one of the last good round before it) carried a general comment."""
+        good = [k for k in rounds.step_rounds(d, step) if k < n and not d.read_faults(step, k)]
+        try:
+            review = d.read_review(step, good[-1])
+        except (IndexError, OSError, ValueError):  # the first round, or a round nothing was sent on (brought back)
+            return False
+        return isinstance(review, dict) and bool(str(review.get("comment") or "").strip())
 
     @app.get("/api/project")
     def open_project(path: str) -> ProjectInfo:

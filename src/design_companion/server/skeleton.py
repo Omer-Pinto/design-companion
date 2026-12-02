@@ -173,7 +173,7 @@ def _sample() -> dict:
         "state": "idle", "started_at": None, "script": [],
         "rounds": {"zones": [zones_round], "map": copy.deepcopy(SAMPLE_ROUNDS), "tasks": [copy.deepcopy(SAMPLE_TASKS)]},
         "status": {"zones": "accepted", "map": "open", "tasks": "not_started"},
-        "changes": {}, "stream": [],
+        "changes": {}, "stream": [], "answered": {("map", 3)},  # round 3 answers a general comment, as in the mock
         "log": [{"at": LOG_AT.format(1), "step": "map", "text": "Map round 4 started"},
                 {"at": LOG_AT.format(30), "step": "map", "text": "Map round 4 arrived"}],
     }
@@ -245,7 +245,8 @@ def create_app() -> FastAPI:
         if step != "tasks":
             new["round"] = len(rounds) + 1
         rounds.append(new)
-        d["changes"].pop(step, None)
+        if str((d["changes"].pop(step, None) or {}).get("comment") or "").strip():  # the reply carried a general comment
+            d["answered"] = {*d.get("answered", ()), (step, len(rounds))}
         d["state"] = "idle"
         note(d, f"{NAMES[step]} round {len(rounds)} arrived")
 
@@ -289,7 +290,7 @@ def create_app() -> FastAPI:
             raise HTTPException(404, f"There is no round {n} in this step.")
         failed = step == "zones" and n in d.get("failed_rounds", ())
         return Round(step=step, round=n, failed=failed, faults=d.get("faults", []) if failed else [],
-                     content=d["rounds"][step][n - 1])
+                     content=d["rounds"][step][n - 1], answers_comment=(step, n) in d.get("answered", ()))
 
     def not_running(d: dict) -> None:
         if d["state"] == "running":
@@ -317,7 +318,7 @@ def create_app() -> FastAPI:
             raise HTTPException(409, "A design with this name already exists. Give it another name.")
         designs[design_id] = {
             **_sample(), "id": design_id, "title": new.name, "feature": new.feature, "mode": None,
-            "step": "mode", "rounds": {"zones": [], "map": [], "tasks": []},
+            "step": "mode", "rounds": {"zones": [], "map": [], "tasks": []}, "answered": set(),
             "status": {"zones": "not_started", "map": "not_started", "tasks": "not_started"}}
         return state(designs[design_id])
 

@@ -619,7 +619,7 @@
   },
   "restored_from": null,
   "report": {
-   "summary": "Most of the design is approved. Passwordless sign-in is proposed.",
+   "summary": "As you asked, the design stays small: most of it is approved, and only passwordless sign-in is proposed.",
    "points": [
     {
      "text": "Your approvals applied"

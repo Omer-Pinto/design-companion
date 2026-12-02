@@ -98,6 +98,7 @@ class Round(BaseModel):
     failed: bool
     faults: list[str]
     content: MapJson  # zones, map: the map file. tasks: the task breakdown
+    answers_comment: bool = False  # the reply this round was made from carried a general comment (the map shows the answer on the sun)
 
 
 class Restore(BaseModel):

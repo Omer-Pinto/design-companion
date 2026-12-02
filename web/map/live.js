@@ -40,7 +40,7 @@ window.LIVE = (() => {
     if (zones) return { rounds: prep([(await call("GET", `/steps/zones/rounds/${zones}`)).content]), status: { state: "idle", latest_round: {}, faults: [] }, off: "the zones are only shown here", changes: null };
     const [state, status] = await Promise.all([call("GET", "/state"), call("GET", "/status").then(own)]);
     const got = await Promise.all(state.steps.map.rounds.map(n => call("GET", `${STEP}/rounds/${n}`)));
-    const rounds = got.filter(r => !r.failed).map(r => r.content);   // a failed round has no map to draw
+    const rounds = got.filter(r => !r.failed).map(r => Object.assign(r.content, { _answers: !!r.answers_comment }));   // a failed round has no map to draw; `_answers`: the round answers a comment on the whole design
     const closed = state.steps.map.status === "accepted" || state.step !== "map" ? "the map was accepted" : null;
     return { rounds: prep(rounds), status, off: closed, changes: rounds.length ? await call("GET", `${STEP}/changes`) : null };
   }
