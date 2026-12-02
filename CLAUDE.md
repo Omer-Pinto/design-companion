@@ -2,14 +2,15 @@
 
 A website that shows the design of a feature as a map of zones and decisions, so a human and a team of agents can design it together, round by round. The map is one JSON file; the page only draws it.
 
-**Status:** the map itself (its JSON and its look) is designed and mocked. The application that runs a design around the map has its first decisions in `docs/application-brief.md`; its mock and its planning session come next. No application code yet.
+**Status:** the map is designed, mocked and built. The application that runs a design around it, the Design Companion website, is built in Basic mode and runs: `src/design_companion/` (the server and the rounds engine), `web/` (the site, the map page, the result pages), `skills/` (the agents' instructions and `limits.json`), `tests/`. `README.md` says how to start it, run a design and run the tests. Advanced mode (quorums) is not built.
 
 ## Read first
 
 - `docs/design-brief.md`: the decision document. Every decision is one numbered line, tagged ruled, proposed or open. It is the truth for what cannot be seen: process, JSON, rules across rounds. Its part "Not part of the map" lists what belongs to the application.
 - `docs/application-brief.md`: the decision document of the application around the map (the steps, the two running modes, the workers, checking a round, task breakdown). Same tags. It never repeats the map's decisions.
-- `docs/mocks/visual_design_map_mock.html`: the lead mock (solar system). It is the truth for what is seen and clicked. The owner judges by looking at it, not by reading. Parts D and E of the document are a checklist of what the mock must show. Its sample data is beside it (`data.js`, `rounds.js`, `why-small.js`, `data-large.js`, `sky.js`).
-- `docs/mocks/card-explained.html`: "The map, explained". It explains every thing seen and done on the map, with drawings. It is meant to become the map's help page later. Keep it in step with the mock.
+- `README.md`: how to start the site, run a design, where a design's files are, the tests.
+- `docs/mocks/visual_design_map_mock.html`: the lead mock (solar system). The site's own map page is `web/map/index.html`; a change to one is made in the other the same day. It is the truth for what is seen and clicked. The owner judges by looking at it, not by reading. Parts D and E of the document are a checklist of what the mock must show. Its sample data is beside it (`data.js`, `rounds.js`, `why-small.js`, `data-large.js`, `sky.js`).
+- `docs/mocks/card-explained.html`: "The map, explained". It explains every thing seen and done on the map, with drawings. It is the site's help page (the Help button serves it), and it also explains the top bar. Keep it in step with the site and the mock.
 - `docs/dragonpit.md`: one page of facts about Dragonpit quorums, the planned debate engine behind the agents' side.
 - `docs/quorum_structured_outputs.md`: how a quorum's checked output works, and the feature request that lets a quorum return the map as one predefined Pydantic class.
 - `docs/original_idea/`: the first notes, written with ChatGPT. About 85% right. Where they differ from the decision document, the document wins.
@@ -34,4 +35,5 @@ A website that shows the design of a feature as a map of zones and decisions, so
 - Short replies, point by point. Plain English, an example instead of an abstraction.
 - Do not start a planning pipeline or a grill unless the owner asks. A mock is its own step, not part of a grill.
 - Visual mocks are built by agents and checked from screenshots before they are shown.
+- A change to a skill under `skills/` counts as working only after real agent sessions prove it; everything else is proven by the tests in `README.md`.
 - Dragonpit lives at `~/code/dragonpit`. Do not read its code into the session; send an agent to summarize what is needed. Layer 2 (quorum) is built; layer 3 (graph) is still in design. What is already known is in `docs/dragonpit.md`.
