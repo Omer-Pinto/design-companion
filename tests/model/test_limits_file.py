@@ -48,6 +48,7 @@ def all_faults(path: Path) -> list[str]:
     design["report"]["progress"] = "Half of it."
     linked = next(d for d in design["decisions"] if d["depends_on"])
     linked["depends_why"] = {linked["depends_on"][0]: "It needs it."}
+    linked["details"] = "One line.\nA second line."
     zones = zmap(title="Two words", summary="Line.")
     verdict = {"verdict": "fix", "summary": "Two things. Both small.", "plan_faults": [{"where": "1A task 1", "fault": "f.", "fix": "x."}], "fixed": ["y."],
                "decisions": [{"decision": "sec-token", "claimed": "full", "found": "part", "note": "n."}]}
@@ -59,7 +60,8 @@ def all_faults(path: Path) -> list[str]:
 SAID = {("map", k): what for k, what in check.WHAT.items()} | {("tasks", k): what for k, what in plan.WHAT.items()} | {
     ("points", "most_points"): "the list is at most", ("points", "most_sub_points"): "a point holds at most",
     ("points", "most_characters"): "a point is one short line", ("zones", "title"): "a zone's name", ("zones", "summary"): "a zone's description",
-    ("tasks", "verdict_sentences"): "sentences; the summary is at most"}
+    ("tasks", "verdict_sentences"): "sentences; the summary is at most", ("map", "why_lines"): "the Why is a few lines beside the code line",
+    ("map", "why_line"): "a line of the Why is one short sentence"}
 
 
 def test_every_limit_the_checks_hold_is_the_files_number_and_no_other(tmp_path):

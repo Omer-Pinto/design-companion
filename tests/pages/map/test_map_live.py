@@ -637,3 +637,15 @@ def test_the_agents_sentence_on_a_zone_shows_on_the_opened_planet_in_the_round_a
     page.goto(f"{server_url}/map/#round=1&focus=api&core=1&t=1")  # a round whose report says nothing of the zone keeps the page's word
     page.wait_for_selector("#zstats .verdict")
     assert page.locator("#zstats .zsaid").count() == 0
+
+
+def test_the_why_is_drawn_as_one_bullet_per_line_with_the_code_line_apart(page, server_url):
+    open_page(page, live_url(server_url, "sel=api-accept&tab=why&key=0"))
+    assert page.locator("#card .pane ul.why li").all_inner_texts() == [
+        "The link in the email opens a page of the site.", "The page then sends the token in the body.",
+        "The token never appears in server logs or in browser history."]
+    open_page(page, MOCK + "#sel=api-accept&tab=why&key=0")  # the mock's page holds the same function, and there it can be called
+    assert page.locator("#card .pane ul.why li").count() == 3
+    drawn = lambda text: page.evaluate("t => { const e = document.createElement('div'); e.innerHTML = whyOf(t); return [...e.children].map(x => [x.tagName + '.' + x.className, [...x.querySelectorAll('li')].map(l => l.textContent).join('|') || x.textContent]); }", text)
+    assert drawn("One.\n- Two.\n\nIn the code: a.py, f() does it.") == [["UL.why", "One.|Two."], ["P.code", "In the code: a.py, f() does it."]]
+    assert drawn("One sentence alone.") == [["P.", "One sentence alone."]] and drawn("") == []  # a Why of one line stays a plain sentence

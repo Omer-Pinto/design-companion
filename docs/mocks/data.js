@@ -83,7 +83,7 @@ window.MAP = {
       "Only a team admin may call it. It answers as soon as the rows are written.", ["db-invites-table"]),
     D("api-accept", "api", "pivotal", "pending",
       "POST /invitations/accept takes the token in the body, not in the address.",
-      "The link in the email opens a page of the site; the page then sends the token in the body. The token never appears in server logs or browser history of our API.", ["api-create", "sec-token"],
+      "The link in the email opens a page of the site.\nThe page then sends the token in the body.\nThe token never appears in server logs or in browser history.", ["api-create", "sec-token"],
       { from_agents: { change: "changed", change_note: "The route changed from a GET with the token in the address to a POST with the token in the body.", reply: "You asked why the token was in the address. It should not have been: addresses are written to logs. It is now in the body." },
         _prev: { statement: "GET /invitations/{token} accepts the invitation.", status: "pending" } }),
     D("api-bulk", "api", "ordinary", "fork",

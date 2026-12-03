@@ -218,6 +218,10 @@
   .tabs button em { font-style: normal; color: var(--gold); margin-left: 3px; }
   .pane { margin-top: 9px; font-size: 13px; color: var(--soft); max-height: 230px; overflow: auto; }
   .pane p { margin: 0 0 8px; }
+  .pane .why { margin: 0 0 8px; padding-left: 16px; }
+  .pane .why li { margin: 0 0 5px; }
+  .pane .why li::marker { color: var(--muted); }
+  .pane .code { font-size: 11.5px; color: var(--muted); }
   .pane .k { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
   .pane .was { font: italic 14px var(--serif); text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, .35); }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -1191,6 +1195,11 @@ function chips(list) {
   const show = S.more ? list : list.slice(0, 4);
   return show.map(chipOf).join("") + (list.length > show.length ? `<button class="link" data-act="more">+${list.length - show.length} more</button>` : "");
 }
+// the Why: one bullet per line, and the line that says where it is in the code set apart under them. One line alone is a plain sentence
+function whyOf(text) {
+  const all = text.split("\n").map(x => x.trim().replace(/^[-•*]\s+/, "")).filter(Boolean), code = all.filter(x => x.startsWith("In the code:")), lines = all.filter(x => !code.includes(x));
+  return (lines.length > 1 ? `<ul class="why">${lines.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : lines.length ? `<p>${esc(lines[0])}</p>` : "") + code.map(x => `<p class="code">${esc(x)}</p>`).join("");
+}
 function renderCard() {
   const el = $("#card"), d = S.sel && SC.by[S.sel]; el.hidden = !d; if (!d) return;
   const h = d.from_human, lk = lv(d), gone = lk === "gone", ro = readOnly(), fa = d.from_agents, prev = d._prev && d._prev.statement, said = ro && (h.mark || h.comment.trim());
@@ -1203,7 +1212,7 @@ function renderCard() {
   const proto = isP(d), ask = proto && !gone && (PCOL[h.mark] ? "Where is the prototype, and what did it show?" : h.mark === "reject" ? "Why is it not needed?" : "");
   const acts = `<div class="acts${proto ? " proto" : ""}">${first}${proto ? btn("prototype_worked", "Worked") + btn("prototype_failed", "Failed") + btn("reject", "Don't prototype") : btn("needs_details", "Needs details") + btn("reject", "Reject")}</div>`;
   const tab = (k, t, mark) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}" aria-expanded="${S.tab === k}">${t}${mark || ""}</button>`;
-  const pane = S.tab === "why" ? `<p>${esc(d.details)}</p>`
+  const pane = S.tab === "why" ? whyOf(d.details)
     : S.tab === "round" ? (fa.change || fa.reply || prev ? (fa.change ? `<p><span class="k">${CHANGE[fa.change]}</span>${esc(fa.change_note)}</p>` : "") + (fa.reply ? `<p><span class="k">Answer to your comment</span>${esc(fa.reply)}</p>` : "") + (prev ? `<p><span class="k">Earlier wording</span><span class="was">${esc(prev)}</span></p>` : "") : `<p class="none">The agents did not touch this decision in this round.</p>`)
     : S.tab === "links" ? `<div class="cols"><div><span class="k">Depends on</span>${chips(ups)}</div><div><span class="k">Needed by</span>${chips(downs)}</div></div>` : "";
   el.innerHTML = `<button class="x" data-act="close" aria-label="Close">×</button>

@@ -17,7 +17,7 @@ WHAT = {
     "title": "a decision's title is a few words that name it, not a sentence",
     "map_title": "the map's title is the feature's short name, a few words",
     "statement": "the statement is one short sentence",
-    "details": "the Why is two or three short sentences and the code line",
+    "details": "the Why is a few lines of one short sentence each and the code line",
     "option": "an option is one short sentence",
     "link_reason": "a link's reason is a few words",
     "change_note": "the note says what changed in one line",
@@ -28,7 +28,9 @@ WHAT = {
     "removed_why": "why it was removed is one or two short sentences",
 }
 # the keys of the limits file this check asks for; a file without one of them is refused whole
-NEEDS = {"points": ("most_points", "most_sub_points", "most_characters"), "map": tuple(WHAT), "zones": ("title", "summary")}
+NEEDS = {"points": ("most_points", "most_sub_points", "most_characters"), "map": (*WHAT, "why_lines", "why_line"),
+         "zones": ("title", "summary")}
+CODE_LINE = "In the code:"  # the last line of a Why that rests on existing code; the card draws it apart from the bullets
 
 
 def load(path: str) -> tuple[Map | None, list[str]]:
@@ -58,6 +60,13 @@ def text_faults(m: Map, last: Map | None, most_of: dict[str, int]) -> list[str]:
         held("title", f"{at}.title", d.title, had)
         held("statement", f"{at}.statement", d.statement, had)
         held("details", f"{at}.details", d.details, had)
+        if d.details not in had:  # the Why is drawn as bullets, one per line: few lines, one sentence each
+            why = [x for x in d.details.splitlines() if x.strip()]
+            n, lines_most, line_most = sum(not x.startswith(CODE_LINE) for x in why), most_of["why_lines"], most_of["why_line"]
+            if n > lines_most:
+                lines.append(f"{at}.details: {n} lines; the Why is a few lines beside the code line, each a bullet on the card, at most {lines_most}")
+            lines += [f"{at}.details.{j}: {len(x)} characters; a line of the Why is one short sentence, at most {line_most}"
+                      for j, x in enumerate(why) if len(x) > line_most]
         for j, x in enumerate(d.options):
             held("option", f"{at}.options.{j}.text", x.text, had)
         for k, why in d.depends_why.items():

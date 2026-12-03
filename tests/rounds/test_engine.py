@@ -157,7 +157,7 @@ def test_a_long_text_goes_back_but_not_one_the_last_round_already_held(design):
     hand_in = lambda details: zones_map(2, phase="design", decisions=[dec("old", "x" * 608), dec("new", details)], report=report("new"))
     call = hand_in_caller(hand_in("y" * 447), hand_in("Short."))
     assert go(design, call, "map") == 2 and len(call.calls) == 2
-    assert "- decisions.1.details: 447 characters; the Why is two or three short sentences and the code line, at most 320" in call.calls[1]["prompt"]
+    assert "- decisions.1.details: 447 characters; the Why is a few lines of one short sentence each and the code line, at most 320" in call.calls[1]["prompt"]
     assert "decisions.0" not in call.calls[1]["prompt"] and design.read_faults("map", 2) == []
     assert design.read_round("map", 2)["decisions"][0]["details"] == "x" * 608
 

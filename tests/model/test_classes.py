@@ -216,6 +216,7 @@ def test_the_list_of_changes_has_one_shape_and_an_old_round_loads_without_it():
 def texts(n=0):
     """A design-phase map with every text the human reads at its most, plus n characters."""
     t = {k: "x" * (most + n) for k, most in limits.read()["map"].items()}
+    t["details"] = "".join("\n" if i % 107 == 106 else "x" for i in range(len(t["details"])))  # the Why is lines, each within its most
     fork = dec("y", depends_on=["x"], depends_why={"x": t["link_reason"]}, status="fork", recommended="o1",
                options=[{"id": "o1", "text": t["option"]}, {"id": "o2", "text": "b"}])
     one = dec("x", statement=t["statement"], details=t["details"], from_agents={"change": "new", "change_note": t["change_note"], "reply": t["reply"]})
@@ -230,7 +231,7 @@ def test_a_text_longer_than_its_most_is_a_fault_only_where_it_was_written_in_thi
     assert main([write(tmp_path, "long.json", long)]) == 1
     assert capsys.readouterr().out.splitlines() == [
         "decisions.0.statement: 141 characters; the statement is one short sentence, at most 140",
-        "decisions.0.details: 321 characters; the Why is two or three short sentences and the code line, at most 320",
+        "decisions.0.details: 321 characters; the Why is a few lines of one short sentence each and the code line, at most 320",
         "decisions.0.from_agents.change_note: 121 characters; the note says what changed in one line, at most 120",
         "decisions.0.from_agents.reply: 201 characters; the reply is one or two short sentences, at most 200",
         "decisions.1.options.0.text: 141 characters; an option is one short sentence, at most 140",
@@ -258,4 +259,19 @@ def test_a_text_longer_than_its_most_is_a_fault_only_where_it_was_written_in_thi
     reworded["decisions"][0] |= {"details": "y" * 608}
     reworded["report"]["zones"] = [{"zone": "a", "summary": "", "added": [], "changed": ["x"], "back_for_approval": [], "removed": []}]
     assert main([write(tmp_path, "reworded.json", reworded), prev]) == 1
-    assert capsys.readouterr().out == "decisions.0.details: 608 characters; the Why is two or three short sentences and the code line, at most 320\n"
+    assert capsys.readouterr().out == ("decisions.0.details: 608 characters; the Why is a few lines of one short sentence each and the code line, at most 320\n"
+                                       "decisions.0.details.0: 608 characters; a line of the Why is one short sentence, at most 110\n")
+
+
+def test_the_why_is_a_few_lines_of_one_sentence_each_and_the_code_line_is_not_counted(tmp_path, capsys):
+    most = limits.read()["map"]
+    why = lambda *lines: make([dec("x", details="\n".join(lines))], report={"summary": "s", "points": [{"text": "p"}]})
+    code = "In the code: notes/service.py, add() stores a tag as typed."
+    assert main([write(tmp_path, "ok.json", why(*["One short sentence."] * most["why_lines"], code))]) == 0
+    assert main([write(tmp_path, "empty.json", why())]) == 0 and main([write(tmp_path, "one.json", why("One."))]) == 0
+    assert main([write(tmp_path, "many.json", why(*["One."] * (most["why_lines"] + 1), code))]) == 1
+    assert capsys.readouterr().out == (f"decisions.0.details: {most['why_lines'] + 1} lines; the Why is a few lines beside the code line, "
+                                       f"each a bullet on the card, at most {most['why_lines']}\n")
+    assert main([write(tmp_path, "wide.json", why("One.", "x" * (most["why_line"] + 1)))]) == 1
+    assert capsys.readouterr().out == (f"decisions.0.details.1: {most['why_line'] + 1} characters; a line of the Why is one short sentence, "
+                                       f"at most {most['why_line']}\n")

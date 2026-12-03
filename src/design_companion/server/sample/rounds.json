@@ -195,7 +195,7 @@
     "zone": "api",
     "kind": "pivotal",
     "statement": "GET /invitations/{token} accepts the invitation.",
-    "details": "The link in the email opens a page of the site; the page then sends the token in the body. The token never appears in server logs or browser history of our API.",
+    "details": "The link in the email opens a page of the site.\nThe page then sends the token in the body.\nThe token never appears in server logs or in browser history.",
     "depends_on": [
      "api-create",
      "sec-token"
@@ -537,7 +537,7 @@
     "zone": "api",
     "kind": "pivotal",
     "statement": "GET /invitations/{token} accepts the invitation.",
-    "details": "The link in the email opens a page of the site; the page then sends the token in the body. The token never appears in server logs or browser history of our API.",
+    "details": "The link in the email opens a page of the site.\nThe page then sends the token in the body.\nThe token never appears in server logs or in browser history.",
     "depends_on": [
      "api-create",
      "sec-token"
@@ -913,7 +913,7 @@
     "zone": "api",
     "kind": "pivotal",
     "statement": "GET /invitations/{token} accepts the invitation.",
-    "details": "The link in the email opens a page of the site; the page then sends the token in the body. The token never appears in server logs or browser history of our API.",
+    "details": "The link in the email opens a page of the site.\nThe page then sends the token in the body.\nThe token never appears in server logs or in browser history.",
     "depends_on": [
      "api-create",
      "sec-token"
@@ -1487,7 +1487,7 @@
     "zone": "api",
     "kind": "pivotal",
     "statement": "POST /invitations/accept takes the token in the body, not in the address.",
-    "details": "The link in the email opens a page of the site; the page then sends the token in the body. The token never appears in server logs or browser history of our API.",
+    "details": "The link in the email opens a page of the site.\nThe page then sends the token in the body.\nThe token never appears in server logs or in browser history.",
     "depends_on": [
      "api-create",
      "sec-token"

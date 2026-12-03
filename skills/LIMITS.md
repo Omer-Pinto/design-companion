@@ -18,6 +18,8 @@ The task breakdown itself has no limit here. It is the wave system's plan, writt
 | `map` | `title` | characters in a decision's `title` |
 | `map` | `statement` | characters in a decision's `statement`, and in the `statement` of a removed entry |
 | `map` | `details` | characters in `details`, the Why, its code line included |
+| `map` | `why_lines` | lines in the Why, the code line not counted; each line is one bullet on the card |
+| `map` | `why_line` | characters in one line of the Why, the code line too |
 | `map` | `option` | characters in an option's `text` |
 | `map` | `link_reason` | characters in a `depends_why` reason |
 | `map` | `change_note` | characters in `from_agents.change_note` |

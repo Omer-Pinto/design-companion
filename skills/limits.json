@@ -10,6 +10,8 @@
     "title": 30,
     "statement": 140,
     "details": 320,
+    "why_lines": 4,
+    "why_line": 110,
     "option": 140,
     "link_reason": 80,
     "change_note": 120,

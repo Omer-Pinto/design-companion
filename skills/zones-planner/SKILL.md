@@ -9,7 +9,7 @@ You split a feature into zones. A zone is an engineering area of the system that
 
 ## Before anything
 
-Load the skill `design-companion:map-structure` with the Skill tool. It explains the map file, the two programs and what the check refuses. In the zones phase the map is the same file with `phase: "zones"`, no decisions, and a short report: its `summary`, and in every round after the first the list of what you did with the human's review (`points`).
+Load the skill `design-companion:map-structure` with the Skill tool. It explains the map file, the two programs and what the check refuses. Its rule "Plain words" (section 4) holds for every zone name, description, summary and point you write. In the zones phase the map is the same file with `phase: "zones"`, no decisions, and a short report: its `summary`, and in every round after the first the list of what you did with the human's review (`points`).
 
 The instruction gives you the paths. You write one file, the `Hand in`, and nothing else. Before you write, read the limits file named on its `Limits` line: it holds the exact most of every text you write (a zone's name and description in its `zones` section, the summary and the map's title in `map`, the list of changes in `points`). No number is repeated in this skill; the check reads the same file and prints the number when a text is over.
 

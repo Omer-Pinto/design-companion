@@ -84,7 +84,9 @@ The files after the hand-in tell the check whose words a zone's name and descrip
   In every such line `<n>` is what you wrote and `<most>` is the number the check read from the limits file.
 
   A text longer than its most (section 4, Lengths) gets one line naming the place, the count and the most:
-  - `decisions.1.details: <n> characters; the Why is two or three short sentences and the code line, at most <most>`
+  - `decisions.1.details: <n> characters; the Why is a few lines of one short sentence each and the code line, at most <most>`
+  - `decisions.1.details: <n> lines; the Why is a few lines beside the code line, each a bullet on the card, at most <most>`
+  - `decisions.1.details.0: <n> characters; a line of the Why is one short sentence, at most <most>` (the last number of the place is the line of the Why, counted from 0)
   - `decisions.1.statement: <n> characters; the statement is one short sentence, at most <most>`
   - `decisions.1.from_agents.reply: <n> characters; the reply is one or two short sentences, at most <most>`
   - `report.summary: <n> characters; the round's summary is one or two short sentences, at most <most>`
@@ -129,7 +131,7 @@ Top level of the map, every key required unless marked: `map_id`, `title`, `phas
 
 - `settings`: `agent_runway` (1 to 5, required), `max_new_per_round` (number or null), `expand_zones` (list of zone ids or null). The human sets them; the merge copies them; you read them.
 - Zone: `id`, `title` (the name under its planet), `summary` (one short line), `state` (`in_process` or `complete`).
-- Decision: `id`, `zone` (a zone id), `kind` (`pivotal`, `ordinary`, `prototype`), `title` (a few words that name the decision, shown beside its moon), `statement` (the decision, one short exact sentence), `details` (the Why he reads on the card: two or three short sentences, then the code line if there is one; may be empty text), `depends_on` (list of decision ids), `depends_why` (optional: `{id: short reason}`), `status`, `options`, `recommended`, `from_agents`.
+- Decision: `id`, `zone` (a zone id), `kind` (`pivotal`, `ordinary`, `prototype`), `title` (a few words that name the decision, shown beside its moon), `statement` (the decision, one short exact sentence), `details` (the Why he reads on the card: a few lines, one short sentence each, then the code line if there is one, see "The Why" below; may be empty text), `depends_on` (list of decision ids), `depends_why` (optional: `{id: short reason}`), `status`, `options`, `recommended`, `from_agents`.
 - `from_agents`: `change` (`new`, `changed`, `back_for_approval` or null), `change_note` (what changed, one plain line), `reply` (your answer to the human's last comment on this decision, one or two short sentences). The merge empties it on every decision; set it again on whatever you add, change or send back, and on what you answer.
 - Fork: `status: "fork"`, `options` is a list of `{id, text}`, `recommended` is the id of one of them. On anything else `options` is `[]` and `recommended` is null.
 - Ids: never change once given; a decision keeps its id when reworded. They must not contain a dot (the places printed by the check split on dots). Use lowercase words and hyphens, with the zone first: `api-bulk-limit`.
@@ -142,7 +144,9 @@ Top level of the map, every key required unless marked: `map_id`, `title`, `phas
 | the map's `title` | the heading of the map | the feature's short name, a few words | `map.map_title` |
 | a decision's `title` | beside its moon, and on every list that names it | a few words, not a sentence | `map.title` |
 | `statement` | the card, and beside the decision on the map | one short sentence | `map.statement` |
-| `details` (the code line included) | the card's Why | two or three short sentences and the code line | `map.details` |
+| `details` (the code line included) | the card's Why | a few lines and the code line | `map.details` |
+| the lines of `details`, the code line not counted | the card's Why, one bullet per line | a few | `map.why_lines` |
+| one line of `details`, the code line too | one bullet of the Why | one short sentence | `map.why_line` |
 | an option's `text` | the card of a choice | one short sentence | `map.option` |
 | a `depends_why` reason | the card's Links | a few words | `map.link_reason` |
 | `from_agents.change_note` | the card's What changed | one line | `map.change_note` |
@@ -155,6 +159,28 @@ Top level of the map, every key required unless marked: `map_id`, `title`, `phas
 A removed entry's `statement` is the statement the decision had, word for word; one you write anew is held to `map.statement`.
 
 Only what you write in this round is held to it. A text that stands as the last round had it is never a fault, so an approved decision is not reworded to fit.
+
+**The Why.** `details` is one text of a few lines, split by a line break (`\n` in the JSON). The card draws each line as one bullet, so:
+
+- each line is one short sentence that stands alone, and there are at most `map.why_lines` of them;
+- a line is one fact he needs to say yes or no: what the decision gives, the one number behind it, what it rules out, what would make him choose otherwise;
+- no line says the statement again, and no line only leads in to the next one;
+- the code line, when there is one, is the last line and starts with `In the code:`. It is not counted as a bullet;
+- write no bullet mark (`-`, `•`, a number) at the start of a line: the page draws it.
+
+For example, as the JSON holds it: `"Tags that differ only by case become one tag.\nThe list shows a tag as it was first typed.\nIn the sample store 14 of 120 tags are such doubles.\nIn the code: notes/service.py, add() stores a tag as typed."`
+
+**Plain words.** This holds for every text the human reads: a title, a statement, the Why, an option, a link's reason, the note of a change, a reply, the report's summary, progress and points, a zone's name and description. It is the one place the rule is written.
+
+- **Say the thing itself, not a remark about it.** Not "This is the test every later decision on the page must pass." Say what is decided: "The page always opens on the newest turn."
+- **One sentence, one thing.** Who or what, does what. No sentence joined with a semicolon, and no list packed into one sentence: three things are three lines.
+- **Everyday words.** If he would stop at a word, write what it means instead. Not "Disorientation comes from not knowing which turn you are looking at." Say "The user must always see which turn is on the screen."
+- **His words and the code's names, never yours.** Call a thing what the user sees on the screen, or what the code calls it. The words these skills use for thinking (root, ring, ground, lean, settled, hole) are for you: in a text he reads write "depends on", "not decided yet", "nothing is built on it yet".
+- **Decided, not discussed.** "Tags are stored in lower case." Not "We could consider", "should probably", "it may make sense to".
+- **No lead-in and no padding.** Drop "It is worth noting that", "In order to", "This ensures that", "Essentially". Start with the fact.
+- **Short by saying less.** If a text does not fit, one of its facts goes to the analysis folder. Squeezing the same facts into denser words makes it worse.
+
+The same Why, wrong and right. Wrong, a wall: "This is the test every later decision on the page must pass. It rules out opening on an older turn, a new step before sending, and new keys that take over existing ones. Disorientation comes from not knowing which turn you are looking at; how each turn is labelled waits for the layout choice." Right, three lines: "The page never opens on an older turn." / "Sending stays one step." / "No key that works today gets a new meaning."
 
 Elements of the reply (the human's file, called `Review`; you only read it, the merge reads it too): `map_id`, `round` (the round it answers), `sent_by: "human"`, `settings`, `comment` (one general comment, optional), `zones` (each: `id`, `mark` `reopen` or null, `comment`, `rename`, and in the zones phase `delete`, `summary`), `new_zones` (each `id`, `title`, `summary`), `decisions` (each `id`, `mark`, `choice`, `comment`). Only what the human touched is listed. Before the first zones round there may be a reply with only `new_zones` and a comment; there is no map to merge it with, so you read it by hand.
 

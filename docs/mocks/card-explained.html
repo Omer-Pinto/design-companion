@@ -78,6 +78,10 @@
   .tabs button em { font-style: normal; color: var(--gold); margin-left: 3px; }
   .pane { margin-top: 9px; font-size: 13px; color: var(--soft); }
   .pane p { margin: 0 0 8px; }
+  .pane .why { margin: 0 0 8px; padding-left: 16px; }
+  .pane .why li { margin: 0 0 5px; }
+  .pane .why li::marker { color: var(--muted); }
+  .pane .code { font-size: 11.5px; color: var(--muted); }
   .pane .k { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
   .pane .was { font: italic 14px var(--serif); text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, .35); }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -622,7 +626,7 @@
 
   <div class="four">
     <figure>
-      <figcaption><h3>Tab “Why”</h3><p>The reason behind the decision, in a few lines.</p></figcaption>
+      <figcaption><h3>Tab “Why”</h3><p>The reason behind the decision: a few short points, one sentence each. If it rests on code that exists, a last line says where.</p></figcaption>
       <div class="card">
         <button class="x" tabindex="-1" aria-hidden="true">×</button>
         <p class="meta"><span class="zc">API</span><i class="dot" style="background:#fff"></i>waiting for you · pivotal</p>
@@ -631,7 +635,7 @@
         <textarea rows="1" readonly tabindex="-1" aria-label="Comment" placeholder="Write a comment, with or without a button"></textarea>
         <div class="fin"><button class="donebtn" tabindex="-1">Done ↵</button></div>
         <nav class="tabs"><button class="on" tabindex="-1">Why</button><button tabindex="-1">What changed<em>•</em></button><button tabindex="-1">Links <em>3</em></button></nav>
-        <div class="pane"><p>The link in the email opens a page of the site; the page then sends the token in the body. The token never appears in server logs or browser history of our API.</p></div>
+        <div class="pane"><ul class="why"><li>The link in the email opens a page of the site.</li><li>The page then sends the token in the body.</li><li>The token never appears in server logs or in browser history.</li></ul></div>
       </div>
     </figure>
 
