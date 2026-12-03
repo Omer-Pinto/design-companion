@@ -1399,6 +1399,7 @@ def test_looking_at_an_earlier_step_in_the_middle_of_a_round_changes_nothing(pag
 
 def test_the_accepted_map_does_not_take_a_later_steps_round_for_its_own(page, server_url):
     open_design(page, server_url, "tasks-sample")
+    page.fill("#comments", "fewer tasks")  # the button is off until a comment is typed
     page.click("#run")
     page.wait_for_selector("#stop")
     page.click("#strip button[data-step=map]")
@@ -1532,11 +1533,13 @@ def test_a_reload_in_the_middle_of_a_round_shows_the_lines_so_far(page, server_u
 
 def test_the_agent_working_names_the_two_agents_and_starts_over_with_the_next_round(page, server_url):
     open_design(page, server_url, "tasks-good")
+    page.fill("#comments", "fewer tasks")  # the button is off until a comment is typed
     page.click("#run")
     page.click("#glimpse-btn")
     page.wait_for_selector("#glimpse div:has-text('Reviewer: ')")
     assert page.locator("#glimpse div:has-text('Builder: ')").count() and page.locator("#glimpse .tool:has-text('Reviewer: > ')").count()
     page.wait_for_selector("#strip:not([data-state=idle])", state="detached", timeout=8000)
+    page.fill("#comments", "fewer still")
     page.click("#run")
     page.wait_for_selector(FIRST + ":has-text('Task breakdown round 3')")
     assert page.locator("#glimpse div:has-text('Task breakdown round 2')").count() == 0
